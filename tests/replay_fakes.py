@@ -281,7 +281,7 @@ class FakeStore:
                       variant_group=f"vg_{tid}", statement_hash=S.sha256_text(tid),
                       context_hash=S.sha256_text("ctx"), theorem_fingerprint=self.fp(tid),
                       skeleton_hash=S.sha256_text("sk" + tid), references_hidden=True,
-                      lean_status="unchecked",
+                      lean_check="verifier_and_direct",
                       same_source_of="vg_x" if split == "diag_same_source" else None)
 
     def fp(self, tid: str) -> str:

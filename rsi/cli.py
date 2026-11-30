@@ -16,12 +16,20 @@ invariant violation, hash mismatch between repeats); 2 usage error;
 3 not implemented / reserved arm or stage / Lean toolchain missing.
 Nothing here starts a subprocess except through verifier.LeanVerifier.
 Every outcome printed in stage fixture_fake_clock is simulated.
+
+verify --verifier lean (stage pinned_lean) starts Lean only with a pinned
+toolchain record. The environment variable RSI_LEAN_TOOLCHAIN_FILE names one
+anywhere on disk and is the switch for this path; without it the record named
+by the config's lean.toolchain_config is read, and lean.enabled must be true.
+A certificate from this path carries the label lean_kernel and is not
+simulated.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -93,7 +101,9 @@ def _os_error_text(exc: OSError, root: Path, outside: Optional[str] = None) -> s
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m rsi",
-        description="rsi-lean stage fixture_fake_clock entry points (all outcomes simulated).")
+        description="rsi-lean entry points. Every outcome of stage fixture_fake_clock is "
+                    "simulated; verify --verifier lean checks one artifact with a pinned "
+                    "Lean toolchain.")
     p.add_argument("--repo-root", default=".", help="repository root (default: current directory)")
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -190,6 +200,43 @@ def _snapshot(run_dir: Path, seq_id: str, at_ns: Optional[int]):
     return snap, macros
 
 
+def _lean_toolchain(config: Dict[str, Any], root: Path):
+    """(toolchain, limits, None) for the Lean path of verify, or (None, None,
+    detail) when Lean must not be started.
+
+    The record is the file named by the environment variable
+    RSI_LEAN_TOOLCHAIN_FILE when that is set; setting it is also the switch
+    for this path. Otherwise it is the config's lean.toolchain_config, and
+    lean.enabled must be true as well. The detail never holds a path: an
+    unreadable or invalid record is named by the error type (and, for a
+    refused record, the loader's message), an executable that is absent or
+    differs from the record by 'toolchain_missing', and a lean_path that
+    cannot be used by the text of verifier.lean_path_problem."""
+    from . import verifier as V
+    lean_cfg = config.get("lean") or {}
+    override = os.environ.get(V.TOOLCHAIN_FILE_ENV, "")
+    if override:
+        tc_path = Path(override)
+    elif lean_cfg.get("toolchain_config"):
+        tc_path = _under(root, str(lean_cfg["toolchain_config"]))
+    else:
+        return None, None, "toolchain_missing (no toolchain record is named)"
+    try:
+        toolchain, limits = V.load_toolchain(tc_path)
+    except V.VerificationError as exc:
+        return None, None, f"toolchain_missing ({type(exc).__name__}: {exc})"
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return None, None, f"toolchain_missing ({type(exc).__name__})"
+    if not V.lean_available(toolchain):
+        return None, None, "toolchain_missing"
+    problem = V.lean_path_problem(toolchain.lean_path)
+    if problem is not None:
+        return None, None, problem
+    if not override and not lean_cfg.get("enabled", False):
+        return None, None, "lean.enabled is false"
+    return toolchain, limits, None
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     from . import manifest as M
     from . import theorem as T
@@ -212,22 +259,27 @@ def cmd_verify(args: argparse.Namespace) -> int:
                          f"{exc}") from None
     store = T.FixtureStore(root / config["fixtures_root"])
     if args.verifier == "lean":
-        tc_path = _under(root, config["lean"]["toolchain_config"])
-        reason = "toolchain_missing"
-        try:
-            toolchain, limits = V.load_toolchain(tc_path)
-            available = V.lean_available(toolchain)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            available, reason = False, f"toolchain_missing ({type(exc).__name__})"
-        if not available or not config["lean"].get("enabled", False):
+        toolchain, limits, refusal = _lean_toolchain(config, root)
+        if refusal is not None:
+            note = ("no process was started; the Lean path needs a pinned toolchain record "
+                    f"(environment variable {V.TOOLCHAIN_FILE_ENV})")
             _out(json.dumps({"verifier": "lean", "kernel_verdict": "infra_error",
-                             "reason_code": "toolchain_missing",
-                             "detail": reason if not available else "lean.enabled is false",
-                             "note": "pinned Lean is not installed in stage fixture_fake_clock; "
-                                     "no process was started"}, sort_keys=True))
+                             "reason_code": "toolchain_missing", "detail": refusal,
+                             "note": note}, sort_keys=True))
             return EXIT_NOT_IMPLEMENTED
         lv = V.LeanVerifier(toolchain, limits, store, store.grant_hidden("lean_verifier"),
                             root / "runs" / "verify")
+        lean_env = lv.env_fingerprint()
+        sim_env = M.env_fingerprint(M.sim_env_descriptor(config, repo_root=root))
+        if artifact.env_fingerprint == sim_env:
+            # A stage-1 artifact of this configuration is checked as the same
+            # steps and text stamped with the Lean environment. An artifact
+            # with any other fingerprint is checked as it is: the verifier
+            # answers env_mismatch unless the fingerprint is its own.
+            artifact = S.Artifact.from_dict(dict(artifact.to_dict(), env_fingerprint=lean_env))
+            _err("note: the artifact carries the simulated environment fingerprint of this "
+                 "configuration; it is checked as stamped with the Lean environment "
+                 f"fingerprint {lean_env}")
         cert = lv.verify(artifact, task_id=args.task, checked_ns=0)
     else:
         env = M.env_fingerprint(M.sim_env_descriptor(config, repo_root=root))

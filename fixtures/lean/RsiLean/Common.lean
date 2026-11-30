@@ -1,4 +1,4 @@
--- lean_status: unchecked (no toolchain in stage fixture_fake_clock)
+-- lean_check: lake_build (shared lemma; the Lean workflow builds this module, and every check file and reference proof imports it)
 import Mathlib
 
 namespace RsiLean

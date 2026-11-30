@@ -1,7 +1,9 @@
 # Architecture: requirements to code
 
 This page restates the requirements that stage `fixture_fake_clock`
-implements and maps each one to the code and tests that implement it. The
+implements and maps each one to the code and tests that implement it. It
+also says what stage `pinned_lean` adds: a check of the fixtures' reference
+proofs with a pinned Lean 4 toolchain (section 12, items 50 and 54). The
 requirements come in three groups:
 
 - five core requirements (section 1): a frozen manifest and append-only
@@ -21,20 +23,23 @@ Every requirement is restated on this page, so no other document is needed
 to read it. The choices this repository makes where a requirement leaves
 room, or where it does not meet a requirement as stated, are listed with
 their reasons in section 12. What is not implemented is listed in
-section 13, and the known risks for a Lean run in section 14. The status
-words below have these meanings:
+section 13, and what the Lean check relies on, with the way each failure
+shows, in section 14. The status words below have these meanings:
 
-- **done**: implemented and covered by tests.
-- **written, not run**: code exists, but this stage does not run its target
-  (Lean): stage `fixture_fake_clock` uses no Lean toolchain, so the code is
-  unverified against Lean.
+- **done**: implemented and covered by the test suite.
+- **Lean path**: implemented, with its pure parts covered by the test suite.
+  A Lean process is started only by the Lean workflow, on the fixtures'
+  reference proofs, and by `verify --verifier lean` or the live Lean test
+  when a toolchain record is supplied. No run of an arm uses this code.
 - **not implemented**: only an extension point exists, or nothing at all.
 
-Every outcome in this repository is simulated (stage `fixture_fake_clock`).
-Outcome counts quoted on this page are simulated fixture outcomes copied from
-the summaries that the README commands write (`runs/summary-fixed`,
-`runs/summary-alt`, `runs/summary-tight`); they are pipeline checks, not
-results.
+Every outcome of an arm in this repository is simulated (stage
+`fixture_fake_clock`). Outcome counts quoted on this page are simulated
+fixture outcomes copied from the summaries that the README commands write
+(`runs/summary-fixed`, `runs/summary-alt`, `runs/summary-tight`); they are
+pipeline checks, not results. The Lean check covers the reference proofs
+only and produces no outcome number. What a run of a workflow showed is on
+the repository's Actions page; no file of the repository states it.
 
 ## 1. Requirements
 
@@ -42,12 +47,12 @@ results.
 |---|---|---|---|
 | 1 | Frozen manifest: input SHA, environment, seed, budget, action set, model sampling parameters | `rsi/manifest.py` (`build_manifest`, `write_manifest`, `validate_manifest_file`), `schema.RunManifest`. Digests cover the code, fixtures, config, arrivals and family split. Stage 1 has no model: `model.kind = "none"`, `sampling = null`. | done |
 | 1 | Append-only JSONL | `rsi/events.py`: `JsonlWriter`, `EventLog` and `RecordStore`. Lines are canonical JSON with LF; floats are rejected; a torn tail is recovered by truncation. | done |
-| 2 | Independent verifier and deterministic fake clock whose results never share an evidence label | `verifier.SimVerifier` (`sim_check` / `sim_recheck`) and `verifier.LeanVerifier` (`lean_kernel` / `lean_recheck`). The simulator's own claims carry `sim_attempt`. Macro admission certificates also come from the verifier (section 4). `replay.FakeClock` uses clock domain `fake`, which is not a label. `schema.Certificate.validate` and `assert_single_evidence_family` refuse mixtures. | done (Lean side: written, not run) |
+| 2 | Independent verifier and deterministic fake clock whose results never share an evidence label | `verifier.SimVerifier` (`sim_check` / `sim_recheck`) and `verifier.LeanVerifier` (`lean_kernel` / `lean_recheck`). The simulator's own claims carry `sim_attempt`. Macro admission certificates also come from the verifier (section 4). `replay.FakeClock` uses clock domain `fake`, which is not a label. `schema.Certificate.validate` and `assert_single_evidence_family` refuse mixtures. | done (Lean side: Lean path) |
 | 2 | Event deduplication and time versions | Covered by four mechanisms: <ul><li>`EventLog` dedups on `event_id`, and different content raises `ReplayDivergence`;</li><li>`FeedbackLedger` dedups on (consumer, feedback event id);</li><li>`EvidenceIndex` and the per-sequence index versions handle visibility, and replay invariant I3 checks in runs that every id an index version adds was committed no later than it became visible;</li><li>`schema.assert_visible` enforces `visible_ns <= decision_ns`.</li></ul> | done |
 | 2 | Pending / not_attempted / stopped (cancelled, timed_out) / rejected kept distinct | `schema.ATTEMPT_UNOBSERVED`, `ATTEMPT_STOPPED`, `ATTEMPT_TERMINAL`, `ATTEMPT_TRANSITIONS`, `TASK_OUTCOMES`; transitions in `replay.Simulator`. Censored outcomes are zero for Y_t and unknown for correctness (`metrics.label_at`). | done |
-| 3 | Lean fixtures for local rewriting and invariants | `fixtures/`: 34 tasks over iterated maps with a conserved quantity, finite fields and residue rings `ZMod n`, a rotation action, norm forms preserved by units, products of consecutive integers, 2 x 2 determinant identities and ring identities. They come from `fixtures/_gen/generate.py`. | done (Lean text unchecked) |
+| 3 | Lean fixtures for local rewriting and invariants | `fixtures/`: 34 tasks over iterated maps with a conserved quantity, finite fields and residue rings `ZMod n`, a rotation action, norm forms preserved by units, products of consecutive integers, 2 x 2 determinant identities and ring identities. They come from `fixtures/_gen/generate.py`. Each of the 4 sequences of the arrival manifest holds 30 of them: the 4 dev tasks never arrive. The Lean workflow checks the reference proofs (section 12, item 54); nothing checks the `modeled` goal-graph edges. | done |
 | 3 | Same-source variants listed separately | Split `diag_same_source` (13 tasks, `same_source_of` set), in two kinds (section 12, items 3 and 11): template variants of train families with new constants or a new carrier (`diag_affine_01..02`, `diag_piles_01..02`, and `diag_piles_zmod_01..02`, which were labelled held-out before), and variants of `dev_sq`, `tr_frob` and `tr_ring` in mathematical substance (`diag_sq_cube_01..02`, `diag_frob_units_01..02`, `diag_frob_consec_01..02` and `diag_ring_diffsq_01`, which were held-out tasks before). Each of them has an entry in the hand-maintained same-source registry `fixtures/expected/same_source_registry.json`. These tasks have their own table in every summary and are never pooled into an outcome row, a paired contrast or a bootstrap interval. `all_arrived` counts them, and the run-level resource totals, the macro counts and the infeasible-task list include them. They share the eval-phase prover and verifier queues with the held-out tasks, so held-out timing, and with the committed fixtures one held-out outcome, can depend on them (section 12, item 38). | done |
-| 3 | Training and held-out sets differ in source and template | `theorem.check_split` compares the author-assigned labels. `theorem.contamination_report` compares the statements and proofs themselves, and each of its structural checks is a failure: `near_neighbors` (a held-out statement whose `structure_skeleton` equals a train or dev one), `sign_only_near_neighbors` (equal once a unary minus on an atom is ignored too), `normalized_near_neighbors` (equal after `normalized_structure_skeleton`, which drops the signs of numeral operands, sorts the terms of sums and the factors of products, writes `¬ (a = b)` as `a ≠ b`, sorts the two operands of `=`, `≠` and `↔`, flattens and sorts chains of `∧` and of `∨`, writes `>` and `≥` as `<` and `≤`, and folds every numeral-only subexpression into one numeral; each statement has three keys, with that folding, without it, and with every numeral rendered as the variable atom and no folding (`numerals_as_atoms`), and any of them may match), `same_source_near_neighbors` (a held-out statement that matches a `diag_same_source` statement or a statement in the same-source registry under the plain, the signed-constants, the normalised or the `numerals_as_atoms` key; each entry names the matching comparisons in its `keys` field) and `proof_structure_overlap` (a held-out reference path of two or more steps equal to a train or dev one). Tests: `tests/test_fixture_data.py`, `tests/test_theorem.py`, T07. Roles of the held-out families: `fam_ho_det` is the control family, which closes only through the generic base action `ring_close`, the reference action of `tr_ring`; `fam_ho_norm` and `fam_ho_orbit` have reference paths that no arm can reproduce with the stage-1 binder (`binder_cannot_resolve`). In this stage no held-out family is a transfer probe: no held-out task can take a macro, because the stand-in term proposer covers only train and dev statement shapes and the base menu holds no step that only a held-out reference uses. | done; no transfer probe (section 13) |
+| 3 | Training and held-out sets differ in source and template | `theorem.check_split` compares the author-assigned labels. `theorem.contamination_report` compares the statements and proofs themselves, and each of its structural checks is a failure: `near_neighbors` (a held-out statement whose `structure_skeleton` equals a train or dev one), `sign_only_near_neighbors` (equal once a unary minus on an atom is ignored too), `normalized_near_neighbors` (equal after `normalized_structure_skeleton`, which drops the signs of numeral operands, sorts the terms of sums and the factors of products, writes `¬ (a = b)` as `a ≠ b`, sorts the two operands of `=`, `≠` and `↔`, flattens and sorts chains of `∧` and of `∨`, writes `>` and `≥` as `<` and `≤`, and folds every numeral-only subexpression into one numeral; each statement has three keys, with that folding, without it, and with every numeral rendered as the variable atom and no folding (`numerals_as_atoms`), and any of them may match), `same_source_near_neighbors` (a held-out statement that matches a `diag_same_source` statement or a statement in the same-source registry under the plain, the signed-constants, the normalised or the `numerals_as_atoms` key; each entry names the matching comparisons in its `keys` field) and `proof_structure_overlap` (a held-out reference path of two or more steps equal to a train or dev one). Tests: `tests/test_fixture_data.py`, `tests/test_theorem.py`, T07. Roles of the held-out families: `fam_ho_det` is the control family, which closes only through the generic base action `ring_close`, the reference action of `tr_ring`; `fam_ho_norm` and `fam_ho_orbit` have reference paths that no arm can reproduce with the stage-1 binder (`binder_cannot_resolve`). No held-out family is a transfer probe: no held-out task can take a macro, because the stand-in term proposer covers only train and dev statement shapes and the base menu holds no step that only a held-out reference uses. | done; no transfer probe (section 13) |
 | 3 | Held-out reference proofs hidden | `fixtures/hidden/` is readable only through `theorem.HiddenAccess` tokens, whose purposes are allowlisted per module (`tests/test_boundaries.py`). This hides the proofs from routers and proposers inside a run. They are not hidden from readers of the repository. The reference proofs of `diag_same_source` tasks are hidden in the same way. No base action reproduces an eval-phase (held-out or diag) reference body other than a bare generic tactic (`decide`, `ring`, listed as `generic_bodies`): `contamination_report` renders every slotted action template on each eval-phase task's view and also matches each template with its slots as wildcards (`proof_leaks`), and it fails an eval-phase reference that is a single base action no train or dev reference uses (`single_unused_base_action`). | done |
 | 3 | Original answers not reusable | Three checks: <ul><li>certificates bind the theorem fingerprint and the environment;</li><li>goal-graph edges match on the binding derived from the target (`binding_mismatch`);</li><li>`theorem.check_answer_reuse`, called by the verifier, rejects a reused concrete answer (`answer_reuse`). Runs supply the map of accepted texts, so the rule is active in runs (section 4).</li></ul> | done |
 | 4 | `run-arm` (A0-A3) and `summarize` | `rsi/cli.py`; `replay.run_arm` / `run_pair`; `metrics.summarize`. | done |
@@ -55,14 +60,14 @@ results.
 | 4 | Cold and hot cost | `resource.ColdHotCache`, `CostModel`; `metrics.cold_hot_costs`. | done |
 | 4 | Timeout negatives | `metrics.timeout_negatives` on train + held-out, per arm and family: `late_checked` (deadline miss, checked late: Y_t = 0, correctness positive) in its own column, and the censored kinds `timed_out`, `cancelled`, `not_attempted` and `pending` kept separate. With `configs/stage1.json` every censored kind is 0 for every arm, with each seed set (simulated); `configs/stage1_tight.json` produces `timed_out` and `cancelled` on real fixtures. | done |
 | 4 | T01-T18 | `tests/test_acceptance.py`, one method per ID (section 9). | done |
-| 4 | Two fixed-seed reproductions with identical decision/event hashes, host metadata excluded | `run-arm --repeat 2` for seed sets `fixed` and `alt`, and for `configs/stage1_tight.json`; `replay.run_hashes`; AC1. The CI also compares the record files byte for byte. | done |
+| 4 | Two fixed-seed reproductions with identical decision/event hashes, host metadata excluded | `run-arm --repeat 2` for seed sets `fixed` and `alt`, and for `configs/stage1_tight.json`; `replay.run_hashes`; AC1. The test workflow also compares the record files byte for byte (section 12, item 53). | done |
 | 5 | Documentation: file tree, rerun commands, success and failure logs, what is written and what is verified, known gaps | `README.md` (commands, run times, status, known gaps, reference values) and this page (gaps). Run logs are not committed: `runs/` is ignored. | done for docs; logs are produced by rerunning |
 
 Constraints that hold throughout:
 
 | constraint | where |
 |---|---|
-| No external services, no network, no arbitrary shell | `tests/test_boundaries.py`: `subprocess`, and any import of `ctypes`, only in `rsi/verifier.py`; no `shell=True`, `os.system`, `os.popen`, `eval`, `exec`, `pickle`, sockets, URL clients, `importlib`, `__import__` or numpy in `rsi/`. |
+| No external services, no network, no arbitrary shell | `tests/test_boundaries.py`: `subprocess`, and any import of `ctypes`, only in `rsi/verifier.py`; no `shell=True`, `os.system`, `os.popen`, `eval`, `exec`, `pickle`, sockets, URL clients, `importlib`, `__import__` or numpy in `rsi/`. The helper of the Lean workflow starts no process and opens no connection either (`tests/test_lean_fixture_check.py`). Only the steps of the Lean workflow download anything; `SECURITY.md` lists what, and `tests/test_workflows.py` checks the pins. |
 | Clean repository text | `tests/test_boundaries.py`: every text file (`.yml`, `.yaml` and `.cff` files included) outside `.git/` and the paths that `.gitignore` ignores (`runs/`, `__pycache__/`, `build/`, `dist/`, `*.egg-info/`, `.venv/`, `venv/`, `.lake/`, `.idea/` and `.vscode/` at any depth, not entered; `Thumbs.db`, `desktop.ini` and `.DS_Store`; `configs/*.local.json`; a test keeps the skip rules equal to `.gitignore`) is UTF-8 without BOM, with LF line endings and a final newline, and holds no absolute local path and no build-process note. The note patterns ignore case, except in the two label words and the abbreviation: one of the document words design, report, spec, specification, plan or brief (optionally plural) followed on the same line, within 40 characters, by section or `§` and then a digit; the word design followed by a number; `§` and a number followed by of the and a document word; the word review or fix followed by round, or security followed by review; the label word Owner or Spec with a colon, at the start of a line (after optional spaces and an optional run of `#`, `>`, `*`, `-` or `//`) or after `#` or `//` on it; the capital letters P and R written together as a whole word, with or without a plural s, or directly followed by a digit (capitals only); the word pull or merge, then whitespace (line breaks included) or hyphens, then request or requests (the workflow trigger name, which joins pull and request with an underscore, does not match); status tied to a time or a commit, in English and in Chinese; and wording about code that a test waits for. The build-note check skips `tests/test_boundaries.py`, which holds the patterns; `SECURITY.md` gives each pattern in full. An optional check, which runs only when `RSI_LEAN_DENY_FILE` names a word file kept outside the repository and is skipped otherwise, fails when one of its words occurs in a text file or a file path outside the skipped paths: a word of letters, digits, `_` and `-` must equal a whole token or a part of one, split at `_` and `-`, between a lower-case and an upper-case letter, before the capital that starts a capitalised word after a run of capitals (`HTTPServer` gives `HTTP` and `Server`), and between a letter and a digit, never a substring; any other word matches as a substring, ignoring case; a failure names the file, the line and the deny-file line number, never the word (`SECURITY.md`). |
 | No claim of verified recursive improvement | Three mechanisms: <ul><li>`schema.SIMULATED_BANNER` is the first line of `summary.md`;</li><li>the summary has a `not_claimed` list;</li><li>`metrics.lint_summary_text` is run by the tests.</li></ul> |
 | Simulated outcomes never presented as results | The labels `sim_*` and `simulated: true`; the banner on every command that prints outcomes. |
@@ -76,7 +81,7 @@ Constraints that hold throughout:
 | events | append-only, batch commit, idempotency keys, retrieval visibility | `rsi/events.py` | done |
 | theorem | target normalisation, hidden certificates, splits, contamination checks | `rsi/theorem.py` | done |
 | proposer | restricted macro candidates from training traces | `rsi/proposer.py` | done |
-| verifier | fixed local Lean sandbox with allowlist only | `rsi/verifier.py` | `SimVerifier` done; `LeanVerifier` written, not run (fixed argv, fixed-menu text and process limits; the process is not sandboxed, see `SECURITY.md`) |
+| verifier | fixed local Lean sandbox with allowlist only | `rsi/verifier.py` | `SimVerifier` done; `LeanVerifier`: Lean path (fixed argv, fixed-menu text and process limits; the process is not sandboxed, see `SECURITY.md`) |
 | router | FixedLive / OnlineFixedMenu / GrowLibrary | `rsi/router.py` | A0-A3 done; A4 not implemented |
 | resource | queues, memory, data movement, GPU/CPU metering | `rsi/resource.py` | done on the fake clock; GPU, device and peak-memory metrics not measured |
 | replay | controllable clock, event replay, offline diagnosis | `rsi/replay.py` | done |
@@ -93,13 +98,13 @@ strings, and times are integer nanoseconds.
 | object | class | stored in | notes |
 |---|---|---|---|
 | RunManifest | `RunManifest` | `manifest.json` | All contract `manifest_keys` are present. Paired manifests differ only in factor fields (`non_factor_diff`). |
-| Task | `Task` | `fixtures/catalog.json` | Split, source/template/family/operation/variant groups, hashes, `references_hidden`, `lean_status`. |
+| Task | `Task` | `fixtures/catalog.json` | Split, source/template/family/operation/variant groups, hashes, `references_hidden`, and `lean_check` (`schema.LEAN_CHECKS`): which checks of the Lean workflow apply to the task's reference proof, `verifier_and_direct` or `direct_only` (section 12, item 13). The value names a mechanism and records no outcome of a run. |
 | Candidate | `Candidate` | `library.jsonl` (`candidate`) | Entry (I), transform (T), exit (O), contract (C), scope (S), slots, parent traces, rule version. |
 | Certificate | `Certificate` | `certificates.jsonl` | Verdict, labels, `simulated`, dependency ids; macro provenance (`used_macro_id`, `macro_certificate_id`, `origin_trace_ids`). A macro admission certificate is the verifier's aggregate of its own accepted gate checks: subject `macro_gate`, no task, diagnostic kind `aggregate_of_gate_checks`. |
 | Decision | `Decision` | `decisions.jsonl` | Menu, exclusions with reasons, full probability table, chosen action and binding, visible evidence ids, budget (`budget_remaining_ns`: the time left to the grace horizon), planning time. |
 | Feedback | `Feedback` | `feedback.jsonl` | One per attempt outcome. Generated / checked / effective times; reward 1, 0 or null (censored); `writeback`. |
 | PublishedMacro | `PublishedMacro` | `library.jsonl` (`macro`) | Admission certificate, origin traces, gate summary, index version, persist and visible times, revoked version. |
-| supporting | `Step`, `Artifact`, `TaskArrival`, `TaskView`, `AttemptRecord`, `MetricValue` | `artifacts.jsonl`, `attempts.jsonl`, `configs/arrivals/stage1_sequences.json`, summaries | `TaskView` carries no split, family, source, template or reference. |
+| supporting | `Step`, `Artifact`, `TaskArrival`, `TaskView`, `AttemptRecord`, `MetricValue` | `artifacts.jsonl`, `attempts.jsonl`, `configs/arrivals/stage1_sequences.json`, summaries | `TaskView` carries no split, family, source, template, reference or `lean_check`. |
 
 ## 4. Attempt state machine and verification gate
 
@@ -107,11 +112,11 @@ strings, and times are integer nanoseconds.
 |---|---|
 | created -> queued -> running -> one terminal state; not_attempted and pending kept apart | `schema.ATTEMPT_TRANSITIONS`, `check_attempt_transition`; replay invariant I5 |
 | A task-level deadline miss is separate from attempt-level censoring | `task_deadline` and `task_closed` events; `metrics.label_at`; T05 |
-| Old evidence holds only for its own (environment, goal) | the certificate binds `env_fingerprint` and `theorem_fingerprint`; `Certificate.is_valid_in`; T01. On the Lean path the executable digest, the `.olean` tree digest and `Common.lean` are checked again before every launch (`infra_error` with `toolchain_missing` or `env_changed`). |
+| Old evidence holds only for its own (environment, goal) | the certificate binds `env_fingerprint` and `theorem_fingerprint`; `Certificate.is_valid_in`; T01. On the Lean path the executable digest, the library-path entries of the toolchain record, the `.olean` tree digest and `Common.lean` are checked again before every launch (`infra_error` with `toolchain_missing` or `env_changed`; section 12, item 8). |
 | The target is rebuilt from the fixture, never imported from the candidate | `SimVerifier` and `LeanVerifier.precheck` rebuild from `TaskSpec` (`wrong_goal`); `LeanVerifier.build_check_file` copies the statement; `LeanVerifier.precheck` also requires the fixed-menu rendering with target-derived bindings (`artifact_inconsistent`) and refuses macro steps (`not_allowlisted`) |
 | Unfinished goals, `sorry`, `admit` and extra axioms are rejected | `verifier.lexical_trust_check` (`forbidden_token`, `not_allowlisted`); `ALLOWED_AXIOMS`; the `#print axioms` parse (`forbidden_axiom`); T12, AC2; the axiom list is read only from the information message at the `#print axioms` line (`lean_error` otherwise) |
 | Results only from the trusted verifier | `proved` and `kernel_reject` are reachable only from `pending` through a verifier verdict. The macro admission certificate is produced by the verifier too (`SimVerifier.admission_certificate`, `LeanVerifier.admission_certificate`) as the aggregate of its own accepted gate certificates; the simulator checks it and never builds or edits it; replay invariant I9 |
-| Re-check in a process that took no part in generation | Lean: a second process in a fresh directory (written, not run). Stage 1: a fresh `SimVerifier` instance. |
+| Re-check in a process that took no part in generation | Lean: a second process in a fresh directory, on the same check-file bytes; both must agree (`recheck_disagrees` otherwise). Stage 1: a fresh `SimVerifier` instance. |
 | New evidence enters the index only after a durable commit | `evidence_committed` is the ACK; `EvidenceIndex.publish` refuses uncommitted ids; T04. In runs, replay invariant I3 checks that every id an `index_version_visible` event adds (for a macro, its admission certificate) has an `evidence_committed` event in the same sequence with `commit_ns <= visible_ns`. |
 | Feedback dedup by event identity, not proof text | `FeedbackLedger.consume`; T03, AC3 |
 | A concrete answer accepted for another statement is not reused | `theorem.check_answer_reuse` in `SimVerifier.check` and `LeanVerifier.verify` (`answer_reuse`, unless every binding is re-derived from the target). The simulator keeps, per sequence, the first accepted task-proof certificate for each tactic text and passes a copy of that map to every check (`accepted=`). `RealRunChecks` copies train answers onto their diag variants and gets rejections. |
@@ -157,7 +162,7 @@ chosen on the command line.
 | Intent-to-treat denominators (all arrivals of the split) | `metrics.task_outcomes`, `itt_rate`; T09 |
 | Unresolved interval and no false dominance | `metrics.unresolved_interval`, `dominates`; T10 |
 | Paired differences per (seq_id, task_id); gains, losses, ties, exact mean | `metrics.paired` |
-| Cluster bootstrap by source group and by sequence, cluster counts printed, no p-values | `metrics.cluster_bootstrap` (`n_boot = 2000`, exact order statistics) |
+| Cluster bootstrap by source group and by sequence, cluster counts printed, no p-values | `metrics.cluster_bootstrap` (`n_boot = 2000`, exact order statistics). The contract names family or sequence clusters; on the committed catalog the source-group clusters are the family clusters (section 12, item 44). |
 | Primary contrast A3 - A2 on held-out | `metrics.PRIMARY_CONTRAST`; first table in `summary.md` |
 | Pooling: separate tables for held-out, train and `diag_same_source`; a secondary row over all independent arrivals (train + held-out); diag never pooled into an outcome row, a paired contrast or a bootstrap interval | `metrics.REPORT_SPLITS`, `CONTRAST_SPLITS`, `INDEPENDENT_ARRIVALS`; `metrics.paired` refuses a pooled split that contains diag; the `pooling` block of `summary.json`. Run-level resource totals (resource vector, cold and hot cost, `verifier_cpu_ms`, `queued_ms`, `planning_ms`, `frontier`), the macro counts (which have a per-split column) and the infeasible-task list include diag tasks as well. `summary.md` also states (`metrics.SHARED_QUEUE_NOTE`) that diag and held-out tasks share the eval-phase prover and verifier queues, so held-out timing can depend on diag arrivals, and that removing the diag arrivals can therefore change held-out outcomes too, because a delayed held-out check can miss its deadline (section 12, item 38). |
 | `all_arrived` counts every arrival | `metrics.required_metrics`: one count per split, `independent_arrivals` (train + held-out) and `all_arrivals` (every arrival, diag included) |
@@ -172,7 +177,7 @@ chosen on the command line.
 | entry point | implementation |
 |---|---|
 | `validate-manifest` | `cli.cmd_validate_manifest` -> `manifest.validate_manifest_file` |
-| `verify` | `cli.cmd_verify` -> `SimVerifier.verify`, or `LeanVerifier.verify` (exit 3 without a toolchain) |
+| `verify` | `cli.cmd_verify` -> `SimVerifier.verify`, or `LeanVerifier.verify` (exit 3 without a usable toolchain record; section 12, item 47) |
 | `replay` | `cli.cmd_replay` -> `replay.replay_log` (invariants I1-I12, hash comparison; I3 includes commit before visibility, I9 requires the aggregate admission certificate) |
 | `run-arm` | `cli.cmd_run_arm` -> `replay.run_arm` / `run_pair`, `pair_mismatches`, `first_difference` |
 | `summarize` | `cli.cmd_summarize` -> `metrics.summarize` |
@@ -228,7 +233,11 @@ Other test files:
 
 - per-module tests: `test_schema`, `test_manifest`, `test_events`,
   `test_theorem`, `test_verifier`, `test_fixture_data`, `test_resource`,
-  `test_replay`, `test_proposer`, `test_router`;
+  `test_replay`, `test_proposer`, `test_router`. `test_verifier` holds the
+  one test that starts Lean (`LeanVerifierLiveTests`; item 51 of
+  section 12), and `test_fixture_data` holds `LeanCheckTests`, which keeps
+  the catalog's `lean_check` values and the first line of every Lean file
+  equal to what the Lean workflow does with each task;
 - `test_replay_timeouts`: the verifier time limit on the fake clock
   (section 12, item 29);
 - `test_cli`, and `test_cli_messages` (an unreadable artifact is named by
@@ -236,7 +245,17 @@ Other test files:
   outside the repository; a missing config by its base name; the file of an
   operating-system error by its path relative to the root, or by its base
   name outside the repository; and every such message gives the system's
-  reason only, not its full message, which holds the absolute path);
+  reason only, not its full message, which holds the absolute path).
+  `test_cli` also covers the Lean path of `verify` with a synthetic
+  toolchain record and a stubbed launch (`VerifyLeanPathTests`);
+- `test_lean_fixture_check`: the helper of the Lean workflow on a synthetic
+  Lake project, with made-up `.olean` files, a file in the place of the
+  Lean executable and a stubbed launch, so no process starts: the library
+  path, the configuration errors, `--only`, `--write-toolchain`, the report
+  and `prepare`;
+- `test_workflows`: the two workflow files read as text: triggers, job
+  names, the read-only token, the action pins and the pins of the Lean
+  workflow;
 - `test_boundaries`: process, import and hidden-material boundaries, text
   hygiene and build-process notes in every text file outside `.git/` and
   the paths that `.gitignore` ignores (a test keeps its skip rules equal to
@@ -248,8 +267,8 @@ Other test files:
 | milestone | state |
 |---|---|
 | M1 evidence chain replayable | reached on the fake clock: replay, invariants, crash/resume, reproduction |
-| M2 fixed-library contrast fair | prepared: paired manifests, shared arrivals and common random numbers. The contrast fixtures are recorded with a gap (A2-A1 and A3-A2 have no positive train task), and real verification is missing. |
-| M3 new macro used on held-out and independently verified | not reached: no held-out task can instantiate a macro with the committed fixtures, and no Lean process runs in this stage |
+| M2 fixed-library contrast fair | prepared: paired manifests, shared arrivals and common random numbers. The contrast fixtures are recorded with a gap (A2-A1 and A3-A2 have no positive train task), and no arm's attempt is checked by Lean. |
+| M3 new macro used on held-out and independently verified | not reached: no held-out task can instantiate a macro with the committed fixtures, no run of an arm starts a Lean process, and `LeanVerifier` refuses macro steps |
 | M4 physical A/B of the same logic | not implemented |
 | M5 attribution between two updater rounds | not implemented |
 
@@ -260,7 +279,7 @@ The contract is [docs/experiment_contract.json](experiment_contract.json)
 
 | contract item | where |
 |---|---|
-| `stages` | `schema.STAGES`; `IMPLEMENTED_STAGES = ("fixture_fake_clock",)` |
+| `stages` | `schema.STAGES`; `IMPLEMENTED_STAGES = ("fixture_fake_clock",)` is the list of stages a config may name. Stage `pinned_lean` has no config: its part that exists, the check of the reference proofs, is a workflow (section 12, item 54) |
 | `events.required`, `events.kinds` | `schema.REQUIRED_EVENT_FIELDS`, `EVENT_KINDS`, `validate_event` |
 | ordering: no consumption of evidence with `visible_ns > decision_ns` | `schema.assert_visible` (called by `FeedbackLedger` and `EvidenceIndex`); invariant I3; T13 |
 | ordering: deduplicate feedback consumption by stable feedback event id | `FeedbackLedger.consume`; T03, AC3 |
@@ -269,7 +288,7 @@ The contract is [docs/experiment_contract.json](experiment_contract.json)
 | `manifest_keys` | `schema.MANIFEST_KEYS`, `RunManifest.validate` |
 | `required_metrics` (20) | `metrics.required_metrics`. `gpu_ms`, `bytes_h2d`, `bytes_d2h`, `peak_hbm_bytes` and `peak_host_bytes` are `not_measured`. |
 | `arms` | section 6 |
-| `primary_contrast` | `metrics.PRIMARY_CONTRAST` |
+| `primary_contrast` | `metrics.PRIMARY_CONTRAST`; "family or sequence clustered uncertainty" is implemented as intervals by source group and by sequence (section 12, item 44) |
 | `disallowed_claims` | `metrics.DISALLOWED_CLAIMS`, printed as "not claimed" lines; `lint_summary_text` |
 | `initial_acceptance` (5) | AC1-AC5 |
 
@@ -289,18 +308,21 @@ Fixtures and checkers:
      a train task. A task is positive for x - y when x is timely and y is
      not in at least 3 of the 4 sequences, and negative when the two arms'
      outcome labels agree in all 4.
-   - Settings, declared before the first rerun and tried in this order (the
-     first one giving every contrast a positive and a negative would be
-     used); only fixture cost constants of `fixtures/_gen/generate.py`
-     change (`DECIDE_CARD2_NS` and `INAPPLICABLE_COST_NS` are mirrored in the
-     config costs), never routers, verifier, deadlines or budgets:
+   - Settings. The settings that may be tried, and their order, are a fixed
+     list in the file (`declared_settings`): no outcome of a trial may add a
+     setting, change one or reorder the list, and the first setting in that
+     order that gives every contrast a positive and a negative is the one to
+     use. A setting may change only fixture cost constants of
+     `fixtures/_gen/generate.py` (`DECIDE_CARD2_NS` and
+     `INAPPLICABLE_COST_NS` are mirrored in the config costs), never
+     routers, verifier, deadlines or budgets:
      - S0, the baseline: `DECIDE_CARD2_NS` 1.2 ms, `INAPPLICABLE_COST_NS`
        3 ms, `SIMP_STUCK_NS` 25 ms, `INDUCTION_STUCK_NS` 30 ms;
      - S1: `DECIDE_CARD2_NS` 3 ms;
      - S2: S1 plus `SIMP_STUCK_NS` 50 ms and `INDUCTION_STUCK_NS` 60 ms;
      - S3: S1 plus `INAPPLICABLE_COST_NS` 10 ms;
      - S4: S3 plus the stuck costs of S2.
-   - No setting gave every contrast both a positive and a negative, so the
+   - No setting gives every contrast both a positive and a negative, so the
      requirement of one positive and one negative per contrast is not met:
      the fixtures keep the S0 constants and the file records `status: gap`,
      with A2-A1 and A3-A2 lacking a positive. The file records each trial
@@ -406,8 +428,18 @@ Fixtures and checkers:
 8. `schema.REJECT_REASONS` includes `recheck_disagrees` (the fresh re-check
    disagrees with the first check) and `env_changed` (before a launch, the
    `.olean` tree digest or the SHA-256 of `Common.lean` differs from the
-   toolchain config), so that each of these cases has a reason code of its
-   own.
+   toolchain record), so that each of these cases has a reason code of its
+   own. A record that cannot start Lean shares one code: an executable that
+   is absent or differs from the recorded SHA-256, and a `lean_path` with an
+   entry that is not an absolute path of an existing directory, both give
+   `infra_error` with `toolchain_missing`. For the library path the
+   diagnostic carries a `detail` that starts with `lean_path_invalid`
+   (`verifier.lean_path_problem`): `entry K of N is not an absolute path`,
+   `entry K of N is not a directory`, or `no entry`. The text never holds
+   the path. `LeanVerifier` starts Lean in a fresh working directory, where
+   a relative entry would point at nothing, so `LeanVerifier.verify`
+   refuses such a record before anything else is looked at, and `_run_lean`
+   checks again before each launch.
 9. The base menu (`actions-0.2.0`) has no `fermat_close`. Its template is the
    hidden reference proof of the Fermat units tasks `diag_frob_units_01..02`
    (held-out tasks before, item 11), and no train or dev task uses it, so as
@@ -457,14 +489,15 @@ Fixtures and checkers:
       units form and the odd rows of `dev_sq_02`'s table, combined by the
       Chinese remainder theorem.
 
-    The held-out families `fam_ho_norm` (a norm form `x^2 - d·y^2` kept by
-    multiplication with a unit of norm 1) and `fam_ho_det` (2 x 2
-    determinant identities) were fixed from their structure alone, before
-    any simulated run with them, and so was the former control family
-    `fam_ho_consec` (a product of k consecutive integers vanishes in
-    `ZMod k!`). Listing both of its tasks as `diag_frob_consec_01..02` was
-    decided from their statements alone, not from outcomes, and the
-    held-out set is never adjusted on the basis of outcomes. The held-out
+    The choice of a held-out family may rest on its structure alone, and no
+    simulated outcome may inform it. The held-out families `fam_ho_norm` (a
+    norm form `x^2 - d·y^2` kept by multiplication with a unit of norm 1)
+    and `fam_ho_det` (2 x 2 determinant identities) are defined under that
+    rule, and so is the former control family `fam_ho_consec` (a product of
+    k consecutive integers vanishes in `ZMod k!`). Listing both of its tasks
+    as `diag_frob_consec_01..02` rests on their statements alone: no outcome
+    may inform the split in which a task is listed, and the held-out set is
+    never adjusted on the basis of outcomes. The held-out
     set is `ho_det_01..02`, `ho_norm_01..02` and `ho_orbit_01..02`: 3
     families with 6 tasks. `fixtures/README.md` ("Relations between
     families") documents both moves and the other relations between
@@ -632,15 +665,40 @@ Fixtures and checkers:
     share one atom, so `∀ x : (ZMod 11)ˣ, x ^ 10 = 1` has the plain key of
     `tr_frob`'s `x ^ p = x`. A registry entry catches a statement only in
     its own shape, under one of the four comparisons; catching rewrites in
-    substance needs a semantic comparison, which this stage does not have.
+    substance needs a semantic comparison, which the repository does not
+    have.
 13. Reference paths that no arm can reproduce are marked in the hidden goal
     graph (`fixtures/sim/<task>.json`: `reference_reachable: false` and
-    `unreachable.reason`), never in `schema.Task` or `TaskView`, so that no
-    router or proposer can see the mark: `ho_norm_01..02` and
-    `ho_orbit_01..02` (`binder_cannot_resolve`) and
-    `diag_frob_units_01..02` (`outside_base_menu`). Only held-out and diag
-    tasks may carry the mark. `theorem.check_lean_consistency` checks each
-    mark against the menu and the binder.
+    `unreachable.reason`): `ho_norm_01..02` and `ho_orbit_01..02`
+    (`binder_cannot_resolve`) and `diag_frob_units_01..02`
+    (`outside_base_menu`). Only held-out and diag tasks may carry the mark,
+    and `theorem.check_lean_consistency` checks each mark against the menu
+    and the binder. The mark and its reason are in the goal graph only.
+
+    The catalog field `Task.lean_check` (`schema.LEAN_CHECKS`) follows the
+    mark. The fixed-menu precheck of `LeanVerifier` refuses the text of a
+    marked reference, so the Lean workflow can send only the unmarked
+    references through the verifier, and it compiles every hidden
+    `Solution.lean` directly (item 54). The field says which of these two
+    checks apply: `verifier_and_direct` for the 28 unmarked tasks, and
+    `direct_only` for exactly the six marked ones. So the catalog shows
+    which six tasks are marked, but not why: it repeats no reason code. The
+    value names a mechanism and records no outcome of a run.
+
+    No router or proposer sees any of this: a `TaskView` carries neither the
+    field, nor one of its values, nor a reason code. `LeanCheckTests` in
+    `tests/test_fixture_data.py` checks that, and it checks that the catalog
+    values equal what the workflow's helper sends and does not send, on a
+    synthetic Lake project with a stubbed launch.
+
+    Every Lean fixture file starts with a `-- lean_check:` line
+    (`theorem.LEAN_CHECK_PREFIX`): the prefix, a word, and a note in
+    parentheses that says what the file is. The word is the task's catalog
+    value in a hidden `Solution.lean`; `none` in every `Challenge.lean`,
+    whose line is the same for every task and so does not show the task's
+    value; and `lake_build` in `Common.lean` and the lakefile.
+    `theorem.parse_challenge` refuses a Lean fixture without that line, and
+    `check_lean_consistency` reports one.
 
 Event layer and run files:
 
@@ -704,7 +762,15 @@ Manifest and digests:
     and refuses placeholders and malformed values (64-hex digests, a 40-hex
     `mathlib_rev`, a non-empty `lean_path`, positive integers).
     `LEAN_VERIFIER_VERSION` is `lean-verifier/0.2.0`; it enters the Lean
-    environment fingerprint.
+    environment fingerprint. That fingerprint (`LeanVerifier.env_fingerprint`)
+    hashes the record without its local paths (`LeanToolchain.to_record`:
+    the digests, the toolchain name, the Mathlib commit, the number of
+    library-path entries and `max_heartbeats`), the allowed axioms, the menu
+    version and the verifier version. The `.olean` digest is taken over the
+    library-path entries in order, so the same directories in another order
+    give another digest and another fingerprint. Beyond the loader,
+    `verifier.lean_path_problem` requires every entry to be an absolute path
+    of an existing directory (item 8).
 
 Simulator semantics:
 
@@ -808,8 +874,21 @@ Metrics:
 42. `offline_value` refuses censored rewards rather than imputing them.
 43. `infeasible_under_budget` is a lower bound: the cheapest closing path
     plus checking, without planning, queueing or cold loads.
-44. The bootstrap seed includes the split, so each split's interval has its
-    own stream.
+44. Clusters and seeds of the bootstrap. The contract's primary contrast
+    asks for "family or sequence clustered uncertainty". The code clusters
+    by source group and by sequence (`metrics.paired`; `summary.json` names
+    the two under `bootstrap.clusters`). The source group is the unit of
+    provenance: two families drawn from one source would be one cluster. On
+    the committed catalog the two groupings are the same partition, because
+    every family has exactly one source group and every source group exactly
+    one family: 3 clusters on held-out, 4 on train and 7 over the
+    independent arrivals, whichever label is used, next to the 4 sequence
+    clusters. They would differ for a catalog that put two families into one
+    source group, or one family into two. The relations between families
+    that the labels do not show (section 13) are a different matter:
+    neither label reflects them. The bootstrap seed includes the
+    contrast, the split and the cluster kind (`metrics.bootstrap_seed`), so
+    each interval has its own stream.
 
 Command line and configuration:
 
@@ -826,8 +905,33 @@ Command line and configuration:
     No arm ends a held-out arrival as `kernel_reject`; A1, A2 and A3 end 21,
     20 and 20 `diag_same_source` arrivals that way, and A0 none
     (simulated).
-47. `verify --verifier lean` also exits 3 when `lean.enabled` is false,
-    which is always the case in stage 1.
+47. The Lean path of `verify`. `verify --verifier lean` starts Lean only
+    with a usable toolchain record. The environment variable
+    `RSI_LEAN_TOOLCHAIN_FILE` (`verifier.TOOLCHAIN_FILE_ENV`) names a record
+    anywhere on disk and is the switch for this path: with it set,
+    `lean.enabled` is not consulted. Without it, the record named by the
+    config's `lean.toolchain_config` is read and `lean.enabled` must be
+    true. The config cannot switch the path on, because the loader keeps
+    `lean.enabled` false for stage `fixture_fake_clock`; the variable can,
+    and it keeps the record, with its local paths, out of tracked files. So
+    without the variable the command always exits 3. It also exits 3 for a
+    record that cannot be read or is refused by the loader, for an
+    executable that is absent or differs from the recorded SHA-256, and for
+    a library path that `lean_path_problem` refuses. Exit 3 prints one JSON
+    line with `reason_code` `toolchain_missing` and a `detail` that holds no
+    path, and no process is started.
+
+    An artifact stamped with the simulated environment fingerprint of the
+    given config is checked as the same steps and text stamped with the Lean
+    environment fingerprint, and a note on stderr says so. Without that, no
+    stage-1 artifact could reach Lean: `precheck` answers `env_mismatch` for
+    every fingerprint but the verifier's own. An artifact with any other
+    fingerprint is checked as it is, so
+    `examples/artifacts/env_changed_tr_affine_01.json` gives `env_mismatch`
+    on this path too. A certificate from this path carries the label
+    `lean_kernel` and `simulated: false`, and an accepting one the re-check
+    label `lean_recheck` as well; the check files go to `runs/verify/`. `VerifyLeanPathTests` in `tests/test_cli.py`
+    covers the path with a synthetic record and a stubbed launch.
 48. Options beyond the basic arguments: `--repo-root` (run from another
     directory); `verify --config/--seed-set/--attempt-no` (check under
     another configuration, seed set or attempt number) and
@@ -841,58 +945,168 @@ Documentation and CI:
 
 49. `examples/artifacts/` holds five artifacts for `verify`, written by
     `examples/make_artifacts.py` from training tasks only, so that no
-    held-out or diag reference proof appears in them.
-50. `.github/scripts/lean_fixture_check.py` is a CI helper for the optional
-    Lean job. It exists because the config loader rejects stage
-    `pinned_lean`, so the command line cannot run Lean. It sends only the
-    reference artifacts of the tasks whose reference an arm can reproduce,
-    plus the `native_decide` trap, and lists the other tasks under
-    `not_sent` (with the committed fixtures, the six tasks with an
-    unreachable reference).
-51. `configs/*.local.json`, such as `configs/lean_toolchain.local.json`, is
-    ignored by `.gitignore`, because such files hold local paths.
-    `.gitignore` also ignores `runs/`, `__pycache__/`, the build outputs
-    `build/`, `dist/` and `*.egg-info/`, the virtual environments `.venv/`
-    and `venv/`, a Lake build directory `.lake/`, the editor folders
-    `.idea/` and `.vscode/`, and the system files `Thumbs.db`, `desktop.ini`
-    and `.DS_Store`. `tests/test_boundaries.py` skips every path that
-    `.gitignore` ignores, so a local config or an editor folder never fails
-    the text checks, and a test keeps its skip rules equal to the entries
-    of `.gitignore` in both directions.
+    held-out or diag reference proof appears in them. Four of them carry the
+    simulated environment fingerprint of `configs/stage1.json`;
+    `env_changed_tr_affine_01.json` carries another one.
+50. `.github/scripts/lean_fixture_check.py` is the helper of the Lean
+    workflow (item 54). It sends every reachable reference in one run and
+    writes a report, where `verify --verifier lean` (item 47) checks one
+    artifact at a time. It starts no process itself: `LeanVerifier` starts
+    Lean, and the workflow installs the toolchain. It has two subcommands;
+    the README lists their options and exit codes.
+    - `prepare` writes a Lake project outside the checkout: a copy of
+      `fixtures/lean/RsiLean/`, the lakefile with its two `<pinned>` markers
+      replaced by the Mathlib repository and revision, and `lean-toolchain`
+      with the toolchain name. The committed files are never edited.
+    - `check` builds the toolchain record of the prepared project. It then
+      sends the reference artifact of every task whose goal graph marks the
+      reference reachable, and the `native_decide` trap of `tr_frob_01`,
+      through `LeanVerifier`, and lists the other tasks under `not_sent`
+      with the reason of their mark (item 13). With the committed fixtures
+      that is 28 references and the trap, so 29 cases and 56 Lean passes,
+      and 6 tasks not sent. It writes `lean_report.json` (the verdicts, the
+      record without local paths and the wall time of every Lean pass) and
+      keeps the check files of each case. For a case that came out
+      differently it prints the diagnostic and what Lean wrote, to the
+      terminal only, because Lean's messages can name local directories.
+
+    The library path of the record. Without `--lean-path` the helper derives
+    it from the project: `.lake/packages/<name>/.lake/build/lib` for every
+    package of `lake-manifest.json`, in manifest order, then
+    `.lake/build/lib`, then `lib/lean` next to the `bin` directory of
+    `--lean`. With `--lean-path` the value is split on the platform's path
+    separator, and every relative entry is resolved against `--project`.
+    That matters because `lake env` prints its entries relative to the
+    project, while `LeanVerifier` starts Lean in a fresh working directory:
+    an entry passed on unchanged would point at nothing there, and Lean
+    would report an unknown module prefix for `Mathlib`. Every entry must be
+    an existing directory. The one exception is the build directory of a
+    manifest package whose own directory exists: Lake names that directory
+    even when it built nothing in it, and Lean skips a search-path entry
+    that does not exist. The helper leaves such an entry out of the record
+    and lists it under `lean_path_not_built`. So that the exception cannot
+    hide a missing library, every module that a check file imports
+    (`Mathlib` and `RsiLean.Common`) must have its `.olean` file under one
+    of the entries before anything is sent or written. Every other problem
+    is a configuration error (exit 2). The helper's own messages name an
+    entry relative to the project, or by its base name outside it, never by
+    an absolute path. `tests/test_lean_fixture_check.py` covers all of this
+    on a synthetic Lake project.
+51. Toolchain records hold local paths, so none is tracked.
+    `configs/lean_toolchain.example.json` is a template whose placeholders
+    the loader refuses. `check --write-toolchain FILE` writes a filled-in
+    record; it belongs outside the tree, or in `configs/<name>.local.json`,
+    the only place inside the checkout that `--write-toolchain` accepts.
+    `RSI_LEAN_TOOLCHAIN_FILE` names a record for `verify --verifier lean`
+    (item 47) and for the live Lean test, `LeanVerifierLiveTests` in
+    `tests/test_verifier.py`. That test reads the variable, and otherwise
+    `configs/lean_toolchain.local.json`; with neither it is skipped. A
+    record named by the variable must be usable, or the test fails and names
+    the reason, never the path; an unusable default file only skips the
+    test. `.gitignore` ignores `configs/*.local.json`. It also ignores
+    `runs/`, `__pycache__/`, the build outputs `build/`, `dist/` and
+    `*.egg-info/`, the virtual environments `.venv/` and `venv/`, a Lake
+    build directory `.lake/`, the editor folders `.idea/` and `.vscode/`,
+    and the system files `Thumbs.db`, `desktop.ini` and `.DS_Store`.
+    `tests/test_boundaries.py` skips every path that `.gitignore` ignores,
+    so a local config or an editor folder never fails the text checks, and
+    a test keeps its skip rules equal to the entries of `.gitignore` in both
+    directions.
 52. `docs/experiment_contract.json` holds the experiment contract. The code
     does not read it; section 11 maps each of its items to the code.
-53. The CI also runs the tight configuration (run-arm with two repeats,
-    byte comparison, replay, validate-manifest, summarize and a banner
-    check) and uploads its `hashes.json` files, so that the censored
-    outcomes are exercised on every platform of the matrix.
+53. The test workflow, `.github/workflows/tests.yml`, runs on the triggers
+    `push`, `pull_request` and `workflow_dispatch`: on Linux, macOS and
+    Windows with CPython 3.12, and on Linux with CPython 3.10. Besides the
+    test suite it runs the entry points on the committed fixtures: `run-arm`
+    with two repeats for both seed sets, a byte comparison of the record
+    files of the repeats, `replay` and `validate-manifest` on every run,
+    `verify` on the five example artifacts and on the Lean path (exit 3,
+    since no toolchain record is supplied), a reserved arm, `summarize`,
+    and the crash-and-resume run. It also runs the tight configuration
+    (run-arm with two repeats, byte comparison, replay, validate-manifest,
+    summarize and a banner check) and uploads the summaries and the
+    `hashes.json` files, so that the censored outcomes are exercised on
+    every platform of the matrix. Its last check is that the two generators
+    reproduce the committed files and that the checkout is unchanged. No
+    step installs or starts Lean, and the live Lean test is skipped.
+54. The Lean workflow, `.github/workflows/lean.yml`, is the part of stage
+    `pinned_lean` that exists: it checks the fixtures' reference proofs and
+    no outcome of an arm. It runs when it is dispatched by hand, and on a
+    push that changes `fixtures/`, `rsi/`, `.github/scripts/` or the
+    workflow file; a newer run on the same ref cancels one in progress. Its
+    job `lean` runs on `ubuntu-latest`, with a read-only token and a time
+    limit of 240 minutes.
+    - Pins (the `env` block): `ELAN_INIT_COMMIT` and `ELAN_INIT_SHA256`, the
+      commit of `leanprover/elan` (tag `v3.1.1`) at which the installer
+      script is fetched and the SHA-256 that it is checked against before
+      it runs; `LEAN_TOOLCHAIN`, `leanprover/lean4:v4.15.0`; `MATHLIB_REV`,
+      the commit of `leanprover-community/mathlib4` that carries the tag
+      `v4.15.0`; and each action, by the full commit SHA of its release
+      tag. The README gives the values, and `tests/test_workflows.py`
+      checks their form.
+    - Steps: install elan with no default toolchain; `prepare`;
+      `lake update`, `lake exe cache get` and `lake build RsiLean` in the
+      prepared project; `check` with the derived library path,
+      `--timeout-s 300` and `--memory-bytes 17179869184`; a direct compile
+      of every `fixtures/hidden/*/Solution.lean` with `lake env lean`, two
+      files at a time; the upload of the report directory; and a check that
+      the checkout is unchanged.
+    - There are two checks because the verifier admits only fixed-menu
+      text. The verifier check sends the 28 reachable references through
+      `LeanVerifier`, each of which two separate Lean processes must
+      accept, and the `native_decide` trap, which the lexical layer must
+      refuse. The direct compile takes all 34 hidden files as they stand,
+      so it is the only check that reaches the six `direct_only`
+      references. It passes a file only when Lean exits with status 0 and
+      prints nothing, because a `sorry` is only a warning in Lean. It also
+      runs when the verifier check failed: a file that compiles directly
+      but is rejected through the verifier points at the verifier's process
+      limits.
+    - A failing reference fails the workflow. In the verifier check it is a
+      line marked `UNEXPECTED`, followed by the diagnostic and by what Lean
+      wrote, and the step exits 1 after the last case. In the direct
+      compile it is a line `FAIL  <task_id>`, followed by Lean's messages.
+    - What a run showed is on the repository's Actions page, and in the
+      artifact `lean-report`: `lean_report.json` holds the verdicts and the
+      toolchain record of the run (executable SHA-256, Lake manifest hash,
+      `.olean` digest). No file of the repository states a result.
 
 ## 13. Not implemented
 
-- Stage `pinned_lean`. `LeanVerifier` is written but not run in this stage
-  (stage `fixture_fake_clock` uses no Lean toolchain). The config loader
-  rejects the stage.
-  The fixture lakefile and `lean-toolchain` are placeholders for the pins.
-  Every Lean statement and reference proof is unchecked. The optional CI job
-  would send only the reference paths that an arm can reproduce, plus the
-  `native_decide` trap, not the `modeled` goal-graph
-  edges; it lists the other tasks, the six with an unreachable reference,
-  under `not_sent`. Their hidden `Solution.lean` files are checked by no
-  path in this stage, because `LeanVerifier` admits only fixed-menu text.
+- Stage `pinned_lean` beyond the reference proofs. The part of the stage
+  that exists is the Lean workflow, which checks the fixtures' reference
+  proofs (section 12, item 54), and `verify --verifier lean` for one
+  artifact (item 47). The following is not implemented:
+  - A run of an arm under Lean. The config loader rejects the stage, every
+    committed config keeps `lean.enabled: false`, and the simulator calls
+    only the stage-1 checker. So every outcome number of the arms is
+    simulated, and the Lean check covers none of them.
+  - A check of the `modeled` goal-graph edges. Their claims that a tactic
+    closes a goal or gets stuck, and every duration, are covered by no
+    check.
+  - A verifier check of the six references outside the fixed-menu path
+    (`ho_norm_01..02`, `ho_orbit_01..02` and `diag_frob_units_01..02`).
+    `LeanVerifier` admits only fixed-menu text, so the workflow compiles
+    their hidden `Solution.lean` files directly and cannot send them
+    through the verifier.
+  - Pins in the fixture files. `fixtures/lean/lakefile.lean` and
+    `lean-toolchain` carry `<pinned>` markers and are not valid as they
+    stand; the pins are in the workflow file, and the helper fills them
+    into a copy.
 - `LeanVerifier` checks no macro steps: it refuses them (`not_allowlisted`)
   and records no macro provenance. AC5 is shown only with the stage-1
   checker.
-- A held-out transfer probe. No held-out family is one in this stage. With
-  the stand-in term proposer covering only train and dev statement shapes,
-  and no step in the base menu that only a held-out reference uses, no
-  held-out task can take a macro. Every held-out family is either the
-  control family, which closes only through a generic base action
-  (`fam_ho_det`, through `ring_close`), or an invariant family with a
-  reference path no arm can reproduce (`fam_ho_norm`, `fam_ho_orbit`), so
-  by construction the primary contrast cannot register a held-out macro
-  use. A3 - A2 on held-out is 24 pairs with 0 gains and 0 losses (8 ties
-  with both arms timely, 16 with neither) in every summary (both seed sets
-  and the tight configuration), and `cross_task_learning` is
-  `not_reportable` (simulated).
+- A held-out transfer probe. No held-out family is one. With the stand-in
+  term proposer covering only train and dev statement shapes, and no step
+  in the base menu that only a held-out reference uses, no held-out task
+  can take a macro. Every held-out family is either the control family,
+  which closes only through a generic base action (`fam_ho_det`, through
+  `ring_close`), or an invariant family with a reference path no arm can
+  reproduce (`fam_ho_norm`, `fam_ho_orbit`), so by construction the primary
+  contrast cannot register a held-out macro use. A3 - A2 on held-out is 24
+  pairs with 0 gains and 0 losses (8 ties with both arms timely, 16 with
+  neither) in every summary (both seed sets and the tight configuration),
+  and `cross_task_learning` is `not_reportable` (simulated).
 - A semantic comparison of statements. The structural checks compare
   shapes only, so a statement rewritten in substance, such as a factored
   form or a change of variables, passes them; the labels and the
@@ -908,20 +1122,25 @@ Documentation and CI:
   former `ho_consec` tasks restate the mathematics of `tr_frob`, which is
   why both are `diag_same_source` tasks; and `diag_sq_cube_02` is also
   `tr_frob_02` factored (section 12, item 3). The code does not act on the
-  first three relations in this stage, so no reported number reflects
-  them. Acting on them would change numbers: counting the `tr_affine` and
+  first three relations, so no reported number reflects them. Acting on
+  them would change numbers (simulated). Counting the `tr_affine` and
   `tr_piles` parents as one source leaves the parents of A3's multi-step
-  macro short of `min_sources = 2`, so A3 admits no macro, and merging the
+  macro short of `min_sources = 2`, so A3 admits no macro. Merging the
   source groups of `ho_norm` and `ho_det` leaves 2 held-out source-group
-  clusters and narrows the A1 - A0 held-out source-group interval; the
-  primary contrast's intervals stay [0, 0] either way (simulated).
-  `fixtures/README.md` gives the numbers.
+  clusters instead of 3: with `configs/stage1.json`, each seed set, the
+  A1 - A0 held-out source-group interval then narrows from
+  [0.0000, 0.1250] to [0.0000, 0.0625], while with
+  `configs/stage1_tight.json` nothing narrows, because A1 - A0 has no
+  held-out gain or loss there and that interval is [0.0000, 0.0000] with 3
+  clusters and with 2. The primary contrast's intervals stay
+  [0.0000, 0.0000] in each of these cases. `fixtures/README.md` gives the
+  other numbers.
 - Contrast fixtures with a positive train task for A2-A1 and A3-A2. No
-  declared cost setting gave every contrast both kinds at once: the settings
-  with an A2-A1 positive (S1, S2) have no A1-A0 positive, and those with an
-  A1-A0 positive (S0, S3, S4) have no A2-A1 positive (`gap_reason` in the
-  file). Closing the gap needs a change other than fixture cost tuning, such
-  as new train families or letting dev tasks arrive.
+  setting of the fixed list gives every contrast both kinds at once: the
+  settings with an A2-A1 positive (S1, S2) have no A1-A0 positive, and those
+  with an A1-A0 positive (S0, S3, S4) have no A2-A1 positive (`gap_reason`
+  in the file). Closing the gap needs a change other than fixture cost
+  tuning, such as new train families or letting dev tasks arrive.
 - Stages `fixed_library_online` and `verified_library_growth` with real
   verification. A2 and A3 exist only on the fake clock.
 - Stage `physical_factorial`: arms B0/B1, and real GPU or device
@@ -935,37 +1154,70 @@ Documentation and CI:
   rows only.
 - Later verifier options: `lean4checker` environment replay, a
   comparator-style challenge/solution check, and warm environments.
-- No CI result is part of this repository: until the workflow has passed
-  on Linux and macOS, its tight-configuration step and the POSIX behaviour,
-  including the POSIX-only process-limit test, are unverified there. Each
-  of its actions is pinned to the commit of its release tag. The optional
-  Lean job runs only when the workflow is dispatched by hand;
-  `ELAN_INIT_SHA256` is empty, so the job fails closed at its install step,
-  and its elan, Lean toolchain and Mathlib pins are unverified.
+- A Lean process on macOS or on Windows in any workflow. The limits that
+  `LeanVerifier` sets are rlimits on POSIX and a job object on Windows. The
+  test suite checks their values, and on POSIX that their names exist;
+  without a toolchain record it starts no process. So the POSIX behaviour
+  of the limits is exercised only by the Lean workflow, on Linux. On macOS
+  and on Windows, Lean starts only where someone supplies a toolchain
+  record (section 12, items 47 and 51).
+- Pins for everything the Lean workflow downloads. The installer script is
+  pinned by commit and SHA-256, the toolchain by name, and Mathlib and each
+  action by commit. The script downloads the elan release that is the
+  latest when it runs, and neither the toolchain archive nor Mathlib's
+  build cache is compared with a digest (`SECURITY.md`).
+- A record of workflow results. No file of the repository states what a
+  run of the test workflow or of the Lean workflow showed; that is on the
+  repository's Actions page.
 
-## 14. Known risks for a Lean run
+## 14. What the Lean check relies on
 
-These are the spots most likely to need repair:
+Each item names something the Lean check depends on and says how a failure
+of it would show.
 
-- `dsimp only` must make progress in the invariant step.
-- The successor case of `RsiLean.inv_iterate` relies on definitional
-  unfolding of `f^[k+1] x`.
-- The `ho_norm` reference step `intro y; dsimp only; ring` must close the
-  norm-form invariant.
-- `decide` on `ZMod 9`, `ZMod 13` and `ZMod 24` may be slow.
-- `fixtures/lean/lakefile.lean` sets ``roots := #[`RsiLean.Common]``
-  for `lean_lib RsiLean`, so `lake build RsiLean` should build
-  `RsiLean/Common.lean`; whether it does is unverified.
-- The default memory limit of 4 GiB (`RLIMIT_AS`) may be too small for
-  `import Mathlib`. The optional CI job passes 16 GiB.
+- Behaviour of Lean and Mathlib that the reference proofs rely on:
+  `dsimp only` makes progress in the invariant step; the successor case of
+  `RsiLean.inv_iterate` relies on the definitional unfolding of
+  `f^[k+1] x`; the `ho_norm` reference step `intro y; dsimp only; ring`
+  closes the norm-form invariant; and `decide` evaluates the residue
+  statements, on `ZMod 4` up to `ZMod 24`, within the limits of a check.
+  `fixtures/README.md` ("Lean checks") lists these by task. With other pins
+  any of them can change. The workflow then fails at the tasks named there:
+  in the verifier check with `lean_error`, or with `timeout` when a check
+  reaches the wall timeout, and in the direct compile with `FAIL`.
+- `fixtures/lean/lakefile.lean` sets ``roots := #[`RsiLean.Common]`` for
+  `lean_lib RsiLean`, so that `lake build RsiLean` builds
+  `RsiLean/Common.lean`. Without that module the helper stops with exit 2
+  before anything is sent: the project's own library directory, or the
+  `.olean` file of `RsiLean.Common` in it, is missing.
+- The memory limit. The default of 4 GiB is smaller than the `.olean` files
+  of the library path, which total about 4.5 GiB with these pins; on POSIX
+  the limit (`RLIMIT_AS`) caps the address space, into which Lean maps the
+  files it imports. The workflow passes 16 GiB. A limit that is too small
+  shows as `infra_error` with `memory_limit`, or as a Lean process that
+  ends without a message.
 - `RLIMIT_NPROC` 64 counts every process and thread of the user account on
-  Linux. On a busy account, the CI runner account included, Lean may fail to
-  start its worker threads.
+  Linux, not only those of the Lean process. When the account, the runner
+  account included, already has that many, Lean cannot start a thread.
+  Every reference then reads `reject`, `lean_error` and `UNEXPECTED`, with
+  a return code from a signal and a thread error under `stderr:`, while the
+  direct compile passes. The helper prints the thread count of the account
+  before the first case, and a hint about the process limits after such a
+  case.
 - `RLIMIT_CPU` counts CPU time across Lean's threads, so a parallel check
-  can hit it before the wall timeout. It is reported as `timeout`.
-- The `.olean` digest is recomputed before every launch (two per
-  verification) without a cache, which reads the whole Mathlib build each
-  time.
-- The elan (`v3.1.1`), Lean toolchain (`v4.15.0`) and Mathlib (tag
-  `v4.15.0`) pins of the optional CI job are unverified, and
-  `ELAN_INIT_SHA256` must be filled in before the Lean job can run.
+  can reach it before the wall timeout. With the workflow's
+  `--timeout-s 300` it is 301 s of CPU time. It is reported as `timeout`.
+- The `.olean` digest is recomputed before every launch, twice per
+  verification, without a cache. Each time it reads every `.olean` file of
+  the library path, which adds to the time of every case.
+- Mathlib's build cache. `lake exe cache get` downloads prebuilt `.olean`
+  files. Whatever it does not supply, `lake build RsiLean` compiles from
+  source, and the job can then reach its time limit of 240 minutes.
+- The direct compile treats any output as a failure. A notice printed by
+  Lake itself would therefore show every file as `FAIL` with that notice.
+- The action pins. A pin that names no existing commit fails the job while
+  its actions are set up, before any step runs.
+- The downloads that are not pinned (section 13). The install step prints
+  the elan version into the log, and the toolchain record in the report
+  says what a run used: the SHA-256 of the executable, the hash of
+  `lake-manifest.json` and the `.olean` digest.

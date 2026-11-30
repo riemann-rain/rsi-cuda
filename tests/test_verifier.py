@@ -2,23 +2,31 @@
 sim_check, simulated), macro admission certificates and the pure parts of the
 pinned LeanVerifier.
 
-Lean is not installed in stage fixture_fake_clock: the LeanVerifier is tested
-on precheck (fixed-menu binding and lexical second layer), check-file text,
-argv, message parsing (hand-written synthetic message samples), process-limit
-values, the on-disk environment check (synthetic temporary .olean trees) and
+Without a toolchain, the LeanVerifier is tested on precheck (fixed-menu
+binding and lexical second layer), check-file text, argv, message parsing
+(hand-written synthetic message samples), process-limit values, the on-disk
+environment check (synthetic temporary .olean trees), the lean_path check and
 the toolchain-missing path. Where verify() would launch Lean, _run_lean is
-replaced by a stub that returns synthetic messages. The test that needs a real
-toolchain is skipped unless a local, untracked toolchain config exists and its
-executable digest matches. Without a local toolchain config, no test starts a
-subprocess.
+replaced by a stub that returns synthetic messages.
+
+One test starts Lean (LeanVerifierLiveTests). It needs a pinned toolchain
+record: the file named by the environment variable RSI_LEAN_TOOLCHAIN_FILE,
+which may lie anywhere on disk, or else configs/lean_toolchain.local.json.
+With neither, it is skipped and no test starts a subprocess. A record named
+by the variable must be usable: if it cannot be read, is refused, or names an
+executable or a lean_path that cannot be used, the test fails, and the failure
+names the reason, not the file.
 """
 
 import dataclasses
+import gc
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 from unittest import mock
 
@@ -1134,6 +1142,58 @@ class LeanEnvironmentTests(unittest.TestCase):
                               self.st.grant_hidden("lean_verifier"), Path(self.tmp.name))
         self.assertEqual(both.environment_problem(), "olean_digest,common_lean_sha256")
 
+    def test_lean_path_problem(self):
+        root = Path(self.tmp.name)
+        afile = root / "lib" / "A.olean"
+        missing = root / "missing"
+        self.assertIsNone(V.lean_path_problem(self.lean_path))
+        self.assertIsNone(V.lean_path_problem(list(self.lean_path)))
+        cases = [
+            ((), "lean_path_invalid: no entry"),
+            # '.' exists (the working directory) and is still refused: Lean
+            # starts in a fresh directory, where a relative entry means
+            # something else
+            ((".",), "lean_path_invalid: entry 1 of 1 is not an absolute path"),
+            ((str(self.lib), os.path.join("rel", "lib")),
+             "lean_path_invalid: entry 2 of 2 is not an absolute path"),
+            ((str(self.lib), ""), "lean_path_invalid: entry 2 of 2 is not an absolute path"),
+            ((str(self.lib), str(missing), str(self.lib2)),
+             "lean_path_invalid: entry 2 of 3 is not a directory"),
+            ((str(afile),), "lean_path_invalid: entry 1 of 1 is not a directory"),
+            ((os.path.join("rel", "lib"), str(missing)),
+             "lean_path_invalid: entry 1 of 2 is not an absolute path"),   # the first problem
+        ]
+        for lean_path, want in cases:
+            got = V.lean_path_problem(lean_path)
+            self.assertEqual(got, want, lean_path)
+            self.assertTrue(got.startswith(V.LEAN_PATH_PROBLEM + ": "))
+            self.assertNotIn(root.name, got)                    # never the path
+
+    def test_verify_refuses_a_record_with_a_relative_or_missing_lean_path_entry(self):
+        missing = str(Path(self.tmp.name) / "missing")
+        for bad, detail in (((str(self.lib), os.path.join("rel", "lib")),
+                             "lean_path_invalid: entry 2 of 2 is not an absolute path"),
+                            ((missing, str(self.lib)),
+                             "lean_path_invalid: entry 1 of 2 is not a directory")):
+            tc = dataclasses.replace(self.tc, lean_path=bad, olean_digest=V.olean_tree_digest(bad))
+            self.assertTrue(V.lean_available(tc))
+            lv = V.LeanVerifier(tc, LIMITS, self.st, self.st.grant_hidden("lean_verifier"),
+                                Path(self.tmp.name) / "verify-bad")
+            self.assertIsNone(lv.environment_problem())         # the digests match the record
+            good = _artifact(self.st, "tr_ring_01", env=lv.env_fingerprint())
+            with mock.patch.object(V.subprocess, "Popen", side_effect=AssertionError("no process")):
+                cert = lv.verify(good, task_id="tr_ring_01", checked_ns=3)
+                with self.assertRaises(V.LaunchRefused) as ctx:
+                    lv._run_lean(Path(self.tmp.name) / "Check.lean")
+            self.assertEqual((cert.kernel_verdict, cert.reason_code),
+                             ("infra_error", "toolchain_missing"), bad)
+            self.assertEqual(cert.diagnostic, {"lean": "not_run", "detail": detail})
+            self.assertEqual((cert.recheck_label, cert.service_ns, cert.simulated),
+                             (None, 0, False))
+            self.assertEqual((ctx.exception.reason_code, ctx.exception.detail),
+                             ("toolchain_missing", detail))
+            self.assertFalse((Path(self.tmp.name) / "verify-bad").exists())   # nothing written
+
     def test_verify_refuses_to_launch_when_the_environment_changed(self):
         art = _artifact(self.st, "tr_ring_01", env=self.env)
         (self.lib / "A.olean").write_bytes(b"rebuilt olean A")
@@ -1266,29 +1326,161 @@ class ProcessLimitTests(unittest.TestCase):
             self.assertIn(code, S.REJECT_REASONS)
 
 
-def _local_toolchain():
-    if not LOCAL_TOOLCHAIN.is_file():
-        return None
+def _record_problem(path):
+    """(toolchain, limits, None) for a toolchain record that can start Lean,
+    or (None, None, reason). The reason never holds the path of the file."""
     try:
-        tc, limits = V.load_toolchain(LOCAL_TOOLCHAIN)
-    except (V.VerificationError, KeyError, ValueError):
-        return None
-    return (tc, limits) if V.lean_available(tc) else None
+        tc, limits = V.load_toolchain(path)
+    except V.VerificationError as exc:
+        return None, None, f"VerificationError: {exc}"
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return None, None, type(exc).__name__
+    if not V.lean_available(tc):
+        return None, None, "its executable is absent or differs from lean_sha256"
+    problem = V.lean_path_problem(tc.lean_path)
+    return (tc, limits, None) if problem is None else (None, None, problem)
 
 
-@unittest.skipUnless(_local_toolchain(), "pinned Lean toolchain not available (stage 1)")
 class LeanVerifierLiveTests(unittest.TestCase):
-    """Runs only with a pinned local toolchain (stage pinned_lean)."""
+    """Starts the pinned Lean toolchain (stage pinned_lean). The toolchain
+    record is the file named by RSI_LEAN_TOOLCHAIN_FILE, or else
+    configs/lean_toolchain.local.json; with neither, the test is skipped."""
+
+    def pinned_toolchain(self):
+        override = os.environ.get(V.TOOLCHAIN_FILE_ENV)
+        if not override and not LOCAL_TOOLCHAIN.is_file():
+            self.skipTest(f"no pinned Lean toolchain record: {V.TOOLCHAIN_FILE_ENV} is not set "
+                          "and there is no configs/lean_toolchain.local.json")
+        tc, limits, problem = _record_problem(Path(override) if override else LOCAL_TOOLCHAIN)
+        if problem is None:
+            return tc, limits
+        if override:
+            self.fail(f"{V.TOOLCHAIN_FILE_ENV} does not name a usable toolchain record "
+                      f"({problem})")
+        self.skipTest(f"configs/lean_toolchain.local.json is not a usable toolchain record "
+                      f"({problem})")
 
     def test_reference_ring_proof_and_trap(self):
-        tc, limits = _local_toolchain()
+        tc, limits = self.pinned_toolchain()
         st = T.FixtureStore(FIX)
         with tempfile.TemporaryDirectory() as tmp:
             lv = V.LeanVerifier(tc, limits, st, st.grant_hidden("lean_verifier"), Path(tmp))
-            good = _artifact(st, "tr_ring_01", env=lv.env_fingerprint())
-            cert = lv.verify(good, task_id="tr_ring_01", checked_ns=0)
+            env = lv.env_fingerprint()
+            # the native_decide trap is refused by the lexical layer: no process
+            trap = _artifact(st, "tr_frob_01",
+                             [S.Step(action_id="native_decide_close", binding={})], env=env)
+            with mock.patch.object(V.subprocess, "Popen", side_effect=AssertionError("no process")):
+                refused = lv.verify(trap, task_id="tr_frob_01", checked_ns=0)
+            self.assertEqual((refused.kernel_verdict, refused.reason_code),
+                             ("reject", "forbidden_token"))
+            self.assertEqual(refused.diagnostic, {"lexical": "token native_decide"})
+            self.assertEqual((refused.recheck_label, refused.service_ns), (None, 0))
+            # the reference proof of tr_ring_01: two Lean processes, both accept
+            good = _artifact(st, "tr_ring_01", env=env)
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", ResourceWarning)
+                cert = lv.verify(good, task_id="tr_ring_01", checked_ns=0)
+                gc.collect()
+            # both pipes of both processes were closed
+            self.assertEqual([str(w.message) for w in caught
+                              if issubclass(w.category, ResourceWarning)], [])
             self.assertEqual(cert.kernel_verdict, "accept", cert.diagnostic)
-            self.assertEqual(cert.recheck_label, "lean_recheck")
+            self.assertEqual((cert.evidence_label, cert.recheck_label, cert.simulated),
+                             ("lean_kernel", "lean_recheck", False))
+            self.assertEqual(cert.diagnostic["recheck"], "agrees")
+            self.assertEqual(cert.diagnostic["axioms"], sorted(cert.diagnostic["axioms"]))
+            self.assertLessEqual(set(cert.diagnostic["axioms"]), set(V.ALLOWED_AXIOMS))
+            self.assertGreater(cert.service_ns, 0)
+
+
+class LiveTestRecordTests(unittest.TestCase):
+    """How LeanVerifierLiveTests finds its toolchain record (synthetic files
+    in a temporary directory; no process starts)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        patcher = mock.patch.object(V.subprocess, "Popen", side_effect=AssertionError("no process"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def record(self, name, **over):
+        exe = self.root / "not-lean.bin"
+        exe.write_bytes(b"synthetic bytes, not an executable")
+        lib = self.root / "lib"
+        lib.mkdir(exist_ok=True)
+        (lib / "A.olean").write_bytes(b"synthetic olean A")
+        data = {"lean_executable": str(exe), "lean_sha256": S.sha256_bytes(exe.read_bytes()),
+                "toolchain_name": "leanprover/lean4:vSYNTHETIC", "mathlib_rev": "a" * 40,
+                "lake_manifest_sha256": "b" * 64, "lean_path": [str(lib)],
+                "olean_digest": V.olean_tree_digest((str(lib),)), "max_heartbeats": 200000,
+                "common_lean_sha256": S.sha256_bytes(COMMON_LEAN.read_bytes()),
+                "limits": {"timeout_ns": 60000000000, "memory_bytes": 4294967296,
+                           "output_bytes": 1048576}}
+        data.update(over)
+        path = self.root / name
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return path
+
+    def run_live_test(self, override):
+        result = unittest.TestResult()
+        env = {k: v for k, v in os.environ.items() if k != V.TOOLCHAIN_FILE_ENV}
+        if override is not None:
+            env[V.TOOLCHAIN_FILE_ENV] = str(override)
+        with mock.patch.dict(os.environ, env, clear=True):
+            LeanVerifierLiveTests("test_reference_ring_proof_and_trap").run(result)
+        return result
+
+    def test_usable_record(self):
+        tc, limits, problem = _record_problem(self.record("zorblax-record.json"))
+        self.assertIsNone(problem)
+        self.assertEqual((tc.toolchain_name, limits), ("leanprover/lean4:vSYNTHETIC", LIMITS))
+
+    def test_without_a_record_the_live_test_is_skipped(self):
+        this = sys.modules[__name__]
+        with mock.patch.object(this, "LOCAL_TOOLCHAIN", self.root / "absent.local.json"):
+            result = self.run_live_test(None)
+        self.assertEqual((len(result.skipped), len(result.failures), len(result.errors)), (1, 0, 0))
+        self.assertIn(f"{V.TOOLCHAIN_FILE_ENV} is not set", result.skipped[0][1])
+
+    def test_unusable_override_record_fails_without_naming_its_path(self):
+        notjson = self.root / "quorvane-record.json"
+        notjson.write_text("not json", encoding="utf-8")
+        undecodable = self.root / "quix-record.json"
+        undecodable.write_bytes(b"\xff\xfe\xfa")
+        cases = [
+            (self.root / "zorblax-record.json", "(FileNotFoundError)"),
+            (notjson, "(JSONDecodeError)"),
+            (undecodable, "(UnicodeDecodeError)"),
+            (self.record("zorblax2-record.json", mathlib_rev="main"),
+             "(VerificationError: toolchain config: mathlib_rev must be a 40-hex commit)"),
+            (self.record("zorblax3-record.json", lean_sha256="0" * 64),
+             "(its executable is absent or differs from lean_sha256)"),
+            (self.record("zorblax4-record.json", lean_path=["lib"]),
+             "(lean_path_invalid: entry 1 of 1 is not an absolute path)"),
+            (self.record("zorblax5-record.json", lean_path=[str(self.root / "gone")]),
+             "(lean_path_invalid: entry 1 of 1 is not a directory)"),
+        ]
+        for path, reason in cases:
+            result = self.run_live_test(path)
+            self.assertEqual((len(result.failures), len(result.errors), len(result.skipped)),
+                             (1, 0, 0), path.name)
+            report = result.failures[0][1]
+            self.assertIn(f"{V.TOOLCHAIN_FILE_ENV} does not name a usable toolchain record "
+                          f"{reason}", report)
+            self.assertNotIn(path.name, report)
+            self.assertNotIn(self.root.name, report)
+            self.assertNotIn("During handling", report)
+
+    def test_unusable_default_record_skips(self):
+        this = sys.modules[__name__]
+        bad = self.record("lean_toolchain.local.json", lean_sha256="0" * 64)
+        with mock.patch.object(this, "LOCAL_TOOLCHAIN", bad):
+            result = self.run_live_test(None)
+        self.assertEqual((len(result.skipped), len(result.failures), len(result.errors)), (1, 0, 0))
+        self.assertIn("is not a usable toolchain record (its executable is absent or differs",
+                      result.skipped[0][1])
 
 
 if __name__ == "__main__":

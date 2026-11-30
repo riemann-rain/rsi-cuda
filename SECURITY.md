@@ -4,24 +4,46 @@
 
 - **Processes.** The package can start exactly one kind of process: the
   pinned Lean executable, launched by `rsi.verifier.LeanVerifier._run_lean`.
-  In stage `fixture_fake_clock` no process is started at all. The launch
-  uses a fixed argv (`lean --json -DmaxHeartbeats=<n> Check.lean`) with
-  `shell=False`, a fresh working directory, closed stdin, and an environment
-  that holds only `LEAN_PATH` (plus `SYSTEMROOT` on Windows). There is no
-  wrapper command.
-- **Checks before every launch.** The executable's SHA-256 must equal the
-  value in the local toolchain config; if the executable is absent or
-  differs, the result is `infra_error` with reason `toolchain_missing`. The
-  `.olean` tree digest over the configured `LEAN_PATH`
-  (`rsi.verifier.olean_tree_digest`) and the SHA-256 of
-  `fixtures/lean/RsiLean/Common.lean` are recomputed and must equal the
-  config too; if either differs, the result is `infra_error` with reason
-  `env_changed`. In both cases Lean is not started. `LeanVerifier.verify`
-  checks the executable before anything else, and `_run_lean` repeats all
-  three checks before each of its two launches. Every key of
-  `configs/lean_toolchain.example.json`, including `common_lean_sha256`, is
-  required, and placeholders are refused. These checks compare the disk with
-  a local config file; they are consistency checks, not a trust anchor.
+  No run of an arm reaches it: `run-arm`, `replay`, `summarize`,
+  `validate-manifest` and `verify` with the stage-1 checker start no
+  process. Lean is started in three places only, and each needs a toolchain
+  record:
+  - `python -m rsi verify --verifier lean`, when the environment variable
+    `RSI_LEAN_TOOLCHAIN_FILE` names a usable record;
+  - the live Lean test (`tests/test_verifier.py`, `LeanVerifierLiveTests`),
+    when that variable or `configs/lean_toolchain.local.json` supplies one;
+  - the helper of the Lean workflow,
+    `.github/scripts/lean_fixture_check.py check`. The helper starts no
+    process itself: it calls `LeanVerifier`.
+
+  The launch uses a fixed argv (`lean --json -DmaxHeartbeats=<n> Check.lean`)
+  with `shell=False`, a fresh working directory, closed stdin, and an
+  environment that holds only `LEAN_PATH` (plus `SYSTEMROOT` on Windows).
+  There is no wrapper command.
+- **Checks before every launch.** The disk is compared with the toolchain
+  record, and when a check fails Lean is not started:
+  - The executable's SHA-256 must equal the recorded value. If the
+    executable is absent or differs, the result is `infra_error` with
+    reason `toolchain_missing`.
+  - Every `lean_path` entry of the record must be an absolute path of an
+    existing directory (`rsi.verifier.lean_path_problem`). Lean is started
+    in a fresh working directory, where a relative entry would point at
+    nothing. A record that fails this gives `infra_error` with reason
+    `toolchain_missing` as well; the `detail` of the diagnostic starts with
+    `lean_path_invalid` and names the entry by its position, never by its
+    path.
+  - The `.olean` tree digest over the recorded `LEAN_PATH`
+    (`rsi.verifier.olean_tree_digest`) and the SHA-256 of
+    `fixtures/lean/RsiLean/Common.lean` are recomputed and must equal the
+    record. If either differs, the result is `infra_error` with reason
+    `env_changed`.
+
+  `LeanVerifier.verify` checks the executable and the library path before
+  anything else, and `_run_lean` repeats all of these checks before each of
+  its two launches. Every key of `configs/lean_toolchain.example.json`,
+  including `common_lean_sha256`, is required, and placeholders are refused.
+  These checks compare the disk with a local record; they are consistency
+  checks, not a trust anchor.
 - **Limits.** Every launch has a wall-clock timeout and an output cap; when
   either is hit, the whole process tree is killed.
   - POSIX: `RLIMIT_AS` (the configured memory limit), `RLIMIT_CPU` (the
@@ -29,7 +51,11 @@
     second higher), `RLIMIT_NPROC` 64, `RLIMIT_FSIZE` 64 MiB and
     `RLIMIT_CORE` 0, each lowered to the current hard limit when that is
     lower. On Linux, `RLIMIT_NPROC` counts every process and thread of the
-    user account, so run Lean under an account that runs little else.
+    user account, so run Lean under an account that runs little else. The
+    helper of the Lean workflow prints the account's thread count before
+    its first case. Of the two workflows, only the Lean workflow starts a
+    Lean process under these limits, and it runs on Linux; the test suite
+    checks their values and names without starting a process.
   - Windows: a job object with the configured per-process memory limit, a
     job user-time limit as long as the POSIX CPU limit, at most 4 active
     processes, and kill-on-close. Lean is created suspended and resumed only
@@ -49,8 +75,8 @@
   `LeanVerifier.precheck` checks, in order: `wrong_goal`, `env_mismatch`,
   `missing_proof`, the lexical filter below, then the fixed-menu binding.
   The binding requires every step to be a base action of
-  `fixtures/actions.json`; macro steps are refused in this stage
-  (`not_allowlisted`). It also requires the tactic text to equal the menu's
+  `fixtures/actions.json`; macro steps are refused (`not_allowlisted`). It
+  also requires the tactic text to equal the menu's
   rendering of the steps, with every slot value re-derived from the target
   statement by the same binder the stage-1 checker uses
   (`artifact_inconsistent` otherwise). The statement comes from the fixture,
@@ -146,24 +172,49 @@
   ignored. Without exactly one such message the check is rejected with
   `lean_error`.
 - **Isolation.** The Lean process is not sandboxed. It runs with the network
-  and file access of the account that starts it. Run stage `pinned_lean` on
-  a host or in a container without network access.
+  and file access of the account that starts it. Where that matters, run it
+  on a host or in a container without network access. The Lean workflow
+  runs it on a hosted runner; the job's token can only read the
+  repository's contents (`permissions: contents: read`).
 - **Inputs.** The code never executes model-generated shell, never loads
   arbitrary libraries, and never evaluates fixture or log content.
-- **Network.** The package makes no network connections. The optional CI
-  Lean job in `.github/workflows/tests.yml` runs only when the workflow is
-  dispatched by hand with the input `lean` set to true. No CI result is part
-  of this repository. The job would download the elan installer, the Lean
-  toolchain and the Mathlib build cache.
-  - The installer is checked with `sha256sum -c` against
-    `ELAN_INIT_SHA256`. That value is empty, and the install step fails
-    until it is filled in, so the job fails closed.
-  - The elan, Lean toolchain and Mathlib pins of the job are unverified.
-    The workflow does not check the toolchain archive or the Mathlib cache
-    against pinned digests. The toolchain record (executable SHA-256 and
-    `.olean` digest) records what was used.
-  - Each workflow action is pinned to the full commit SHA of its release
-    tag, which a trailing comment names.
+- **Network.** The package makes no network connections, and neither does
+  the helper `.github/scripts/lean_fixture_check.py`. The test workflow,
+  `.github/workflows/tests.yml`, installs and starts no Lean; it fetches
+  only its pinned actions and the Python interpreter that
+  `actions/setup-python` provides. The Lean workflow,
+  `.github/workflows/lean.yml`, downloads the following, and each download
+  is pinned as stated:
+  - **The elan installer script**, `elan-init.sh`. It is fetched with `curl`
+    from the repository `leanprover/elan` at the commit `ELAN_INIT_COMMIT`
+    and checked with `sha256sum -c` against `ELAN_INIT_SHA256` before it
+    runs; a script that differs stops the step. Pinned by commit and by
+    SHA-256.
+  - **The elan binary.** The installer script downloads the elan release
+    that is the latest when it runs. Not pinned: the content of the script
+    is fixed, the release it fetches is not.
+  - **The Lean toolchain.** elan downloads the toolchain named in
+    `LEAN_TOOLCHAIN` when `lake` first runs in the prepared project. Pinned
+    by name; the archive is not compared with a digest.
+  - **Mathlib and its dependencies.** `lake update` fetches Mathlib at the
+    commit `MATHLIB_REV`, and its dependencies at the revisions that Lake
+    resolves and writes to `lake-manifest.json`. Mathlib is pinned by
+    commit.
+  - **Mathlib's build cache.** `lake exe cache get` downloads prebuilt
+    `.olean` files. The workflow does not compare them with a digest.
+  - **The workflow actions** `actions/checkout`, `actions/setup-python` and
+    `actions/upload-artifact`. Each is pinned to the full commit SHA of its
+    release tag, which a trailing comment names, and both workflows use the
+    same pins.
+
+  The values of the four pins are in the `env` block of the workflow file
+  and in the README ("The Lean check"). The toolchain record in the
+  workflow's report holds the SHA-256 of the Lean executable, the hash of
+  `lake-manifest.json` and the `.olean` digest over the library path. It
+  says what a run used; it records the downloads that are not pinned, it
+  does not pin them. The job uploads the report directory as the artifact
+  `lean-report`. The files of the repository state no result of a workflow
+  run; results are on the repository's Actions page.
 - **Enforcement.** On every test run, `tests/test_boundaries.py` checks:
   - the process and import boundaries: `subprocess`, and any import of
     `ctypes`, only in `rsi/verifier.py`; no `shell=True`, `os.system`,
@@ -225,9 +276,22 @@
 
     The test file that holds these patterns is skipped by this check.
 
+  `tests/test_workflows.py` reads the two workflow files as text and checks
+  the triggers, the job names and the read-only token; that every action is
+  pinned to a 40-hex commit, with its tag named, and to the same commit in
+  both files; that the Lean workflow fetches the installer at a 40-hex
+  commit and checks it against a 64-hex SHA-256 before it runs, and holds
+  no other `curl` or `wget` command; that Mathlib is pinned by a 40-hex
+  commit and the toolchain by name; and that the test workflow has no Lean
+  step. `tests/test_lean_fixture_check.py` checks that the source of the
+  helper holds no `subprocess`, `os.system`, `os.popen`, `eval`, `exec`,
+  `pickle`, socket, URL client or `shell=True`.
+
   `tests/test_verifier.py` checks, without starting a process, the
   fixed-menu binding, the lexical filter, the limit values, the environment
-  check and the axiom-report binding. For the lexical filter it renders
+  check, the library-path check and the axiom-report binding. One test of
+  that file starts Lean, and only when a toolchain record is supplied
+  (`LeanVerifierLiveTests`). For the lexical filter the file renders
   every task's menu steps (single steps, ordered pairs and block form) and
   requires every rendering to pass. It also checks that the filter refuses
   payloads that hide code behind a hash command, a block comment or a
@@ -258,13 +322,35 @@
   words. It fails when the variable names a file that cannot be read as
   UTF-8, and that failure names only the error type, not the file's path.
 
-Local toolchain configs, such as `configs/lean_toolchain.local.json`, contain
-local paths. Keep them untracked; `.gitignore` ignores every
-`configs/*.local.json`. It also ignores `runs/`, `__pycache__/`, the build
-outputs `build/`, `dist/` and `*.egg-info/`, the virtual environments
-`.venv/` and `venv/`, a Lake build directory `.lake/`, the editor folders
-`.idea/` and `.vscode/`, and the system files `Thumbs.db`, `desktop.ini`
-and `.DS_Store`. The text checks above skip every path that `.gitignore`
+## The local toolchain record
+
+A toolchain record holds local paths: the Lean executable and the library
+directories. Keep it out of version control.
+
+- `lean_fixture_check.py check --write-toolchain FILE` writes a record.
+  Inside the checkout it accepts only `configs/<name>.local.json`, and
+  `.gitignore` ignores every `configs/*.local.json`.
+- A record can live outside the tree instead: the environment variable
+  `RSI_LEAN_TOOLCHAIN_FILE` names it for `verify --verifier lean` and for
+  the live Lean test. The record names the executable that these two
+  start, so point the variable only at a record you wrote.
+- A message about a record never prints its path. An unusable record is
+  named by an error type, by the loader's message or by the position of a
+  library-path entry.
+- The report that the helper writes, `lean_report.json`, holds the record
+  without its local paths: the digests, the toolchain name, the Mathlib
+  commit and the number of library-path entries. What Lean itself wrote can
+  name local directories, so the helper prints it to the terminal only, and
+  only for a case that came out differently.
+- The check files (`work/` in the report directory of the helper, and
+  `runs/verify/` for `verify`) hold the fixture statement and fixed-menu
+  tactic text, and no path.
+
+`.gitignore` also ignores `runs/`, `__pycache__/`, the build outputs
+`build/`, `dist/` and `*.egg-info/`, the virtual environments `.venv/` and
+`venv/`, a Lake build directory `.lake/`, the editor folders `.idea/` and
+`.vscode/`, and the system files `Thumbs.db`, `desktop.ini` and
+`.DS_Store`. The text checks above skip every path that `.gitignore`
 ignores.
 
 ## Reporting a problem

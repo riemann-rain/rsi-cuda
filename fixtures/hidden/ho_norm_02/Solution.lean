@@ -1,4 +1,4 @@
--- lean_status: unchecked (no toolchain in stage fixture_fake_clock; reference proof, hidden from routers)
+-- lean_check: direct_only (reference proof, hidden from routers; outside the fixed-menu path of LeanVerifier, so the Lean workflow only compiles this file directly)
 import Mathlib
 import RsiLean.Common
 

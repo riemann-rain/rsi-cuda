@@ -8,49 +8,96 @@ holds the deterministic ground truth that the fake-clock simulator uses.
 Everything here is fixture material. Outcomes computed from it are
 **simulated** and are not project results.
 
-## Status of the Lean text: unchecked
+## Lean checks
 
-Stage `fixture_fake_clock` uses no Lean toolchain, elan or Mathlib, and no
-Lean result is part of this repository. **The Lean files here are
-uncompiled and unchecked.** Every statement and every hidden reference proof
-is written in Lean 4 and Mathlib syntax, but it may contain errors. Each
-Lean file starts with `-- lean_status: unchecked`, and every catalog entry
-carries `"lean_status": "unchecked"`. Stage `pinned_lean` must compile every
-challenge statement and every rendered closing path (the `reference` edges and
-the `modeled` edges of the goal graphs, and the hidden references of the tasks
-marked unreachable) before any of them is treated as checked. The optional
-`lean` job in `.github/workflows/tests.yml` would send the reference path of
-every task whose reference an arm can reproduce (not the `modeled` edges),
-plus the `native_decide` trap, through the pinned-Lean verifier. It lists the
-six tasks marked unreachable under `not_sent`: the verifier admits only
-fixed-menu text, so their hidden `Solution.lean` files are checked by no
-path in this stage.
+The runs of stage `fixture_fake_clock` start no Lean process: every outcome
+computed from this folder comes from the goal graphs under `sim/` and is
+simulated. The Lean text is checked by the Lean workflow,
+`.github/workflows/lean.yml` (stage `pinned_lean`), with a pinned Lean 4
+toolchain and a pinned Mathlib commit. That workflow checks the reference
+proofs only, and no outcome of an arm. This folder says which of the
+workflow's checks covers each file. It holds no outcome of a workflow run:
+what a run showed is on the repository's Actions page. The README of the
+repository ("The Lean check") gives the pins and the commands for running
+the check by hand.
 
-The spots most likely to need repair under a real toolchain:
+The workflow builds `lean/RsiLean/Common.lean` in a pinned Lake project and
+then applies two checks to the reference proofs:
 
-- `dsimp only` in the invariant step must make progress (a beta-reduction of the
-  `have` statement).
-- `simp only [rot3]` / `simp only [rot4]` in the rotation references must
-  unfold the definition before `ring`.
+- **Verifier check.** The helper `.github/scripts/lean_fixture_check.py`
+  sends a task's reference path, rendered from the fixed action menu,
+  through `rsi.verifier.LeanVerifier`; two separate Lean processes must
+  accept it. A reference is sent exactly when its goal graph marks it
+  reachable. The verifier admits only fixed-menu text, so the other
+  references cannot go through it (see "Unreachable reference paths"), and
+  the helper lists their tasks under `not_sent`. The helper also sends the
+  `native_decide` trap of `tr_frob_01`, which must be refused.
+- **Direct compile.** Every `hidden/<task_id>/Solution.lean` is compiled as
+  it stands with `lake env lean`, whatever the task. A file passes only when
+  Lean prints nothing, so a warning fails the step as an error does.
+
+In the workflow log, a failing verifier check is a line marked `UNEXPECTED`,
+followed by the case's diagnostic and by what Lean wrote; a failing direct
+compile is a line `FAIL  <task_id>`, followed by Lean's messages.
+
+Every catalog entry says in `lean_check` which checks apply to the task:
+
+| `lean_check` | tasks | checks |
+|---|---|---|
+| `verifier_and_direct` | 28: the 11 train and 4 dev tasks, `ho_det_01..02`, and the 11 diag tasks other than `diag_frob_units_01..02` | verifier check and direct compile |
+| `direct_only` | 6: `ho_norm_01..02`, `ho_orbit_01..02` and `diag_frob_units_01..02` | direct compile only |
+
+Every Lean file starts with a line `-- lean_check: <word> (<note>)`. The
+word names the checks that cover the file, and the note says what the file
+is:
+
+| word | files | meaning |
+|---|---|---|
+| `verifier_and_direct` or `direct_only` | `hidden/<task_id>/Solution.lean` | the task's catalog value |
+| `none` | `tasks/<split>/<task_id>/Challenge.lean` | no check compiles the file, whose proof is a hole; the workflow compiles its statement with the reference proof. The line is the same for every task. |
+| `lake_build` | `lean/RsiLean/Common.lean`, `lean/lakefile.lean` | the workflow builds the library in a Lake project that holds a copy of `Common.lean` and of the lakefile, the lakefile's `<pinned>` markers filled in |
+
+`tests/test_fixture_data.py` (`LeanCheckTests`) keeps these labels equal to
+what the workflow does. It runs the helper's check step on a synthetic Lake
+project, with the Lean launch replaced by a stub, and compares the tasks the
+helper sends and the tasks it lists under `not_sent` with the catalog
+values; it also compares the first line of every Lean file with the catalog
+and the generator.
+
+No check covers the `modeled` edges of the goal graphs: their durations, and
+their claims that a tactic closes a goal or gets stuck (for example `decide`
+on `ZMod 13`, which only a modeled edge of `diag_frob_units_02` uses). What
+a `reference` edge claims, that its step applies, is covered through the
+reference proof it mirrors; its duration is a modeled cost like every other.
+
+The reference proofs rely on the following behaviour of Lean and Mathlib.
+With other pins any of it can change, and the workflow then fails at the
+tasks named:
+
+- `dsimp only` in the invariant step makes progress (a beta-reduction of the
+  `have` statement): the 16 invariant tasks other than `ho_orbit_01..02`,
+  among them `ho_norm_01..02` with the step `intro y; dsimp only; ring`.
+- `simp only [rot3]` / `simp only [rot4]` unfolds the definition before
+  `ring`: `ho_orbit_01..02`.
 - The successor case of `RsiLean.inv_iterate` in `Common.lean` relies on
-  `f^[k+1] x` unfolding definitionally to `f^[k] (f x)`.
-- `decide` on `ZMod 9`, `ZMod 13` and `ZMod 24` may be slow or hit recursion
-  limits. This is only a modeled cost.
-- `Fact (Nat.Prime p)` is introduced locally with `haveI` before `ZMod.pow_card`
-  and `ZMod.pow_card_sub_one_eq_one`.
+  `f^[k+1] x` unfolding definitionally to `f^[k] (f x)`: the library build,
+  and with it all 18 invariant tasks.
+- `decide` evaluates the statement within the limits of each check:
+  `dev_sq_01..02` (`ZMod 4`, `ZMod 8`), `diag_sq_cube_01..02` (`ZMod 9`,
+  `ZMod 7`) and `diag_frob_consec_01..02` (`ZMod 6`, `ZMod 24`).
+- `Fact (Nat.Prime p)` is introduced locally with `haveI` before
+  `ZMod.pow_card` (`tr_frob_01..03`) and `ZMod.pow_card_sub_one_eq_one`
+  (`diag_frob_units_01..02`).
 - `lean/lakefile.lean` declares ``roots := #[`RsiLean.Common]`` for
-  `lean_lib RsiLean`, so `lake build RsiLean` should build
-  `RsiLean/Common.lean` (there is no `RsiLean.lean`); this, too, is
-  unverified.
-- The `ho_norm` reference step `intro y; dsimp only; ring` must close the
-  norm-form invariant.
+  `lean_lib RsiLean`, so that `lake build RsiLean` builds
+  `RsiLean/Common.lean` (there is no `RsiLean.lean`).
 
 ## Layout
 
 - `catalog.json`: one `schema.Task` per task, with split, source_group,
   template_group, family_id, operation_id, variant_group, statement/context/
   skeleton hashes, theorem fingerprint, `references_hidden: true`,
-  `lean_status`, and `same_source_of` (diag tasks only).
+  `lean_check` (see "Lean checks"), and `same_source_of` (diag tasks only).
 - `actions.json`: the fixed base action menu (`actions-0.2.0`). It holds Lean
   tactic templates with `{slot}` placeholders, a per-state prior order and
   visible cost estimates. `native_decide_close` is a trust trap: the
@@ -69,30 +116,36 @@ The spots most likely to need repair under a real toolchain:
   a checkout can read them.
 - `sim/<task_id>.json`: the hidden goal graph, made of states with visible
   kinds and edges `(from, action_id, match, to, cost_ns, lean_basis)`.
-  `reference` edges mirror Solution.lean. `modeled` edges are unchecked claims
-  about Lean behaviour. Edges flagged `checker_rejects` are trust traps. All
-  costs are modeled fixture parameters. For a task whose reference path an arm
-  can reproduce, each reference edge's `match` is the complete binding that the
-  deterministic binder derives from that task's own visible statement, so a
-  concrete proof copied from another statement does not apply
-  (`binding_mismatch`). Every graph also carries `reference_reachable`; see
-  "Unreachable reference paths" below.
+  `reference` edges mirror Solution.lean. `modeled` edges are claims about
+  Lean behaviour that no check covers. Edges flagged `checker_rejects` are
+  trust traps. All costs are modeled fixture parameters. For a task whose
+  reference path an arm can reproduce, each reference edge's `match` is the
+  complete binding that the deterministic binder derives from that task's
+  own visible statement, so a concrete proof copied from another statement
+  does not apply (`binding_mismatch`). Every graph also carries
+  `reference_reachable`; see "Unreachable reference paths" below.
 - `lean/RsiLean/Common.lean`: the shared base lemma `RsiLean.inv_iterate`.
-- `lean/lakefile.lean`, `lean/lean-toolchain`: stage-2 placeholders with
-  `<pinned>` markers. They are not valid until a toolchain is pinned.
+- `lean/lakefile.lean`, `lean/lean-toolchain`: the Lake project file and the
+  toolchain file, with `<pinned>` markers in place of the pins, so they are
+  not valid as they stand. The Lean workflow's helper writes a copy outside
+  the checkout with the pins filled in (`lean_fixture_check.py prepare`) and
+  never edits the committed files.
 - `expected/contrast_fixtures.json`: pipeline controls labelled simulated,
   not results. For each contrast A1-A0, A2-A1 and A3-A2 it lists positive
   and negative fixture tasks from the fixed-seed runs of
   `configs/stage1.json`, chosen from train and dev outcomes only (dev tasks
   never arrive, so every row is a train task). A task is positive for x - y
   when x is timely and y is not in at least 3 of the 4 sequences, and
-  negative when the two arms' outcome labels agree in all 4. The file
-  records the cost settings declared before the first rerun (S0, the
-  baseline, then S1-S4, which change only the generator's cost constants
-  `DECIDE_CARD2_NS`, `INAPPLICABLE_COST_NS`, `SIMP_STUCK_NS` and
-  `INDUCTION_STUCK_NS`), the result of each trial, and `status: gap`: no
-  setting gave every contrast both kinds, so the baseline constants were
-  kept, and with them A2-A1 and A3-A2 have no positive. The rows come from
+  negative when the two arms' outcome labels agree in all 4. The cost
+  settings that may be tried are a fixed list in the file, in a fixed order
+  (S0, the baseline, then S1-S4, which change only the generator's cost
+  constants `DECIDE_CARD2_NS`, `INAPPLICABLE_COST_NS`, `SIMP_STUCK_NS` and
+  `INDUCTION_STUCK_NS`): no outcome of a trial may add a setting, change one
+  or reorder the list, and the first setting in that order that gives every
+  contrast both kinds is the one to use. The file also holds the result of
+  each trial and `status: gap`: no setting gives every contrast both kinds,
+  so the fixtures keep the baseline constants, and with them A2-A1 and
+  A3-A2 have no positive. The rows come from
   runs on the committed fixtures (`fixtures_digest` in the file). Held-out and
   diag tasks cannot change them: every train arrival of a sequence precedes
   its eval phase. `tests/test_acceptance.py` (`ContrastFixtures`) re-derives
@@ -137,6 +190,9 @@ The fixture tests regenerate into a temporary directory and compare bytes.
 | diag_same_source | fam_tr_ring | src_textbook_identity | tpl_binomial_square | op_ring_normalize | diag_ring_diffsq_01 |
 
 Per split: train 11, dev 4, heldout 6 (3 families), diag_same_source 13.
+The arrival manifest, `configs/arrivals/stage1_sequences.json`, holds 30 of
+these 34 tasks in each of its 4 sequences: the 4 dev tasks never arrive,
+because only the macro gate uses them.
 
 The diag tasks are same-source variants of a train or dev family, in two
 kinds:
@@ -380,7 +436,7 @@ both. No summary prints this counterfactual.
 
 ## Held-out families
 
-In this stage no held-out family is a transfer probe. The binder that stands
+No held-out family is a transfer probe. The binder that stands
 in for a frozen model's term proposals covers only train and dev statement
 shapes (see "Unreachable reference paths" below), and the base menu holds no
 step that only a held-out reference uses, so every held-out family has one of
@@ -396,17 +452,18 @@ No held-out task can instantiate a macro, so the primary contrast A3 - A2 has
 no held-out macro use to register. The control family's reference proofs
 are generic tactics, so they carry no evidence about learning a template.
 
-`fam_ho_norm` and `fam_ho_det` were fixed from their structure alone (source,
-template, and for `fam_ho_norm` the step map and conserved quantity) before
-any simulated run with them, and so was the former control family
-`fam_ho_consec`. No held-out statement is changed to make an arm win or
-lose, and the held-out set is never adjusted on the basis of outcomes. Both
-tasks of `fam_ho_consec` restate the mathematics of `tr_frob`, so they are
-listed as `diag_frob_consec_01..02`; each of the two moves was decided from
-the task's statement alone (see "Relations between families"), and
-`fam_ho_consec` has no task left. No other held-out task was added, changed
-or replaced: the held-out set is `ho_det_01..02`, `ho_norm_01..02` and
-`ho_orbit_01..02`, 3 families with 6 tasks.
+The choice of a held-out family may rest on its structure alone (its source
+and template, and for `fam_ho_norm` the step map and the conserved
+quantity); no simulated outcome may inform it. `fam_ho_norm` and
+`fam_ho_det` are defined under that rule, and so is the former control
+family `fam_ho_consec`. No held-out statement may be changed to make an arm
+win or lose, and the held-out set is never adjusted on the basis of
+outcomes. Both tasks of `fam_ho_consec` restate the mathematics of
+`tr_frob`, so they are listed as `diag_frob_consec_01..02`; each of the two
+moves rests on the task's statement alone (see "Relations between
+families"), and `fam_ho_consec` has no task left. The held-out set is
+`ho_det_01..02`, `ho_norm_01..02` and `ho_orbit_01..02`, 3 families with 6
+tasks.
 
 - `fam_ho_det`: 2 x 2 determinants are multiplicative,
   `(a * d - b * c) * (e * h - f * g) = (a * e + b * g) * (c * f + d * h) -
@@ -429,7 +486,7 @@ or replaced: the held-out set is `ho_det_01..02`, `ho_norm_01..02` and
 
 The labels above say which source each family comes from. Some families are
 nevertheless related in their mathematics. Each relation below is stated with
-its reason. The code does not act on the first three in this stage, so no
+its reason. The code does not act on the first three, so no
 reported number reflects them; acting on them would change numbers, and
 each item says how (simulated). The fourth and fifth are why the two tasks
 of the former held-out family `fam_ho_consec` are listed as
@@ -457,10 +514,11 @@ the factored `ZMod 7` form of `tr_frob_02`.
   Counted as one source, they leave the parents of A3's macro short of
   `min_sources = 2`, so A3 proposes and admits no macro: its 35 accepted
   macro uses with `configs/stage1.json` (each seed set) and its 10 with
-  `configs/stage1_tight.json` drop to 0, and A3 - A2 on train loses its 3
-  gains (seed set `fixed`) or 4 gains (seed set `alt`), while the primary
-  contrast stays at 24 pairs with 0 gains and 0 losses and intervals
-  [0, 0] (simulated).
+  `configs/stage1_tight.json` drop to 0. With `configs/stage1.json`,
+  A3 - A2 on train then loses its 3 gains (seed set `fixed`) or 4 gains
+  (seed set `alt`); with `configs/stage1_tight.json` it has no gain to
+  lose. The primary contrast stays at 24 pairs with 0 gains and 0 losses
+  and intervals [0, 0] in every case (simulated).
 - **`ho_norm` rests on `ho_det`'s identity.** Write the pair (x, y) as the
   matrix [[x, d·y], [y, x]], whose determinant is x^2 - d·y^2. One step of
   `ho_norm` multiplies it by [[a, d·b], [b, a]], of determinant
@@ -470,12 +528,15 @@ the factored `ZMod 7` form of `tr_frob_02`.
   `src_quadratic_units` and `src_matrix_determinant` as independent clusters
   (3 source-group clusters on held-out). They should be merged into one
   cluster before the primary contrast can move. The code does not merge
-  them in this stage, so no reported number reflects the relation. Merged,
-  held-out has 2 source-group clusters: the primary contrast keeps its
-  intervals of [0, 0], while the A1 - A0 held-out source-group interval
-  narrows from [0.0000, 0.1250] to [0.0000, 0.0625] with
-  `configs/stage1.json`, each seed set, and the rows over all independent
-  arrivals have 6 source-group clusters instead of 7 (simulated). The
+  them, so no reported number reflects the relation. Merged, held-out has
+  2 source-group clusters instead of 3, and the rows over all independent
+  arrivals have 6 instead of 7 (simulated). The primary contrast keeps its
+  intervals of [0.0000, 0.0000] with every configuration. With
+  `configs/stage1.json`, each seed set, the A1 - A0 held-out source-group
+  interval narrows from [0.0000, 0.1250] to [0.0000, 0.0625]. With
+  `configs/stage1_tight.json` nothing narrows: A1 - A0 has no held-out gain
+  or loss there, and that interval is [0.0000, 0.0000] with 3 clusters and
+  with 2. The
   invariance is also the multiplicative analogue of the reason that
   `dev_walk`, `tr_piles` and `tr_affine` share: one step multiplies x + y√d
   by a + b√d, a unit of norm a^2 - d·b^2 = 1, that is, by an element of the
@@ -492,7 +553,7 @@ the factored `ZMod 7` form of `tr_frob_02`.
   term proposer could instantiate such a macro on `ho_orbit`, that use would
   be close to `tr_piles`, not evidence of transfer to a distant family. The
   code does not act on this either. No arm can instantiate a macro on
-  `ho_orbit` in this stage (`binder_cannot_resolve`), so a rule that counted
+  `ho_orbit` (`binder_cannot_resolve`), so a rule that counted
   such a use as close to `tr_piles` would change no number here. Treating
   `src_group_action` and `src_token_piles` as one source group in the
   bootstrap would leave 6 source-group clusters instead of 7 in the rows
@@ -508,9 +569,10 @@ the factored `ZMod 7` form of `tr_frob_02`.
   task is therefore listed as a substance variant of `tr_frob`, as
   `diag_frob_units_01..02` are, with `tr_frob`'s family, source, template,
   operation and variant group. Its statement, hidden `Solution.lean` and goal
-  graph are unchanged apart from the theorem name and task id. This was
-  decided from the statement alone, not from outcomes. Its registry entry
-  makes a held-out task of this shape fail `same_source_near_neighbors`.
+  graph are unchanged apart from the theorem name and task id. The listing
+  rests on the statement alone: no outcome may inform the split in which a
+  task is listed. Its registry entry makes a held-out task of this shape
+  fail `same_source_near_neighbors`.
 - **The former `ho_consec_02` is `diag_frob_consec_02`.** Since
   x (x + 1) (x + 2) (x + 3) + 1 = (x^2 + 3x + 1)^2, and x ↦ x^2 + 3x + 1
   maps `ZMod 24` onto exactly its 8 units {1, 5, 7, 11, 13, 17, 19, 23}, the
@@ -528,9 +590,9 @@ the factored `ZMod 7` form of `tr_frob_02`.
   substance variant of `tr_frob` and is listed with `diag_frob_consec_01`'s
   labels (`tr_frob`'s family, source, template, operation and variant
   group). Its statement, hidden `Solution.lean` and goal graph are unchanged
-  apart from the theorem name and task id. This was decided from the
-  statement alone, not from outcomes. Its registry entry makes a held-out
-  task of this shape fail `same_source_near_neighbors`.
+  apart from the theorem name and task id. This listing, too, rests on the
+  statement alone. Its registry entry makes a held-out task of this shape
+  fail `same_source_near_neighbors`.
 
   The new task id also places the task differently in the arrival manifest
   `configs/arrivals/stage1_sequences.json`, which `manifest.build_arrivals`
@@ -593,7 +655,7 @@ binders or with Lean identifiers. The checks do not catch:
 Equal keys do not prove a shared source either: numerals and variables
 share one atom, so `∀ x : (ZMod 11)ˣ, x ^ 10 = 1` has the plain key of
 `tr_frob`'s `x ^ p = x`. Catching rewrites in substance needs a semantic
-comparison, which this stage does not have. The labels and the registry
+comparison, which the repository does not have. The labels and the registry
 record the known cases, and a registry entry catches a statement only in
 its own shape, under one of the four comparisons.
 
@@ -640,8 +702,11 @@ written as parenthesised lambdas, the conserved quantities `% m`,
 Every visible feature in `theorem.FEATURE_VOCAB` occurs in some train or dev
 statement. So some eval-phase reference paths cannot be reproduced by any
 arm. Their goal graphs say so in a hidden mark (`reference_reachable: false`
-plus `unreachable.reason`), which is not part of `catalog.json` or any
-`TaskView`. Only held-out and diag tasks may carry the mark; every train and
+plus `unreachable.reason`), which is not part of any `TaskView`.
+`catalog.json` holds neither the mark nor its reason; its `lean_check` field
+is `direct_only` for exactly the marked tasks, whose references the Lean
+workflow cannot send through the verifier, and no `TaskView` carries that
+field. Only held-out and diag tasks may carry the mark; every train and
 dev reference path is reachable, and so is every other eval-phase reference
 path:
 

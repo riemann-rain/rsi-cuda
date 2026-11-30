@@ -27,5 +27,5 @@
   ],
   "reference_reachable": true,
   "cost_basis": "modeled",
-  "note": "Hidden fixture ground truth for the fake-clock simulator. 'reference' edges mirror Solution.lean; 'modeled' edges are unchecked claims about Lean."
+  "note": "Hidden fixture ground truth for the fake-clock simulator. 'reference' edges mirror Solution.lean; 'modeled' edges are claims about Lean that no check covers."
 }

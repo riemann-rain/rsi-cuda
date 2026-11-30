@@ -45,6 +45,13 @@ ALL_ARMS: Tuple[str, ...] = IMPLEMENTED_ARMS + RESERVED_ARMS
 
 SPLITS: Tuple[str, ...] = ("train", "dev", "heldout", "diag_same_source")
 PHASES: Tuple[str, ...] = ("train", "eval")
+# Task.lean_check: which checks the Lean workflow (stage pinned_lean) applies
+# to a fixture task's reference proof. "verifier_and_direct": the reference is
+# rendered from the fixed action menu and sent through LeanVerifier, and the
+# hidden Solution.lean is compiled directly. "direct_only": the reference lies
+# outside the fixed-menu path, so only the hidden Solution.lean is compiled
+# directly. The value names a mechanism; it records no outcome of a run.
+LEAN_CHECKS: Tuple[str, ...] = ("verifier_and_direct", "direct_only")
 
 # ---------------------------------------------------------------- events
 REQUIRED_EVENT_FIELDS: Tuple[str, ...] = (
@@ -489,7 +496,7 @@ class Task(Record):
     theorem_fingerprint: str
     skeleton_hash: str
     references_hidden: bool
-    lean_status: str
+    lean_check: str
     same_source_of: Optional[str] = None
 
     def validate(self) -> None:
@@ -501,7 +508,7 @@ class Task(Record):
             check_hex64(getattr(self, n), n)
         if self.references_hidden is not True:
             raise SchemaError("references_hidden must be true for every fixture task")
-        check_in(self.lean_status, ("unchecked", "checked"), "lean_status")
+        check_in(self.lean_check, LEAN_CHECKS, "lean_check")
         if self.split == "diag_same_source":
             check_id(self.same_source_of, "same_source_of")
         elif self.same_source_of is not None:

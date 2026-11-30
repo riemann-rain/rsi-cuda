@@ -15,8 +15,10 @@ Each file is a schema.Artifact built from a training fixture. Five cases:
 - env_changed_tr_affine_01: tr_affine_01's steps stamped with a different
   simulated environment (rejected, env_mismatch).
 
-Verdicts on these files come from the stage-1 checker (label sim_check) and
-are simulated. The Lean files behind them are unchecked.
+The verdicts named above come from the stage-1 checker (label sim_check),
+which reads the fixture goal graphs of the fake-clock stage: they are
+simulated. The first four artifacts carry the simulated environment
+fingerprint of configs/stage1.json.
 """
 
 from __future__ import annotations

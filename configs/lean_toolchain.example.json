@@ -1,12 +1,12 @@
 {
-  "_note": "Stage pinned_lean only. Copy to a local, untracked file and fill in every key; never commit local paths.",
-  "lean_executable": "<absolute path to the pinned lean executable>",
+  "_note": "Stage pinned_lean only. Template of a local toolchain record: every key is required and a placeholder is refused. 'lean_fixture_check.py check --write-toolchain FILE' (.github/scripts) writes a filled-in record. Keep the record outside the tree, or in configs/<name>.local.json, which .gitignore ignores, and never commit local paths. The environment variable RSI_LEAN_TOOLCHAIN_FILE names the record for 'python -m rsi verify --verifier lean' and for the live Lean test.",
+  "lean_executable": "<absolute path to the pinned lean executable: the toolchain's own lean, not the elan proxy>",
   "lean_sha256": "<sha256 of that executable>",
   "toolchain_name": "<contents of lean-toolchain, e.g. leanprover/lean4:vX.Y.Z>",
   "mathlib_rev": "<40-hex Mathlib commit from lake-manifest.json>",
   "lake_manifest_sha256": "<sha256 of lake-manifest.json>",
-  "lean_path": ["<absolute .lake/build/lib directories>"],
-  "olean_digest": "<rsi.verifier.olean_tree_digest over lean_path>",
+  "lean_path": ["<absolute library directories in LEAN_PATH order; every entry must be an existing directory>"],
+  "olean_digest": "<rsi.verifier.olean_tree_digest over lean_path, in that order>",
   "common_lean_sha256": "<sha256 of fixtures/lean/RsiLean/Common.lean>",
   "max_heartbeats": 200000,
   "limits": {"timeout_ns": 60000000000, "memory_bytes": 4294967296, "output_bytes": 1048576}

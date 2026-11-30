@@ -2,6 +2,11 @@
 
 [中文说明](README.zh-CN.md)
 
+This repository is named after the stage that measures GPU execution
+(`physical_factorial` in the stage table below); the package and the project
+are named `rsi-lean`, and the stage table shows which stages are
+implemented.
+
 An offline experiment harness, written in Python with the standard library
 only. Mechanically, it does the following:
 
@@ -9,12 +14,17 @@ only. Mechanically, it does the following:
   budget, action menu and rule digests. There is no language model, so there
   are no sampling parameters.
 - It writes append-only JSONL logs with stable event ids and deduplication.
-- It runs four selection arms (A0-A3) over 34 small Lean 4 fixture tasks
-  under a deterministic fake clock.
+- It runs four selection arms (A0-A3) over small Lean 4 fixture tasks under
+  a deterministic fake clock. The catalog holds 34 tasks; 30 of them arrive
+  in each of the 4 sequences, and the other 4, the dev tasks, never arrive:
+  the macro gate uses them.
 - An independent checker examines every proof artifact the simulator
   produces.
 - It replays the logs offline against twelve invariants.
 - It writes paired summaries across the arms.
+- A separate workflow checks the fixtures' reference proofs with a pinned
+  Lean 4 toolchain and a pinned Mathlib commit. That check covers the
+  reference proofs only: no outcome of an arm comes from Lean.
 
 The arms differ in one factor each:
 
@@ -25,27 +35,50 @@ The arms differ in one factor each:
 | A2 | online updates over a fixed action menu |
 | A3 | A2's selector, plus macros admitted only after independent checking |
 
-## Status: stage `fixture_fake_clock`
+## Status: stages `fixture_fake_clock` and `pinned_lean`
 
-- Every outcome comes from the fake-clock simulator over fixture ground truth.
-  It is labelled simulated wherever it appears:
+- Stage `fixture_fake_clock` is implemented. Every outcome of an arm comes
+  from the fake-clock simulator over fixture ground truth. It is labelled
+  simulated wherever it appears:
   - evidence labels `sim_attempt`, `sim_check` and `sim_recheck`;
   - `"simulated": true` on certificates;
   - a `SIMULATED` banner as the first line of every summary.
-- The pinned-Lean verifier (`rsi/verifier.py`, `LeanVerifier`) is written
-  but unverified: stage `fixture_fake_clock` uses no Lean toolchain, so no
-  Lean process runs. Its pure parts have unit tests: precheck (fixed-menu
-  binding and lexical filter), check-file text, argv, message parsing,
-  process-limit values and the on-disk environment check.
+- Stage `pinned_lean` is implemented for the fixtures' reference proofs
+  only. The Lean workflow, `.github/workflows/lean.yml`, compiles all 34
+  hidden reference files under a pinned Lean 4 toolchain and a pinned
+  Mathlib commit. It also sends the 28 references that an arm can
+  reproduce, and the `native_decide` trap, through the pinned-Lean verifier
+  (`rsi/verifier.py`, `LeanVerifier`; labels `lean_kernel` and
+  `lean_recheck`). A reference that fails either check fails the workflow.
+  What a run of the workflow showed is on the repository's Actions page;
+  the files of this repository state no result of a run. See "The Lean
+  check" below.
+- The arms do not use Lean. Their runs use the stage-1 checker and the fake
+  clock, so every outcome number stays simulated, and the Lean check says
+  nothing about any of them.
 
 Known gaps (the full lists are in [docs/architecture.md](docs/architecture.md),
 sections 13 and 14):
 
-- No held-out family is a transfer probe in this stage. No held-out task can
-  take a macro, so by construction the primary contrast A3 - A2 has no
-  held-out macro use to register. On held-out it is 24 pairs with 0 gains
-  and 0 losses (8 ties with both arms timely, 16 with neither) in every
-  summary (simulated). The stand-in term proposer, the deterministic binder
+- The arms' outcomes are simulated. Every count, rate, contrast, interval
+  and cost of A0-A3 comes from the fake clock and the stage-1 checker (label
+  `sim_check`). No arm runs under Lean: the config loader accepts only stage
+  `fixture_fake_clock`, and `LeanVerifier` refuses macro steps, so no macro
+  of A3 is checked by Lean either.
+- The Lean check covers the reference proofs only. It does not cover the
+  arms' outcomes, any duration, or the `modeled` edges of the goal graphs
+  under `fixtures/sim/`: their claims that a tactic closes a goal or gets
+  stuck are covered by no check.
+- Six references lie outside the fixed-menu path: `ho_norm_01..02` and
+  `ho_orbit_01..02` (`binder_cannot_resolve`) and `diag_frob_units_01..02`
+  (`outside_base_menu`). `LeanVerifier` admits only fixed-menu text, so the
+  Lean workflow compiles their hidden files directly but cannot send them
+  through the verifier, and no arm can reproduce them.
+- No held-out family is a transfer probe. No held-out task can take a
+  macro, so by construction the primary contrast A3 - A2 has no held-out
+  macro use to register. On held-out it is 24 pairs with 0 gains and 0
+  losses (8 ties with both arms timely, 16 with neither) in every summary
+  (simulated). The stand-in term proposer, the deterministic binder
   `theorem.resolve_binding`, covers only train and dev statement shapes, and
   the base menu holds no step that only a held-out reference uses. Each of
   the three held-out families has one of two roles (see
@@ -55,12 +88,19 @@ sections 13 and 14):
     reference action of `tr_ring`.
   - `fam_ho_norm` and `fam_ho_orbit` are invariant families with reference
     paths that no arm can reproduce (`binder_cannot_resolve`).
-- `fam_ho_norm` and `fam_ho_det` were fixed from their structure alone,
-  before any simulated run with them. Four former held-out families are
-  variants of a train or dev family in mathematical substance, so they are
-  listed with the same-source variants under new ids: `ho_cube_01..02` are
-  `diag_sq_cube_01..02` (cubes in `ZMod 9` and `ZMod 7`: the residue table
-  of `dev_sq` with the exponent changed; `diag_sq_cube_02` is also
+- The contrast fixtures in `fixtures/expected/contrast_fixtures.json` record
+  a gap. The cost settings that may be tried are a fixed list in that file,
+  and no outcome may add to the list or reorder it. None of them gives every
+  contrast both a positive and a negative train task, so the fixtures keep
+  the baseline cost constants; with them, A2-A1 and A3-A2 have no positive.
+- The choice of a held-out family may rest on its structure alone (its
+  source and template, and for an invariant family its step map and
+  conserved quantity); no simulated outcome may inform it. `fam_ho_norm` and
+  `fam_ho_det` are defined under that rule. Four former held-out families
+  are variants of a train or dev family in mathematical substance, so they
+  are listed with the same-source variants under new ids: `ho_cube_01..02`
+  are `diag_sq_cube_01..02` (cubes in `ZMod 9` and `ZMod 7`: the residue
+  table of `dev_sq` with the exponent changed; `diag_sq_cube_02` is also
   `tr_frob_02` factored, see the next item), `ho_frob_01..02` are
   `diag_frob_units_01..02` (Fermat's little theorem in its units form;
   `tr_frob` states it as `x ^ p = x`), `ho_ring_01` is `diag_ring_diffsq_01`
@@ -71,8 +111,9 @@ sections 13 and 14):
   source of `tr_frob`; the statement
   `∀ x : ZMod 24, x * (x + 1) * (x + 2) * (x + 3) = 0` says that every unit
   of `ZMod 24` squares to 1, Fermat's little theorem for 3 in its units form
-  combined with the odd rows of `dev_sq_02`'s table. Both moves were decided
-  from the statements alone, not from outcomes. The hand-maintained registry
+  combined with the odd rows of `dev_sq_02`'s table. Both moves rest on the
+  statements alone: no outcome may inform the split in which a task is
+  listed. The hand-maintained registry
   `fixtures/expected/same_source_registry.json` makes the contamination
   check fail when a held-out statement matches a registered same-source
   statement under any of its four comparisons (plain, signed constants,
@@ -88,61 +129,66 @@ sections 13 and 14):
   the multiplicative analogue of the reason that `dev_walk`, `tr_piles` and
   `tr_affine` share; `ho_orbit` conserves `tr_piles`' quantity; the two
   former `ho_consec` tasks restate the mathematics of `tr_frob`, which is
-  why both moved; and `diag_sq_cube_02` is also `tr_frob_02` factored,
-  because x (x ^ 3 - 1) (x ^ 3 + 1) = x ^ 7 - x and `ZMod 7` is a field.
-  The code does not act on the first three relations in this stage, so no
-  reported number reflects them. Acting on them would change numbers:
-  counting the `tr_affine` and `tr_piles` parents as one source leaves the
-  parents of A3's multi-step macro short of `min_sources = 2`, so A3 admits
-  no macro, and merging the source groups of `ho_norm` and `ho_det` leaves
-  2 held-out source-group clusters and narrows the A1 - A0 held-out
-  source-group interval; the primary contrast's intervals stay [0, 0]
-  either way (simulated).
+  why both are listed as `diag_same_source` tasks; and `diag_sq_cube_02` is
+  also `tr_frob_02` factored, because x (x ^ 3 - 1) (x ^ 3 + 1) = x ^ 7 - x
+  and `ZMod 7` is a field. The code does not act on the first three
+  relations, so no reported number reflects them. Acting on them would
+  change numbers (simulated):
+  - Counting the `tr_affine` and `tr_piles` parents as one source leaves the
+    parents of A3's multi-step macro short of `min_sources = 2`, so A3
+    admits no macro.
+  - Merging the source groups of `ho_norm` and `ho_det` leaves 2 held-out
+    source-group clusters instead of 3. With `configs/stage1.json`, each
+    seed set, the A1 - A0 held-out source-group interval then narrows from
+    [0.0000, 0.1250] to [0.0000, 0.0625]. With `configs/stage1_tight.json`
+    nothing narrows: A1 - A0 has no held-out gain or loss there, and that
+    interval is [0.0000, 0.0000] with 3 clusters and with 2.
+  - The primary contrast's intervals stay [0.0000, 0.0000] in each of these
+    cases.
 - The structural contamination checks compare statement shapes only, so
   they do not catch a statement rewritten in substance, such as a factored
   form or a change of variables; the labels and the same-source registry
   record the known cases.
-- The contrast fixtures in `fixtures/expected/contrast_fixtures.json` record
-  a gap. No declared cost setting gave every contrast both a positive and a
-  negative train task, so the baseline cost constants were kept; with them,
-  A2-A1 and A3-A2 have no positive.
-- The Lean fixtures are unchecked: stage `fixture_fake_clock` uses no Lean
-  toolchain, and no Lean result is part of this repository. Every Lean file
-  under `fixtures/`, the lakefile included, is uncompiled and marked
-  `lean_status: unchecked`; these files and the `LeanVerifier` path stay
-  unchecked until the optional CI Lean job has passed. That job runs only
-  when the workflow is dispatched by hand. It would send only the reference
-  artifacts that an arm can reproduce, plus the `native_decide` trap, and
-  list the other tasks under `not_sent`.
-- The optional CI Lean job's installer hash `ELAN_INIT_SHA256` is empty, so
-  the job fails closed at its install step. Its elan, Lean toolchain and
-  Mathlib pins are unverified.
-- No CI result is part of this repository. Until the workflow in
-  `.github/workflows/tests.yml` has passed on Linux and macOS, its
-  tight-configuration step and the POSIX code paths (the rlimit path of
-  `LeanVerifier`, whose test is skipped on Windows) are unverified there.
+- The POSIX behaviour of the limits that `LeanVerifier` sets is exercised
+  only by the Lean workflow. On POSIX the limits are rlimits, set in the
+  child process before Lean starts. The test suite checks their values and,
+  on POSIX, that their names exist; without a toolchain record it starts no
+  process. So a Lean process runs under these limits only in the Lean
+  workflow, on Linux. No workflow starts Lean on macOS, or on Windows, where
+  the limits are those of a job object.
+- The Lean workflow does not pin everything it downloads. The installer
+  script is pinned by commit and SHA-256, the toolchain by name and Mathlib
+  by commit; but the script downloads the elan release that is the latest
+  when it runs, and neither the toolchain archive nor Mathlib's build cache
+  is compared with a digest. The toolchain record in the workflow's report
+  says what a run used.
+- The files of this repository state no result of a workflow run. What the
+  test workflow and the Lean workflow showed for a commit is on the
+  repository's Actions page.
 
 ## Requirements
 
 Python 3.10 or newer. Nothing needs to be installed, and nothing is
-downloaded by the package; the optional CI Lean job downloads the pinned
-toolchain and Mathlib cache. Run every command from the repository root.
+downloaded by the package. Only the Lean check needs more: elan, the pinned
+Lean toolchain, and Mathlib with its build cache, which the Lean workflow
+downloads (see "The Lean check"). Run every command from the repository
+root.
 
-The local test runs used CPython 3.12. The CI matrix adds 3.10 and macOS,
-Linux and Windows; "Status" above says what stays unverified until it has
-passed.
+The test workflow, `.github/workflows/tests.yml`, runs CPython 3.12 on
+Linux, macOS and Windows, and CPython 3.10 on Linux. The Lean workflow runs
+on Linux.
 
 `-X utf8` makes file I/O use UTF-8 on every platform. `-B` keeps
 `__pycache__` out of the checkout.
 
 ## Quick start
 
-The run times below are approximate wall times measured once on one machine
-with CPython 3.12.
+The times in the table are rough wall-clock guides for one run. They vary
+with the machine and the Python version.
 
 | # | command | time | what it does |
 |---|---|---|---|
-| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 85 s | 430 tests; prints `OK (skipped=3)`. The skips are the live Lean test, which needs a pinned local toolchain; one platform-specific process-limit test (the POSIX rlimit test on Windows, the Windows job-object test elsewhere); and the optional deny-list check, which runs only when `RSI_LEAN_DENY_FILE` is set (see "Safety"). |
+| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 85 s | 484 tests; prints `OK (skipped=3)`. The skips are the live Lean test, which needs a toolchain record (see "The toolchain record"); one platform-specific process-limit test (the POSIX rlimit test on Windows, the Windows job-object test elsewhere); and the optional deny-list check, which runs only when `RSI_LEAN_DENY_FILE` is set (see "Safety"). With a usable toolchain record the live test starts two Lean processes, and the suite prints `OK (skipped=2)`. |
 | 2 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set fixed --repeat 2` | 10 s | 8 runs: A0-A3, two repeats each, about 1 s per run. It compares the record hashes of repeat 0 and repeat 1 for every arm. |
 | 3 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set alt --repeat 2` | 10 s | The same with the second seed set. |
 | 4 | `python -X utf8 -B -m rsi replay runs/A3-fixed-77365ff40b4f-r0` | 0.6 s | Rebuilds the run from its logs, checks invariants I1-I12 and recomputes the hashes. |
@@ -151,7 +197,7 @@ with CPython 3.12.
 | 7 | `python -X utf8 -B -m rsi summarize runs/A0-alt-77365ff40b4f-r0 runs/A1-alt-77365ff40b4f-r0 runs/A2-alt-77365ff40b4f-r0 runs/A3-alt-77365ff40b4f-r0 --out runs/summary-alt` | 0.6 s | The same for the runs with seed set `alt`. |
 | 8 | `python -X utf8 -B -m rsi verify --task tr_ring_01 --artifact examples/artifacts/accept_tr_ring_01.json` | 0.2 s | Checks one artifact with the stage-1 checker. Exit 0 (accept). |
 | 9 | `python -X utf8 -B -m rsi verify --task tr_frob_01 --artifact examples/artifacts/t12b_native_decide_tr_frob_01.json` | 0.2 s | Exit 1: reject `forbidden_axiom`. |
-| 10 | `python -X utf8 -B -m rsi verify --task tr_ring_01 --artifact examples/artifacts/accept_tr_ring_01.json --verifier lean` | 0.2 s | Exit 3: `toolchain_missing`. No process is started. |
+| 10 | `python -X utf8 -B -m rsi verify --task tr_ring_01 --artifact examples/artifacts/accept_tr_ring_01.json --verifier lean` | 0.2 s | Without a toolchain record: exit 3, `toolchain_missing`, and no process is started. With `RSI_LEAN_TOOLCHAIN_FILE` naming a usable record, the command starts two Lean processes, each of which takes tens of seconds, and exits 0 with the labels `lean_kernel` and `lean_recheck` and `"simulated": false` (see "The toolchain record"). |
 | 11 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm A3 --repeat 2 --runs-root runs/crash-demo --crash-after validation_finished:3` | 3 s | Crashes repeat 0 after the third `validation_finished` event, then resumes it and compares it with repeat 1. The resumed run's `host.json` has status `resumed`. |
 | 12 | `python -X utf8 -B -m rsi run-arm --config configs/stage1_tight.json --arm all --seed-set fixed --repeat 2 --runs-root runs/tight` | 10 s | The tight configuration (see the notes): 8 runs, with repeats compared as in row 2. |
 | 13 | `python -X utf8 -B -m rsi summarize runs/tight/A0-fixed-de58d2278d4f-r0 runs/tight/A1-fixed-de58d2278d4f-r0 runs/tight/A2-fixed-de58d2278d4f-r0 runs/tight/A3-fixed-de58d2278d4f-r0 --out runs/summary-tight` | 0.6 s | Writes the summary of the tight runs. |
@@ -173,8 +219,8 @@ Notes on these commands:
 - Run outputs go to `runs/`, which git ignores. The commands above
   regenerate it, so leave it out of any copy of the folder that is not made
   by git (`git archive` leaves it out).
-- The other example artifacts in `examples/artifacts/` give the following
-  rejections, each with exit 1:
+- With the stage-1 checker, the other example artifacts in
+  `examples/artifacts/` give the following rejections, each with exit 1:
   - `wrong_goal_tr_affine_01.json`: `wrong_goal`;
   - `missing_proof_tr_ring_01.json`: `missing_proof`;
   - `env_changed_tr_affine_01.json`: `env_mismatch`.
@@ -190,7 +236,7 @@ Notes on these commands:
 | command | arguments | exit codes |
 |---|---|---|
 | `validate-manifest` | `<manifest.json> [--config FILE]` | 0 valid; 1 problems listed |
-| `verify` | `--task ID --artifact FILE [--verifier sim\|lean] [--config FILE] [--seed-set fixed\|alt] [--attempt-no N] [--snapshot RUN_DIR --seq SEQ_ID [--at NS]]` | 0 accept; 1 reject or infra_error, or an unreadable or invalid config; 2 unreadable artifact, an unknown `--seed-set` (sim verifier), or a `--snapshot` run directory without `library.jsonl` or without any library record of the `--seq` sequence; 3 Lean toolchain missing or `lean.enabled` false |
+| `verify` | `--task ID --artifact FILE [--verifier sim\|lean] [--config FILE] [--seed-set fixed\|alt] [--attempt-no N] [--snapshot RUN_DIR --seq SEQ_ID [--at NS]]` | 0 accept; 1 reject or infra_error, or an unreadable or invalid config; 2 unreadable artifact, an unknown `--seed-set` (sim verifier), or a `--snapshot` run directory without `library.jsonl` or without any library record of the `--seq` sequence; 3 `--verifier lean` without a usable toolchain record (see "The toolchain record") |
 | `replay` | `<run_dir>` | 0 invariants hold and hashes match; 1 otherwise |
 | `run-arm` | `--config FILE --arm A0\|A1\|A2\|A3\|all [--seed-set fixed\|alt] [--repeat N] [--runs-root DIR] [--crash-after TYPE:N] [--layout on_demand\|prefetch_deps]` | 0 runs written and repeats identical; 1 mismatch (the first differing record is printed), or an unreadable or invalid config; 3 reserved arm (A4, B0, B1, M0, M1) |
 | `summarize` | `<run_dir>... --out DIR` | 0 summary written; 1 refused: two runs of one arm, a reserved arm, or manifests that differ outside the factor fields (arm, run id) |
@@ -223,21 +269,249 @@ Each run directory contains:
 ## Stages
 
 The stage names come from the experiment contract,
-[docs/experiment_contract.json](docs/experiment_contract.json). Only the first
-stage is implemented.
+[docs/experiment_contract.json](docs/experiment_contract.json). The first
+stage is implemented, the second for the fixtures' reference proofs only,
+and the others are extension points.
 
 | stage | state in this repository |
 |---|---|
 | `fixture_fake_clock` | Implemented. All outcomes are simulated. |
-| `pinned_lean` | `LeanVerifier` is written and unit-tested on its pure parts, but unverified against Lean: stage `fixture_fake_clock` uses no Lean toolchain. `configs/stage1.json` keeps `lean.enabled: false`, and the config loader rejects this stage. `fixtures/lean/lakefile.lean` and `lean-toolchain` are placeholders; the lakefile declares `RsiLean.Common` as the library root and is unverified until `lake build RsiLean` has passed. |
+| `pinned_lean` | Implemented for the fixtures' reference proofs only. The Lean workflow compiles all 34 hidden reference files under the pinned toolchain and sends the 28 references that an arm can reproduce, and the `native_decide` trap, through `LeanVerifier`; `verify --verifier lean` checks one artifact when a toolchain record is supplied. No arm runs under Lean: every committed config keeps `lean.enabled: false`, the config loader rejects this stage, and `LeanVerifier` refuses macro steps. So every outcome number stays simulated. |
 | `fixed_library_online` | Not implemented with real verification. A2 exists only on the fake clock. |
 | `verified_library_growth` | Not implemented with real verification. A3 exists only on the fake clock. |
-| `physical_factorial` | Not implemented. B0/B1 are reserved, and only a layout toggle used by test T08 exists. |
+| `physical_factorial` | Not implemented. B0/B1 are reserved, and only a layout toggle used by test T08 exists. Nothing measures GPU execution: the GPU and device metrics are reported as `not_measured`. |
 | `meta_rule_comparison` | Not implemented. M0/M1 are reserved. |
 
 Arm A4 (macro use masked, or selection frozen) and the online
 held-out-feedback layer are also extension points. They raise
 `NotImplementedError`, and the command line returns exit code 3 for them.
+
+## The Lean check (stage `pinned_lean`)
+
+The Lean workflow, `.github/workflows/lean.yml`, checks the fixtures'
+reference proofs with a Lean 4 toolchain. It runs when it is dispatched by
+hand, and on every push that changes `fixtures/`, `rsi/`,
+`.github/scripts/` or the workflow file. Its one job, `lean`, runs on
+`ubuntu-latest` with a time limit of 240 minutes:
+
+1. It installs elan from the installer script `elan-init.sh`, with no
+   default toolchain. The script is fetched at a pinned commit and checked
+   with `sha256sum -c` against a pinned hash before it runs.
+2. It writes a Lake project outside the checkout
+   (`.github/scripts/lean_fixture_check.py prepare`): a copy of
+   `fixtures/lean/` with the `<pinned>` markers of the lakefile and of
+   `lean-toolchain` filled in. The committed files are never edited.
+3. In that project it runs `lake update`, `lake exe cache get` and
+   `lake build RsiLean`. elan downloads the pinned toolchain, Lake fetches
+   Mathlib at the pinned commit with its dependencies and with Mathlib's
+   build cache, and the shared module `RsiLean.Common` is built.
+4. Verifier check (`lean_fixture_check.py check`). The reference path of
+   every task whose reference an arm can reproduce is rendered from the
+   fixed action menu and sent through `LeanVerifier`: 28 references. Each
+   must be accepted by two separate Lean processes, which makes 56 Lean
+   passes. The `native_decide` trap of `tr_frob_01` is sent too and must be
+   refused; the lexical layer refuses it before any process starts. That
+   makes 29 cases. The other 6 references are listed under `not_sent` with
+   their reason codes: `ho_norm_01..02` and `ho_orbit_01..02`
+   (`binder_cannot_resolve`) and `diag_frob_units_01..02`
+   (`outside_base_menu`).
+5. Direct compile. Every `fixtures/hidden/<task_id>/Solution.lean`, all 34,
+   is compiled as it stands with `lake env lean`, two files at a time. A
+   file passes only when Lean exits with status 0 and prints nothing, so a
+   warning fails the step as an error does. This step is the only one that
+   reaches the 6 references of the `not_sent` list. It also runs after a
+   failure of step 4.
+6. It uploads the report directory as the artifact `lean-report` and checks
+   that the checkout is unchanged.
+
+The pins are in the `env` block of the workflow file:
+
+| name | value | what it pins |
+|---|---|---|
+| `ELAN_INIT_COMMIT` | `71ddc66336d0dae1d86489eac2f90f6484c1cc20` | the commit of `leanprover/elan` (tag `v3.1.1`) at which `elan-init.sh` is fetched |
+| `ELAN_INIT_SHA256` | `f5d473c923c093759ae3839073bec2a58e82cb8bc0e4083930e76090da75b310` | the SHA-256 of that script |
+| `LEAN_TOOLCHAIN` | `leanprover/lean4:v4.15.0` | the Lean toolchain, by name |
+| `MATHLIB_REV` | `9837ca9d65d9de6fad1ef4381750ca688774e608` | the commit of `leanprover-community/mathlib4` (tag `v4.15.0`) |
+
+Each action of the workflow is pinned to the full commit SHA of its release
+tag. "Known gaps" above says what is not pinned.
+
+What a failure looks like in the workflow log:
+
+- Step 1 stops at `sha256sum -c` when the installer script differs from the
+  pinned hash.
+- In step 4, a case that came out differently is a line marked
+  `UNEXPECTED`, followed by the case's diagnostic and by what Lean wrote,
+  and the step exits 1 after the last case. Exit 2 is a configuration
+  problem, such as a library-path entry that is not a directory or an
+  imported module without an `.olean` file; nothing is sent then. Exit 3
+  means that the Lean executable was not found.
+- In step 5, a file with an error or a warning is printed as
+  `FAIL  <task_id>`, followed by Lean's messages, and the step fails after
+  all files.
+
+What the check does not cover:
+
+- The arms' outcomes. No arm runs under Lean, so every outcome number in a
+  run directory or a summary stays simulated.
+- The `modeled` edges of the goal graphs (claims that a tactic closes a goal
+  or gets stuck) and every duration.
+- Macro steps. `LeanVerifier` refuses them, so no macro of A3 is checked by
+  Lean.
+- The verifier path for the 6 references of the `not_sent` list: they are
+  compiled directly, but no certificate with the label `lean_kernel` can
+  exist for them.
+
+`fixtures/catalog.json` says for each task which of the two checks apply
+(field `lean_check`): `verifier_and_direct` for the 28 tasks of step 4, and
+`direct_only` for the 6 tasks that only step 5 reaches. The value names a
+mechanism and records no outcome of a run. Every Lean file under `fixtures/`
+starts with a `-- lean_check:` line: a hidden reference file carries its
+task's catalog value, a challenge file the word `none`, and `Common.lean`
+and the lakefile the word `lake_build`. See
+[fixtures/README.md](fixtures/README.md), "Lean checks".
+
+### Running the check by hand
+
+You need elan on `PATH`, network access for `lake update` and
+`lake exe cache get`, and several gigabytes of disk: the `.olean` files of
+the library path total about 4.5 GiB with these pins. Run the commands from
+the repository root. `--out` must name a new or empty directory outside the
+checkout. The `check` command is 56 Lean passes, and one pass takes tens of
+seconds, most of it spent importing Mathlib; add `--only` for a few cases.
+
+Linux and macOS:
+
+```
+python -X utf8 -B .github/scripts/lean_fixture_check.py prepare --out ../lean-project --toolchain leanprover/lean4:v4.15.0 --mathlib-rev 9837ca9d65d9de6fad1ef4381750ca688774e608
+(cd ../lean-project && lake update && lake exe cache get && lake build RsiLean)
+python -X utf8 -B .github/scripts/lean_fixture_check.py check --project ../lean-project --lean "$(cd ../lean-project && elan which lean)" --report ../lean-report --timeout-s 300 --memory-bytes 17179869184
+```
+
+Windows (PowerShell):
+
+```
+python -X utf8 -B .github/scripts/lean_fixture_check.py prepare --out ..\lean-project --toolchain leanprover/lean4:v4.15.0 --mathlib-rev 9837ca9d65d9de6fad1ef4381750ca688774e608
+Push-Location ..\lean-project
+lake update
+lake exe cache get
+lake build RsiLean
+$lean = elan which lean
+Pop-Location
+python -X utf8 -B .github/scripts/lean_fixture_check.py check --project ..\lean-project --lean $lean --report ..\lean-report --timeout-s 300 --memory-bytes 17179869184
+```
+
+The Lean workflow runs these steps on Linux. No workflow runs them on macOS
+or on Windows (see "Known gaps").
+
+To compile one hidden file directly, as step 5 does for all 34, run
+`lake env lean <checkout>/fixtures/hidden/tr_ring_01/Solution.lean` in the
+project directory, with the path of the checkout in place of `<checkout>`.
+The file compiles when the command prints nothing and exits with status 0.
+
+The helper starts no process itself: `LeanVerifier` starts Lean, and the
+`lake` and `elan` commands above are yours to run. Its two subcommands:
+
+| subcommand | options | exit codes |
+|---|---|---|
+| `prepare` | `--out DIR --toolchain NAME --mathlib-rev REV` | 0 project written; 2 refused: `--out` lies inside the checkout or is not new or empty, or a value is not a toolchain name or a revision name |
+| `check` | `--project DIR --lean FILE --report DIR [--lean-path LIST] [--only TASK[,TASK...]] [--write-toolchain FILE] [--max-heartbeats N] [--timeout-s N] [--memory-bytes N] [--output-bytes N]` | 0 every selected case came out as expected; 1 a case came out differently; 2 usage or configuration error, and nothing is sent; 3 the Lean executable is not available |
+
+The options of `check`:
+
+- `--lean FILE`: the toolchain's own `lean` executable, which
+  `elan which lean` prints inside the project, not the elan proxy of the
+  same name. Without `--lean-path` the proxy is refused with exit 2, because
+  the toolchain's library directory is looked up next to the executable.
+- `--lean-path LIST`: optional. Without it, the library path is derived from
+  the project: `.lake/packages/<name>/.lake/build/lib` for every package of
+  `lake-manifest.json`, in manifest order, then `.lake/build/lib`, then
+  `lib/lean` next to the `bin` directory of `--lean`. With it, the value is
+  split on the platform's path separator, and every relative entry is
+  resolved against `--project`, the directory that `lake env` prints its
+  entries relative to. On Linux and macOS,
+  `--lean-path "$(cd ../lean-project && lake env printenv LEAN_PATH)"`
+  passes the same directories in Lake's order. Either way every entry must
+  be an existing directory. The one exception is the build directory of a
+  manifest package that has no build output: it is left out and listed in
+  the report under `lean_path_not_built`. Every module that a check file
+  imports must have its `.olean` file under one of the entries. The order
+  of the entries is part of the record: the same directories in another
+  order give another `.olean` digest and another environment fingerprint.
+- `--only TASK[,TASK...]`: keeps the cases of the named tasks; the trap is a
+  case of `tr_frob_01`. An unknown task id is a usage error.
+- `--write-toolchain FILE`: also writes the toolchain record (see the next
+  section).
+- `--timeout-s N` (default 60), `--memory-bytes N` (default 4294967296) and
+  `--output-bytes N` (default 1048576) are the limits of each Lean process,
+  and `--max-heartbeats N` (default 200000) is Lean's `maxHeartbeats`. The
+  workflow passes `--timeout-s 300 --memory-bytes 17179869184`: on POSIX the
+  memory limit caps the address space, into which Lean maps the `.olean`
+  files it imports.
+
+`check` writes `lean_report.json` into the report directory: the verdict of
+every case, the tasks that were not sent, the toolchain record without local
+paths, and the wall time of every Lean pass. The check files of each case
+are kept under `work/` in the same directory. What Lean itself wrote is
+printed for a case that came out differently, to the terminal only.
+
+### The toolchain record
+
+`LeanVerifier` starts Lean only with a toolchain record: the path and the
+SHA-256 of the executable, the toolchain name, the Mathlib commit, the hash
+of `lake-manifest.json`, the library path and its `.olean` digest, the
+SHA-256 of `fixtures/lean/RsiLean/Common.lean`, Lean's `maxHeartbeats` and
+the limits. `configs/lean_toolchain.example.json` is a template whose
+placeholders are refused; `check --write-toolchain FILE` writes a filled-in
+record. A record holds local paths. Keep it outside the tree, or in
+`configs/<name>.local.json`, which git ignores; inside the checkout
+`--write-toolchain` accepts no other place.
+
+The library path of a record must consist of absolute paths of existing
+directories. `LeanVerifier` starts Lean in a fresh working directory, where
+a relative entry would point at nothing, so it refuses a record with a
+relative or missing entry before any process starts: `infra_error` with the
+reason `toolchain_missing` and a detail such as
+`lean_path_invalid: entry 2 of 3 is not an absolute path`. The helper
+resolves relative `--lean-path` entries against `--project` before it
+builds the record.
+
+The environment variable `RSI_LEAN_TOOLCHAIN_FILE` names a record anywhere
+on disk (in PowerShell: `$env:RSI_LEAN_TOOLCHAIN_FILE = '<file>'`). Two
+things read it:
+
+- `python -m rsi verify --verifier lean` (row 10 of the quick start). The
+  variable is the switch for this path: with it set, the record is read from
+  that file and `lean.enabled` is not consulted. Without it, the record
+  named by the config's `lean.toolchain_config` is read and `lean.enabled`
+  must be true, which the config loader refuses for stage
+  `fixture_fake_clock`; so the command exits 3. Exit 3 prints one JSON line
+  with `kernel_verdict` `infra_error`, `reason_code` `toolchain_missing`, a
+  `detail` that holds no path, and a note that no process was started. An
+  unusable record gives the same: an unreadable or refused file, an
+  executable that is absent or differs from the recorded SHA-256, or a
+  library path as described above.
+  - An artifact that carries the simulated environment fingerprint of the
+    configuration, as every example artifact except
+    `env_changed_tr_affine_01.json` does, is checked as the same steps and
+    text stamped with the Lean environment fingerprint; a note on stderr
+    says so. An artifact with any other fingerprint is checked as it is.
+  - On this path, `accept_tr_ring_01.json` is the only example artifact that
+    reaches Lean. The others are rejected before any process starts, each
+    with exit 1: `t12b_native_decide_tr_frob_01.json` with `forbidden_token`
+    (the stage-1 checker says `forbidden_axiom`),
+    `wrong_goal_tr_affine_01.json` with `wrong_goal`,
+    `missing_proof_tr_ring_01.json` with `missing_proof`, and
+    `env_changed_tr_affine_01.json` with `env_mismatch`.
+  - The check files are written under `runs/verify/`.
+- The live Lean test (`tests/test_verifier.py`, `LeanVerifierLiveTests`).
+  It reads the variable, and otherwise `configs/lean_toolchain.local.json`;
+  with neither it is skipped. It sends the `native_decide` trap, which must
+  be refused before any process starts, and the reference proof of
+  `tr_ring_01`, which two Lean processes must accept. A record named by the
+  variable must be usable: otherwise the test fails, and the failure names
+  the reason, never the file. An unusable
+  `configs/lean_toolchain.local.json` skips the test and names the reason.
 
 ## What the simulator's numbers are
 
@@ -248,7 +522,9 @@ They are simulated fixture outcomes, not results.
 - Verdicts come from the stage-1 checker, under the label `sim_check`. This
   checker rebuilds the target from the fixtures, ignores the simulator's own
   claims and re-checks with a fresh instance. It is still a simulator, and
-  no Lean process takes part.
+  no Lean process takes part. The Lean check of the reference proofs does
+  not change that: no number in a run directory or a summary comes from
+  Lean.
 - No language model is involved. Every difference between arms therefore
   follows from the fixture cost constants and the fixed routing rules, not
   from any model ability.
@@ -313,10 +589,10 @@ repeat 1 are identical):
 
 | arm | `stage1.json`, seed set `fixed` | `stage1.json`, seed set `alt` | `stage1_tight.json`, seed set `fixed` |
 |---|---|---|---|
-| A0 | `51111896dedb347e` / `118c3830b84050f3` | `d15242d221fd52c8` / `37aba3f793092937` | `443bf1d584a0abd7` / `a93449fa65b07bc5` |
-| A1 | `87d1f6d8bc0165b0` / `473a34cd5675ead2` | `fa1b158451af4437` / `e227936b69e8555f` | `9060571fbb0b1ddc` / `81156df0211c5efc` |
-| A2 | `1f77599254b6097b` / `86dfba4356b8e3a6` | `083ecb236c8b9009` / `6da0e67647858e2d` | `855b84d32ac40ef3` / `5b582235019dc738` |
-| A3 | `f1ebfa006431d722` / `f4db600c9fa9941a` | `99db5d9027bdc848` / `f9b3bb179e791866` | `c86de53604684f0d` / `ff88450db5b75901` |
+| A0 | `2bb533cfdb080748` / `118c3830b84050f3` | `b708a6e27e6a99ee` / `37aba3f793092937` | `53d1e12e24ec44f6` / `a93449fa65b07bc5` |
+| A1 | `4412e12b392e6378` / `5b4e89013424d4f6` | `89ca63401e648e95` / `3818d35c4d520124` | `f6e24fc6d1c1c028` / `6388aafb7a7223d6` |
+| A2 | `9ad0015bdc05eaa7` / `6e388c32ea9b3e74` | `9f36d0350a6da52c` / `1e3684e12ebd242a` | `106ddae4766c4637` / `331feebd5142ee03` |
+| A3 | `c8760a315985f733` / `d7613027dd7c3a08` | `3ab0330ef4f99c84` / `fe3a453a80300de4` | `a3d9c309e9404a5b` / `186a261bf0a33323` |
 
 The resumed crash run of row 11 has the same record hashes as A3 with
 `stage1.json` and seed set `fixed`.
@@ -325,7 +601,8 @@ Summary values (simulated):
 
 - `all_arrived` per arm, the same in all three summaries: held-out 24,
   train 44, `diag_same_source` 52, independent arrivals (train + held-out)
-  68, all arrivals 120.
+  68, all arrivals 120. Each of the 4 sequences holds 30 arrivals: 6
+  held-out, 11 train and 13 `diag_same_source` tasks.
 - Primary contrast A3 - A2 on held-out, the same in all three summaries:
   24 pairs, 0 gains, 0 losses, 8 ties with both timely, 16 ties with
   neither timely; both bootstrap intervals are [0.0000, 0.0000] (3
@@ -377,14 +654,20 @@ in memory without those arrivals and checks this.
     memory, CPU-time and process-count limits on Windows (a job object);
   - before every launch, the executable's SHA-256, the `.olean` tree digest
     over `LEAN_PATH` and the SHA-256 of `fixtures/lean/RsiLean/Common.lean`
-    must match the local toolchain config; otherwise Lean is not started and
-    the result is `infra_error` (`toolchain_missing` for the executable,
-    `env_changed` otherwise).
-- In this stage no process is started at all.
+    must match the toolchain record, and every library-path entry of the
+    record must be an absolute path of an existing directory; otherwise
+    Lean is not started and the result is `infra_error` (`toolchain_missing`
+    for the executable and for the library path, `env_changed` for the two
+    digests).
+- No run of an arm starts a process: `run-arm`, `replay`, `summarize`,
+  `validate-manifest` and `verify` with the stage-1 checker never reach
+  `LeanVerifier`. Lean is started in three places only, and each needs a
+  toolchain record: `verify --verifier lean`, the live Lean test and the
+  helper of the Lean workflow (see "The Lean check").
 - Only fixed-menu text reaches Lean: `LeanVerifier.precheck` requires the
   tactic text to equal the fixed action menu's rendering of the steps, with
   every slot value re-derived from the target statement, and refuses macro
-  steps in this stage. A lexical filter is a second layer behind that
+  steps. A lexical filter is a second layer behind that
   binding; it is not a parser and is not complete on its own. It rejects
   forbidden tokens such as `sorry`, `admit`, `axiom` and `native_decide`;
   `native` as a word and `ofReduceNat`; tactics that run elaborator code or
@@ -408,9 +691,20 @@ in memory without those arrivals and checks this.
   apply there. So it cannot judge, for example, what `exact foo bar` refers
   to.
 - The code never executes model-generated shell, never loads arbitrary
-  libraries, and never evaluates fixture or log content. It uses no network.
-  The Lean process itself is not sandboxed, so run stage `pinned_lean` on a
-  host or in a container without network access.
+  libraries, and never evaluates fixture or log content. The package uses no
+  network; only the Lean workflow downloads anything, and
+  [SECURITY.md](SECURITY.md) lists what. The Lean process itself is not
+  sandboxed: it has the network and file access of the account that starts
+  it. Where that matters, run it on a host or in a container without network
+  access. The Lean workflow runs it on a hosted runner, with a token that
+  can only read the repository's contents.
+- `tests/test_workflows.py` reads the two workflow files as text. It checks
+  the triggers, the job names and the read-only token; that every action is
+  pinned to a 40-hex commit, with its tag named, and to the same commit in
+  both files; that the Lean workflow fetches the installer at a 40-hex
+  commit and checks it against a 64-hex SHA-256 before it runs, and holds no
+  other `curl` or `wget` command; that Mathlib is pinned by a 40-hex commit
+  and the toolchain by name; and that the test workflow has no Lean step.
 - `tests/test_boundaries.py` checks the following on every test run:
   - `subprocess` appears only in `rsi/verifier.py`, and so does an import of
     `ctypes` (for the Windows job object);
@@ -499,8 +793,10 @@ problem.
   - `stage1.json`: the frozen configuration shared by A0-A3;
   - `stage1_tight.json`: the same with a 10 ms late grace and a cancel
     91 ms after arrival;
-  - `arrivals/stage1_sequences.json`: the frozen arrival manifest;
-  - `lean_toolchain.example.json`: a template for stage `pinned_lean`.
+  - `arrivals/stage1_sequences.json`: the frozen arrival manifest, 4
+    sequences of 30 arrivals each (every task except the 4 dev tasks);
+  - `lean_toolchain.example.json`: a template of the toolchain record for
+    stage `pinned_lean`, with placeholders.
 - `fixtures/`: see [fixtures/README.md](fixtures/README.md).
   - `catalog.json` and `actions.json`: the task catalog and the fixed base
     action menu;
@@ -508,7 +804,8 @@ problem.
     and `sim/<task_id>.json`: 34 visible statements (train 11, dev 4,
     held-out 6, `diag_same_source` 13), their hidden reference proofs and
     their hidden goal graphs;
-  - `lean/`: `RsiLean/Common.lean`, `lakefile.lean` and `lean-toolchain`;
+  - `lean/`: `RsiLean/Common.lean`, and `lakefile.lean` and `lean-toolchain`
+    with `<pinned>` markers in place of the pins;
   - `expected/contrast_fixtures.json`: pipeline controls (simulated, status
     `gap`); `expected/same_source_registry.json`: the hand-maintained
     same-source registry that the contamination check reads; and a
@@ -527,6 +824,9 @@ problem.
     fixtures, the tight configuration, summaries, replay, and reruns without
     the `diag_same_source` arrivals);
   - `test_cli.py`, `test_cli_messages.py` and `test_boundaries.py`;
+  - `test_lean_fixture_check.py` (the helper of the Lean workflow, on a
+    synthetic Lake project) and `test_workflows.py` (the two workflow
+    files);
   - shared synthetic helpers: `replay_fakes.py`, `d_fakes.py` and
     `__init__.py`.
 - `docs/architecture.md`: the map from requirements to code, with the
@@ -534,8 +834,13 @@ problem.
 - `docs/experiment_contract.json`: the experiment contract (stages, event
   kinds and ordering rules, manifest keys, required metrics, arms, the
   primary contrast, disallowed claims and initial acceptance checks).
-- `.github/workflows/tests.yml`: CI (see "Status" for its status). The
-  optional Lean job uses `.github/scripts/lean_fixture_check.py`.
+- `.github/workflows/tests.yml`: the test workflow, on the triggers `push`,
+  `pull_request` and `workflow_dispatch`. It runs the test suite and the
+  five entry points on the committed fixtures, compares the record files of
+  the repeats byte for byte, and checks that the generators reproduce the
+  committed files. It neither installs nor starts Lean.
+- `.github/workflows/lean.yml` and `.github/scripts/lean_fixture_check.py`:
+  the Lean workflow and its helper (see "The Lean check").
 
 ## Questions
 

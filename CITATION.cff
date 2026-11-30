@@ -10,13 +10,17 @@ abstract: >-
   rsi-lean is an offline experiment harness written in Python, using the
   standard library only. It freezes a run manifest of input digests, seeds,
   budget and action menu. It writes append-only JSONL event logs with stable
-  event ids, and runs four selection arms over 34 small Lean 4 fixture tasks
-  (11 train, 4 dev, 6 held-out and 13 same-source variants) under a
-  deterministic fake clock. An independent checker examines every proof
-  artifact. The harness replays logs offline against invariants and writes
-  paired summaries. It implements stage fixture_fake_clock, in which every
-  outcome is simulated. The pinned-Lean verifier is included but unverified
-  against Lean, and the Lean fixtures are unchecked.
+  event ids, and runs four selection arms over small Lean 4 fixture tasks
+  under a deterministic fake clock. The catalog holds 34 tasks (11 train,
+  4 dev, 6 held-out and 13 same-source variants); the arrival manifest holds
+  4 sequences of 30 tasks each, every task except the 4 dev tasks. An
+  independent checker examines every proof artifact. The harness replays
+  logs offline against invariants and writes paired summaries. It
+  implements stage fixture_fake_clock, in which every outcome of an arm is
+  simulated. For stage pinned_lean, a workflow checks the reference proofs
+  of the fixtures with a pinned Lean 4 toolchain and a pinned Mathlib
+  commit; that check covers the reference proofs only, not the outcomes of
+  the arms.
 keywords:
   - Lean 4
   - experiment harness

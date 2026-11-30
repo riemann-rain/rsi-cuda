@@ -38,7 +38,11 @@ SEMANTICS_VERSION = "sim-goal-graph/0.1.0"
 # the Lean context is declared, not pinned).
 FIXTURE_CONTEXT_ENV = "rsi-lean-fixture-context/0.1.0"
 CHALLENGE_NAMESPACE = "RsiLean.Fixture"
-LEAN_STATUS_PREFIX = "-- lean_status: unchecked"
+# First line of every Lean fixture file: this prefix, a word naming the checks
+# of the Lean workflow that cover the file (for a hidden Solution.lean the
+# task's catalog value, schema.LEAN_CHECKS), and a note in parentheses saying
+# what the file is. The line records no outcome of a run.
+LEAN_CHECK_PREFIX = "-- lean_check:"
 HOLE_LINE = "  sorry"
 STEP_TAG_PREFIX = "-- @step:"
 STATE_KINDS: Tuple[str, ...] = ("open", "open_inv", "open_step", "closed", "stuck")
@@ -625,8 +629,8 @@ def parse_challenge(text: str, *, hole: bool = True) -> Dict[str, Any]:
     Returns imports, decl_prefix, theorem_name, statement_text, body (the lines
     after ':= by' up to the namespace end, without trailing blank lines)."""
     lines = text.split("\n")
-    if not lines or not lines[0].startswith(LEAN_STATUS_PREFIX):
-        raise FixtureError("Lean fixture must start with the lean_status line")
+    if not lines or not lines[0].startswith(LEAN_CHECK_PREFIX):
+        raise FixtureError("Lean fixture must start with the lean_check line")
     imports = tuple(ln[len("import "):].strip() for ln in lines if ln.startswith("import "))
     try:
         ns = lines.index(f"namespace {CHALLENGE_NAMESPACE}")
@@ -655,9 +659,11 @@ def parse_challenge(text: str, *, hole: bool = True) -> Dict[str, Any]:
 
 
 def render_lean_file(*, theorem_name: str, statement_text: str, decl_prefix: str,
-                     imports: Sequence[str], body: str, status_note: str) -> str:
-    """Challenge/Solution file text (LF, trailing newline)."""
-    out = [f"{LEAN_STATUS_PREFIX} ({status_note})"]
+                     imports: Sequence[str], body: str, lean_check: str, note: str) -> str:
+    """Challenge/Solution file text (LF, trailing newline). The first line is
+    the lean_check line: LEAN_CHECK_PREFIX, the word ``lean_check`` and
+    ``note`` in parentheses."""
+    out = [f"{LEAN_CHECK_PREFIX} {lean_check} ({note})"]
     out += [f"import {imp}" for imp in imports]
     out += ["", f"namespace {CHALLENGE_NAMESPACE}", ""]
     if decl_prefix.strip():
@@ -2223,7 +2229,7 @@ def check_lean_consistency(store: FixtureStore, access: HiddenAccess) -> List[st
     Also: theorem fingerprint, skeleton and context hashes recomputed; the
     Solution file equals the Challenge file with the hole replaced by the
     rendered hidden reference; a non-empty reference path closes its goal
-    graph; every Lean file starts with the lean_status line.
+    graph; every Lean file starts with the lean_check line.
 
     Reachability: a task's reference path is reachable when every step is a
     base action whose binding the binder derives (exactly) from the visible
@@ -2309,6 +2315,6 @@ def check_lean_consistency(store: FixtureStore, access: HiddenAccess) -> List[st
                                                normalize_statement(sol["body"])))
     for p in sorted(store.root.rglob("*.lean")):
         first = p.read_text(encoding="utf-8").split("\n", 1)[0]
-        if not first.startswith(LEAN_STATUS_PREFIX):
-            problems.append(f"{p.relative_to(store.root).as_posix()}: missing lean_status line")
+        if not first.startswith(LEAN_CHECK_PREFIX):
+            problems.append(f"{p.relative_to(store.root).as_posix()}: missing lean_check line")
     return sorted(set(problems), key=problems.index)

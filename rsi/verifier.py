@@ -1,5 +1,6 @@
 """Independent verifiers: SimVerifier (stage 1, label sim_check) and the pinned
-LeanVerifier (stage 2, label lean_kernel; written, not run in stage 1).
+LeanVerifier (stage pinned_lean, label lean_kernel; runs of stage
+fixture_fake_clock do not use it).
 
 See docs/architecture.md, section 4 (verification gate), and SECURITY.md.
 
@@ -132,7 +133,9 @@ class VerificationError(SchemaError):
 
 class LaunchRefused(VerificationError):
     """_run_lean did not start Lean. ``reason_code`` is the infra_error reason
-    (toolchain_missing, env_changed or memory_limit)."""
+    (toolchain_missing, env_changed or memory_limit); ``detail`` says more
+    (for a record whose lean_path cannot be used, the text of
+    lean_path_problem, which starts with LEAN_PATH_PROBLEM)."""
 
     def __init__(self, reason_code: str, detail: str) -> None:
         super().__init__(f"{reason_code}: {detail}")
@@ -744,7 +747,7 @@ class LeanToolchain:
     toolchain_name: str           # e.g. contents of lean-toolchain
     mathlib_rev: str              # 40-hex commit from lake-manifest.json
     lake_manifest_sha256: str
-    lean_path: Tuple[str, ...]    # absolute .lake/build/lib directories (LEAN_PATH)
+    lean_path: Tuple[str, ...]    # absolute library directories, in LEAN_PATH order
     olean_digest: str             # olean_tree_digest(lean_path)
     max_heartbeats: int
     common_lean_sha256: str       # fixtures/lean/RsiLean/Common.lean
@@ -863,6 +866,39 @@ def lean_available(toolchain: Optional[LeanToolchain]) -> bool:
         return _file_sha256(exe) == toolchain.lean_sha256
     except OSError:
         return False
+
+
+# First word of the detail text for a toolchain record whose lean_path cannot
+# be used. Such a record is refused like an absent executable: infra_error
+# with reason toolchain_missing, before any process starts.
+LEAN_PATH_PROBLEM = "lean_path_invalid"
+# Environment variable that names a toolchain record anywhere on disk. The
+# command line's verify (rsi.cli) and the live Lean test read it; this module
+# does not.
+TOOLCHAIN_FILE_ENV = "RSI_LEAN_TOOLCHAIN_FILE"
+
+
+def lean_path_problem(lean_path: Sequence[str]) -> Optional[str]:
+    """None when every lean_path entry of a toolchain record is an absolute
+    path of an existing directory. Otherwise the first problem, as
+    'lean_path_invalid: entry K of N <what>' (K counts from 1; the text never
+    holds the path), where <what> is 'is not an absolute path' or 'is not a
+    directory'; an empty list gives 'lean_path_invalid: no entry'.
+
+    LeanVerifier starts Lean in a fresh working directory, so Lean would look
+    for a relative entry there: such an entry can never be right."""
+    entries = tuple(lean_path)
+    if not entries:
+        return f"{LEAN_PATH_PROBLEM}: no entry"
+    for k, entry in enumerate(entries, 1):
+        if not isinstance(entry, str) or not entry or not Path(entry).is_absolute():
+            what = "is not an absolute path"
+        elif not Path(entry).is_dir():
+            what = "is not a directory"
+        else:
+            continue
+        return f"{LEAN_PATH_PROBLEM}: entry {k} of {len(entries)} {what}"
+    return None
 
 
 def lean_argv(toolchain: LeanToolchain, check_file: Path) -> Tuple[str, ...]:
@@ -1065,15 +1101,17 @@ def _axiom_list(data: str) -> Optional[Tuple[str, ...]]:
 
 
 class LeanVerifier:
-    """Stage-2 verifier. Not executed in stage fixture_fake_clock (Lean absent).
+    """Stage-2 verifier (stage pinned_lean). Runs of stage fixture_fake_clock
+    do not use it.
 
     verify(): precheck (fixed-menu text only) -> build Check.lean in a fresh
     directory under the work root -> run process 1 -> require no error
     messages and the '#print axioms' message, at that command's line, to list
     only ALLOWED_AXIOMS -> copy the same bytes to a second fresh directory ->
     run process 2 -> both must agree -> Certificate(evidence_label='lean_kernel',
-    recheck_label='lean_recheck'). Before each launch the executable digest and
-    the on-disk environment (environment_problem) are checked again."""
+    recheck_label='lean_recheck'). Before each launch the executable digest,
+    the record's lean_path (lean_path_problem) and the on-disk environment
+    (environment_problem) are checked again."""
 
     label = "lean_kernel"
     recheck_label = "lean_recheck"
@@ -1234,9 +1272,14 @@ class LeanVerifier:
         wall timeout; POSIX rlimits (posix_rlimits) or a Windows job object
         (windows_job_limits); kill the process tree on any limit. Raises
         LaunchRefused, before anything is started, if the executable digest or
-        the on-disk environment differs from the toolchain record."""
+        the on-disk environment differs from the toolchain record, or if the
+        record's lean_path has an entry that is not an absolute path of an
+        existing directory."""
         if not lean_available(self._tc):
             raise LaunchRefused("toolchain_missing", "pinned lean executable absent or changed")
+        problem = lean_path_problem(self._tc.lean_path)
+        if problem is not None:
+            raise LaunchRefused("toolchain_missing", problem)
         problem = self.environment_problem()
         if problem is not None:
             raise LaunchRefused("env_changed", problem)
@@ -1343,6 +1386,9 @@ class LeanVerifier:
             kill_tree()
         for th in threads:
             th.join(timeout=5)
+        for th, stream in zip(threads, (proc.stdout, proc.stderr)):
+            if not th.is_alive():  # a reader still inside read() keeps its stream
+                stream.close()
         wall = time.monotonic_ns() - t0
         stderr = bytes(bufs["err"])
         truncated = bool(state["truncated"])
@@ -1415,10 +1461,17 @@ class LeanVerifier:
         """precheck, then two Lean processes on the same check-file bytes.
         ``accepted`` is the answer-reuse map of SimVerifier.check: an artifact
         whose text was accepted for another statement is rejected
-        (answer_reuse) unless every binding is re-derived from this target."""
+        (answer_reuse) unless every binding is re-derived from this target.
+        An executable that is absent or changed, and a record whose lean_path
+        cannot be used (lean_path_problem), give infra_error with reason
+        toolchain_missing before anything else is looked at."""
         if not lean_available(self._tc):
             return self._certificate(artifact, task_id, "infra_error", "toolchain_missing",
                                      {"lean": "not_run"}, checked_ns, 0)
+        problem = lean_path_problem(self._tc.lean_path)
+        if problem is not None:
+            return self._certificate(artifact, task_id, "infra_error", "toolchain_missing",
+                                     {"lean": "not_run", "detail": problem}, checked_ns, 0)
         if not self._store.has_task(task_id):
             return self._certificate(artifact, task_id, "reject", "wrong_goal", {}, checked_ns, 0)
         spec = self._store.spec(task_id)
@@ -1473,13 +1526,16 @@ class LeanVerifier:
 __all__ = [
     "ALLOWED_AXIOMS", "ALLOWED_TACTICS", "COMMAND_KEYWORDS", "FORBIDDEN_IDENT_PREFIXES",
     "FORBIDDEN_TOKENS",
-    "LEAN_FSIZE_LIMIT", "LEAN_NPROC_LIMIT", "LEAN_PATH_MACRO_NOTE", "LEAN_VERIFIER_VERSION",
+    "LEAN_FSIZE_LIMIT", "LEAN_NPROC_LIMIT", "LEAN_PATH_MACRO_NOTE", "LEAN_PATH_PROBLEM",
+    "LEAN_VERIFIER_VERSION",
     "POSIX_SIGNALS", "PRINT_AXIOMS_COMMAND", "RECHECK_REASON", "SIM_VERIFIER_VERSION",
-    "TOOLCHAIN_KEYS", "WINDOWS_ACTIVE_PROCESS_LIMIT", "WINDOWS_JOB_TIME_EXIT",
+    "TOOLCHAIN_FILE_ENV", "TOOLCHAIN_KEYS", "WINDOWS_ACTIVE_PROCESS_LIMIT",
+    "WINDOWS_JOB_TIME_EXIT",
     "LaunchRefused", "LeanLimits", "LeanRunResult", "LeanToolchain", "LeanVerifier",
     "SimVerifier", "VerificationError", "command_keyword_in", "cpu_limit_seconds",
     "forbidden_token_in",
-    "lean_argv", "lean_available", "lexical_finding", "lexical_trust_check", "load_toolchain",
+    "lean_argv", "lean_available", "lean_path_problem", "lexical_finding",
+    "lexical_trust_check", "load_toolchain",
     "olean_tree_digest", "posix_end_reason", "posix_rlimits", "print_axioms_line",
     "windows_end_reason", "windows_job_limits",
 ]

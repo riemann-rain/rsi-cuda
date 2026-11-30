@@ -1,0 +1,162 @@
+# Lean workflow (stage pinned_lean): checks the fixture reference proofs with
+# a pinned Lean 4 toolchain and a pinned Mathlib.
+#
+# It runs when it is dispatched by hand, and on every push that changes what
+# the check depends on: fixtures/, rsi/, .github/scripts/ or this file.
+#
+# Job "lean", on ubuntu-latest:
+#   1. installs elan from its installer script, fetched at the commit
+#      ELAN_INIT_COMMIT and checked against ELAN_INIT_SHA256, with no default
+#      toolchain;
+#   2. writes the pinned Lake project outside the checkout
+#      (lean_fixture_check.py prepare) and runs lake update, lake exe cache
+#      get and lake build RsiLean there: elan downloads the toolchain named
+#      in LEAN_TOOLCHAIN, and Lake fetches Mathlib at MATHLIB_REV with its
+#      dependencies and Mathlib's build cache;
+#   3. sends the reference proof of every fixture task whose reference an arm
+#      can reproduce, and the native_decide trap, through
+#      rsi.verifier.LeanVerifier (lean_fixture_check.py check, with the
+#      library path derived from the project). Every reference must be
+#      accepted by two separate Lean processes, and the trap must be refused;
+#      the tasks whose reference no arm can reproduce are listed under
+#      not_sent;
+#   4. compiles every fixtures/hidden/*/Solution.lean directly with
+#      "lake env lean", the not_sent ones included;
+#   5. uploads the report directory and checks that the checkout is unchanged.
+#
+# What a failure looks like in the log:
+#   - step 1 stops at "sha256sum -c" when the installer script differs from
+#     the pinned hash;
+#   - in step 3 a case that came out differently is a line marked UNEXPECTED,
+#     followed by the case's diagnostic and by what Lean wrote, and the step
+#     exits 1 after the last case. Exit 2 is a configuration problem (for
+#     example a library-path entry that is not a directory, or an imported
+#     module without an .olean file) and nothing was sent; exit 3 means the
+#     Lean executable was not found;
+#   - in step 4 a file with an error or a warning is printed as "FAIL <task>"
+#     followed by Lean's messages, and the step fails after all files.
+#
+# What is pinned: the installer script (commit and SHA-256), the toolchain
+# name, the Mathlib commit, and each action (the full commit SHA of its
+# release tag, which a trailing comment names). What is not: the installer
+# script downloads the elan release that is the latest when it runs, and the
+# toolchain archive and the Mathlib build cache are not compared with a
+# digest here. The toolchain record in the report (executable SHA-256, Lake
+# manifest hash, olean digest) says what a run used.
+
+name: lean
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "fixtures/**"
+      - "rsi/**"
+      - ".github/scripts/**"
+      - ".github/workflows/lean.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lean:
+    name: lean fixtures (pinned toolchain)
+    runs-on: ubuntu-latest
+    # Step 3 is two Lean passes per reference, tens of seconds each, with an
+    # olean digest of the whole library path before each pass; step 4 is one
+    # more pass per hidden reference file; step 2 downloads the toolchain and
+    # Mathlib's build cache.
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    env:
+      PY: python -X utf8 -B
+      # The commit of leanprover/elan at which elan-init.sh is fetched (tag
+      # v3.1.1), and the SHA-256 of that file.
+      ELAN_INIT_COMMIT: 71ddc66336d0dae1d86489eac2f90f6484c1cc20
+      ELAN_INIT_SHA256: f5d473c923c093759ae3839073bec2a58e82cb8bc0e4083930e76090da75b310
+      LEAN_TOOLCHAIN: leanprover/lean4:v4.15.0
+      # The commit of leanprover-community/mathlib4 (tag v4.15.0). The helper
+      # reads the commit that Lake resolved from lake-manifest.json into the
+      # toolchain record.
+      MATHLIB_REV: 9837ca9d65d9de6fad1ef4381750ca688774e608
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install elan (no default toolchain; installer checked against ELAN_INIT_SHA256)
+        run: |
+          curl -sSfL "https://raw.githubusercontent.com/leanprover/elan/${ELAN_INIT_COMMIT}/elan-init.sh" -o "$RUNNER_TEMP/elan-init.sh"
+          echo "${ELAN_INIT_SHA256}  $RUNNER_TEMP/elan-init.sh" | sha256sum -c -
+          bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" --version
+
+      - name: Write the pinned Lake project outside the checkout
+        run: $PY .github/scripts/lean_fixture_check.py prepare --out "$RUNNER_TEMP/lean-project" --toolchain "$LEAN_TOOLCHAIN" --mathlib-rev "$MATHLIB_REV"
+
+      - name: Fetch Mathlib, download its build cache, build RsiLean.Common
+        working-directory: ${{ runner.temp }}/lean-project
+        run: |
+          lake update
+          lake exe cache get
+          lake build RsiLean
+          lean --version
+
+      - name: Send the reproducible references and the native_decide trap through LeanVerifier
+        id: check
+        run: |
+          LEAN_EXE="$(cd "$RUNNER_TEMP/lean-project" && elan which lean)"
+          # What to check first if Lean cannot start on the runner:
+          #   - --memory-bytes is the address-space cap of the Lean process (RLIMIT_AS),
+          #     16 GiB here. The .olean files of the library path total about 4.5 GiB with
+          #     these pins and Lean maps the imported ones into memory, so the 4 GiB default
+          #     is expected to be too small for import Mathlib.
+          #   - LeanVerifier also sets RLIMIT_NPROC 64, which on Linux counts every process
+          #     and thread of the runner account. The helper prints that count before the
+          #     first case; at or above 64 the Lean process cannot start a thread.
+          $PY .github/scripts/lean_fixture_check.py check \
+            --project "$RUNNER_TEMP/lean-project" --lean "$LEAN_EXE" \
+            --report "$RUNNER_TEMP/lean-report" --timeout-s 300 --memory-bytes 17179869184
+
+      - name: Compile every hidden reference file directly (lake env lean, two at a time)
+        # Also after a failure of the step above: a file that compiles here but
+        # is rejected there points at the verifier's process limits.
+        if: ${{ !cancelled() && (success() || steps.check.conclusion == 'failure') }}
+        working-directory: ${{ runner.temp }}/lean-project
+        run: |
+          mkdir -p "$RUNNER_TEMP/lean-direct"
+          compile() {  # one Solution.lean: one result line; status 1 on any error or warning
+            task="$(basename "$(dirname "$1")")"
+            out="$RUNNER_TEMP/lean-direct/$task.txt"
+            if lake env lean "$1" > "$out" 2>&1 && [ ! -s "$out" ]; then
+              echo "ok    $task"
+            else
+              printf 'FAIL  %s\n%s\n' "$task" "$(cat "$out")"
+              return 1
+            fi
+          }
+          export -f compile
+          find "$GITHUB_WORKSPACE/fixtures/hidden" -mindepth 2 -maxdepth 2 -name Solution.lean -print0 \
+            | sort -z | xargs -0 -n 1 -P 2 bash -c 'compile "$0"'
+          n="$(find "$GITHUB_WORKSPACE/fixtures/hidden" -mindepth 2 -maxdepth 2 -name Solution.lean | wc -l)"
+          echo "$n hidden reference files compiled without an error or a warning"
+
+      - name: Upload the Lean report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: lean-report
+          path: ${{ runner.temp }}/lean-report/
+          if-no-files-found: ignore
+
+      - name: Unchanged checkout
+        run: test -z "$(git status --porcelain --untracked-files=all)"

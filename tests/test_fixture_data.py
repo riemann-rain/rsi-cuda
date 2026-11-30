@@ -3,8 +3,11 @@ byte, the split design holds (labels and statement structure), held-out and
 diag references stay hidden, the reachability marks match the menu and the
 binder, and every file is UTF-8 without BOM with LF line endings.
 
-The Lean files are unchecked (no toolchain in stage fixture_fake_clock); these
-tests check structure, never that Lean accepts them.
+These tests check structure and never start Lean: whether Lean accepts the
+Lean files is the job of the Lean workflow (.github/workflows/lean.yml). The
+catalog field lean_check and the lean_check line of every Lean file say which
+checks of that workflow cover a task; LeanCheckTests compares them with what
+the workflow's helper sends and does not send.
 """
 
 import importlib.util
@@ -15,7 +18,9 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
+from rsi import schema as S
 from rsi import theorem as T
+from tests import test_lean_fixture_check as LFC
 
 REPO = Path(__file__).resolve().parents[1]
 FIX = REPO / "fixtures"
@@ -346,7 +351,6 @@ class CatalogDesignTests(unittest.TestCase):
     def test_references_hidden_and_challenges_have_only_the_hole(self):
         for t in self.tasks:
             self.assertTrue(t.references_hidden)
-            self.assertEqual(t.lean_status, "unchecked")
             chal = (FIX / "tasks" / t.split / t.task_id / "Challenge.lean").read_text(encoding="utf-8")
             self.assertNotIn("@step", chal)
             self.assertEqual(chal.count("sorry"), 1)
@@ -480,7 +484,8 @@ class DocumentedRelationsTests(unittest.TestCase):
         self.assertTrue(all(u * u % 24 == 1 for u in units))
         self.assertTrue(all(x * (x + 1) * (x + 2) * (x + 3) % 24 == 0 for x in range(24)))
         # The factor (x + 1) ^ 3 - (x + 1) = x (x + 1) (x + 2): the product
-        # contains diag_frob_consec_01's statement.
+        # has diag_frob_consec_01's product as a factor (the two statements
+        # are over different rings, ZMod 24 and ZMod 6).
         for x in range(-10, 11):
             self.assertEqual(x * (x + 1) * (x + 2) * (x + 3), ((x + 1) ** 3 - (x + 1)) * (x + 3))
         self.assertIn("x * (x + 1) * (x + 2) = 0", self.text("diag_frob_consec_01"))
@@ -608,6 +613,104 @@ class DocumentedRelationsTests(unittest.TestCase):
                 self.assertEqual(flip(p)[0] - flip(p)[1], p[0] + p[1])       # its quantity
 
 
+class LeanCheckTests(LFC.SyntheticProject):
+    """The catalog field lean_check and the lean_check line of every Lean
+    file, against what the Lean workflow does with each task. The helper's
+    check step runs here on a synthetic Lake project with the launch replaced
+    by a stub (LFC.SyntheticProject: no process starts); the workflow's
+    direct-compile step is read as text."""
+
+    def setUp(self):
+        super().setUp()
+        self.tasks = T.FixtureStore(FIX).tasks()
+        self.by_value = {v: sorted(t.task_id for t in self.tasks if t.lean_check == v)
+                         for v in S.LEAN_CHECKS}
+
+    def test_allowed_values(self):
+        self.assertEqual(S.LEAN_CHECKS, ("verifier_and_direct", "direct_only"))
+        self.assertEqual({v: len(ids) for v, ids in self.by_value.items()},
+                         {"verifier_and_direct": 28, "direct_only": 6})
+        self.assertEqual(sum(len(ids) for ids in self.by_value.values()), len(self.tasks))
+        # train and dev references are always reachable, so always sent
+        self.assertTrue(all(t.lean_check == "verifier_and_direct" for t in self.tasks
+                            if t.split in ("train", "dev")))
+        # the field names checks, not a state: a status word is no value of it
+        row = json.loads((FIX / "catalog.json").read_text(encoding="utf-8"))[0]
+        S.Task.from_dict(row)
+        for bad in ("checked", "unchecked", "none", "lake_build", "", None):
+            with self.assertRaises(S.SchemaError):
+                S.Task.from_dict({**row, "lean_check": bad})
+        with self.assertRaises(S.SchemaError):
+            S.Task.from_dict({k: v for k, v in row.items() if k != "lean_check"})
+
+    def test_catalog_values_equal_what_the_helper_sends_and_does_not_send(self):
+        code, out, err, launched = self.check()
+        self.assertEqual((code, err), (LFC.H.EXIT_OK, ""), out)
+        rep = self.report()
+        sent = [r for r in rep["rows"] if r["case"] == "reference"]
+        not_sent = {r["task_id"]: r["reason"] for r in rep["not_sent"]}
+        self.assertEqual(self.by_value["verifier_and_direct"], sorted(r["task_id"] for r in sent))
+        self.assertEqual(self.by_value["direct_only"], sorted(not_sent))
+        # every reference that is sent passes the fixed-menu precheck and
+        # reaches the launch (here the stub) twice; a task that is not sent
+        # reaches it never
+        self.assertEqual(launched, 2 * len(sent))
+        for r in sent:
+            self.assertEqual((r["verdict"], r["evidence_label"], r["recheck_label"]),
+                             ("accept", "lean_kernel", "lean_recheck"), r["task_id"])
+        # the reason codes stay in the goal graphs; the catalog does not repeat them
+        self.assertEqual(not_sent, UNREACHABLE)
+        for row in json.loads((FIX / "catalog.json").read_text(encoding="utf-8")):
+            self.assertFalse(set(T.UNREACHABLE_REASONS) & {v for v in row.values()
+                                                           if isinstance(v, str)}, row["task_id"])
+
+    def test_no_task_view_carries_the_field(self):
+        # The values follow the hidden reachability mark of the goal graphs,
+        # so routers and proposers, which see a TaskView only, must not get
+        # them: neither the field, nor a value, nor a reason code.
+        store = T.FixtureStore(FIX)
+        for t in self.tasks:
+            view = json.dumps(store.view_of(t.task_id).to_dict(), ensure_ascii=False)
+            for word in ("lean_check",) + S.LEAN_CHECKS + T.UNREACHABLE_REASONS:
+                self.assertNotIn(word, view, (t.task_id, word))
+
+    def test_every_task_has_a_hidden_reference_for_the_direct_step(self):
+        # Both values include the direct compile: the workflow's direct step
+        # takes every fixtures/hidden/<task>/Solution.lean, and the catalog
+        # lists exactly those tasks.
+        ids = sorted(t.task_id for t in self.tasks)
+        self.assertEqual(sorted(p.parent.name for p in (FIX / "hidden").glob("*/Solution.lean")),
+                         ids)
+        self.assertEqual(sorted(p.name for p in (FIX / "hidden").iterdir()), ids)
+        workflow = (REPO / ".github" / "workflows" / "lean.yml").read_text(encoding="utf-8")
+        self.assertIn('find "$GITHUB_WORKSPACE/fixtures/hidden" -mindepth 2 -maxdepth 2 '
+                      '-name Solution.lean -print0', workflow)
+        self.assertIn('lake env lean "$1"', workflow)
+
+    def test_lean_check_lines_follow_the_catalog(self):
+        gen = _load_generator()
+
+        def first_line(path):
+            return path.read_text(encoding="utf-8").split("\n", 1)[0]
+
+        challenge = f"{T.LEAN_CHECK_PREFIX} {gen.CHALLENGE_CHECK[0]} ({gen.CHALLENGE_CHECK[1]})"
+        for t in self.tasks:
+            self.assertEqual(first_line(FIX / "hidden" / t.task_id / "Solution.lean"),
+                             f"{T.LEAN_CHECK_PREFIX} {t.lean_check} "
+                             f"({gen.SOLUTION_NOTE[t.lean_check]})", t.task_id)
+            # one line for every challenge: it does not show the task's value
+            self.assertEqual(first_line(FIX / "tasks" / t.split / t.task_id / "Challenge.lean"),
+                             challenge, t.task_id)
+        self.assertNotIn(gen.CHALLENGE_CHECK[0], S.LEAN_CHECKS)
+        for name in ("RsiLean/Common.lean", "lakefile.lean"):
+            self.assertTrue(first_line(FIX / "lean" / name)
+                            .startswith(T.LEAN_CHECK_PREFIX + " lake_build ("), name)
+        # a lean_check line names a mechanism; it states no outcome of a run
+        for p in sorted(FIX.rglob("*.lean")):
+            self.assertNotRegex(first_line(p), r"(?i)\b(?:un)?(?:checked|verified)\b|\bpassed\b",
+                                p)
+
+
 class FileHygieneTests(unittest.TestCase):
     def test_utf8_lf_no_bom(self):
         for p in sorted(FIX.rglob("*")):
@@ -619,11 +722,11 @@ class FileHygieneTests(unittest.TestCase):
             self.assertTrue(data.endswith(b"\n"), p)
             data.decode("utf-8")
 
-    def test_lean_files_declare_unchecked_status(self):
+    def test_lean_files_start_with_the_lean_check_line(self):
         files = sorted(FIX.rglob("*.lean"))
         self.assertGreaterEqual(len(files), 34 * 2 + 2)
         for p in files:
-            self.assertTrue(p.read_text(encoding="utf-8").startswith(T.LEAN_STATUS_PREFIX), p)
+            self.assertTrue(p.read_text(encoding="utf-8").startswith(T.LEAN_CHECK_PREFIX + " "), p)
 
     def test_no_local_paths_in_fixtures(self):
         for p in sorted(FIX.rglob("*")):

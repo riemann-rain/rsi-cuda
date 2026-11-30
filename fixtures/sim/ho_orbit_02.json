@@ -85,5 +85,5 @@
     "note": "The reference edges carry the hidden reference binding. The stage-1 binder does not derive it from the visible statement, so no arm can propose this path; the checker accepts it."
   },
   "cost_basis": "modeled",
-  "note": "Hidden fixture ground truth for the fake-clock simulator. 'reference' edges mirror Solution.lean; 'modeled' edges are unchecked claims about Lean."
+  "note": "Hidden fixture ground truth for the fake-clock simulator. 'reference' edges mirror Solution.lean; 'modeled' edges are claims about Lean that no check covers."
 }

@@ -1,4 +1,4 @@
--- lean_status: unchecked (stage-2 placeholder; replace every <pinned> marker before use)
+-- lean_check: lake_build (Lake project file; the Lean workflow fills the <pinned> markers in a copy and builds RsiLean there)
 import Lake
 open Lake DSL
 

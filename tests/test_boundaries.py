@@ -393,7 +393,8 @@ class RepositoryLint(unittest.TestCase):
         files = [p for p in text_files() if p.resolve() != THIS_FILE]
         rels = {p.relative_to(REPO).as_posix() for p in files}
         for must in ("README.md", "SECURITY.md", "docs/architecture.md",
-                     ".github/workflows/tests.yml", "rsi/verifier.py"):
+                     ".github/workflows/tests.yml", ".github/workflows/lean.yml",
+                     ".github/scripts/lean_fixture_check.py", "rsi/verifier.py"):
             self.assertIn(must, rels)
         self.assertNotIn("tests/test_boundaries.py", rels)
         for p in files:

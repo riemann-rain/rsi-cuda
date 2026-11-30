@@ -29,7 +29,7 @@ def synthetic_catalog():
                      "family_id": fam, "operation_id": op, "variant_group": vg,
                      "statement_hash": hexd("1"), "context_hash": hexd("2"),
                      "theorem_fingerprint": hexd("3"), "skeleton_hash": hexd("4"),
-                     "references_hidden": True, "lean_status": "unchecked",
+                     "references_hidden": True, "lean_check": "verifier_and_direct",
                      "same_source_of": same})
 
     for i in range(1, 4):

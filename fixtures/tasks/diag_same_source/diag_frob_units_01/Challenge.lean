@@ -1,4 +1,4 @@
--- lean_status: unchecked (no toolchain in stage fixture_fake_clock)
+-- lean_check: none (challenge statement with a hole for the proof; the Lean workflow compiles the statement with the task's reference proof, never this file)
 import Mathlib
 import RsiLean.Common
 

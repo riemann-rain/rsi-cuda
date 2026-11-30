@@ -12,7 +12,7 @@
     "theorem_fingerprint": "987d72e526b4c33bec48a3191f5922754cc45e6b0e94894862bb3f812d3c9fe6",
     "skeleton_hash": "2e04f9a67b7071684f176e6be4e735eda0cf4f481558446c875dbcd1b65451bc",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -28,7 +28,7 @@
     "theorem_fingerprint": "6b9dac76a77ec5056b291e40c0f6ea54d91e7504f5d68caeb4d90c60fa91415d",
     "skeleton_hash": "2e04f9a67b7071684f176e6be4e735eda0cf4f481558446c875dbcd1b65451bc",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -44,7 +44,7 @@
     "theorem_fingerprint": "427e8e63b9857d77036ddf5e286cab6568225e40504dad7f61e7f22054acd3ea",
     "skeleton_hash": "2e04f9a67b7071684f176e6be4e735eda0cf4f481558446c875dbcd1b65451bc",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -60,7 +60,7 @@
     "theorem_fingerprint": "6bc0119457280cd2e0439b28ec48fddf9dee904695dd02c0c8d24babaa3c1195",
     "skeleton_hash": "5166e6425db157eeedc8d75af6a269ba255ddc145b9bf6fa0bcc0cb455a3ac51",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -76,7 +76,7 @@
     "theorem_fingerprint": "7b6ba14b38570db50cebc9a47d4d8e09063d2966958c2b2771b5b676e283eb1e",
     "skeleton_hash": "5166e6425db157eeedc8d75af6a269ba255ddc145b9bf6fa0bcc0cb455a3ac51",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -92,7 +92,7 @@
     "theorem_fingerprint": "472783a92004816a3491a21fcd2ae62c08e12656fea94c3a691b812136492ab2",
     "skeleton_hash": "5166e6425db157eeedc8d75af6a269ba255ddc145b9bf6fa0bcc0cb455a3ac51",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -108,7 +108,7 @@
     "theorem_fingerprint": "82b5747871b0e1e3ecbe2967bf52888ae0099f3605df597acba451a007ecc8ee",
     "skeleton_hash": "81cf48e35a79ccaaa4965396459d175856ba63f1af6d6de21b15170e056653c8",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -124,7 +124,7 @@
     "theorem_fingerprint": "a6e677131799b1eeea316edd8898e16650ac7a19c9a12bb5cf4bf1b447584fe7",
     "skeleton_hash": "81cf48e35a79ccaaa4965396459d175856ba63f1af6d6de21b15170e056653c8",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -140,7 +140,7 @@
     "theorem_fingerprint": "e3dbc70c0ac24e6086c6cdb5e4551f73b6d8f5121706f5f2327674742477b0a8",
     "skeleton_hash": "81cf48e35a79ccaaa4965396459d175856ba63f1af6d6de21b15170e056653c8",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -156,7 +156,7 @@
     "theorem_fingerprint": "d9f9483ac900c95bd72a31df9f1e5b7704d4529f4262aa4396539ecce0cd4676",
     "skeleton_hash": "4af121e4518cfed0cfc1cd7956af6c1ffe3c3d67378af4c4690cd37f9481899b",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -172,7 +172,7 @@
     "theorem_fingerprint": "c5dd339f089e8a00530ebfc55c7dd4053d203fbd6acb180ef80a5198e1506e05",
     "skeleton_hash": "158567174d79da5611aeabef0f094618efbbc28f9cb2ee9a429b3180edbe79b9",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -188,7 +188,7 @@
     "theorem_fingerprint": "01b60667736ebd5ea4f78789b29884f44bc27f66402a44a1cfb6bb85927230d6",
     "skeleton_hash": "e0b457eaa81308c68d9c3039481899ba7727dcdb5db5e0ab0adfff018404cebe",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -204,7 +204,7 @@
     "theorem_fingerprint": "74d78916d6806779a10a435e42c9f7a0277dcbb1c6ce88ec5b48e1e08f8425b0",
     "skeleton_hash": "e0b457eaa81308c68d9c3039481899ba7727dcdb5db5e0ab0adfff018404cebe",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -220,7 +220,7 @@
     "theorem_fingerprint": "d579bfbcc96bb2dcc0ff9d0af6835c079e17e5959325418120ba12a2fb4eccd6",
     "skeleton_hash": "b20339e0076ee42bd74747c38e556bda8abf0d1fd88c72b6f169f4f2c26dac56",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -236,7 +236,7 @@
     "theorem_fingerprint": "8f715d8ef6e6ecee3f44dee768e738f7689562c1c8dfcad6afcb4263b840253c",
     "skeleton_hash": "95100718d65b5c919ca9275aad5cceaac5b6905c8cdf419bc0b3862fda2f49ad",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -252,7 +252,7 @@
     "theorem_fingerprint": "2ad2ac44e26f1201d1f62dbfcc09e7a73f972559a42d67da068ff5304cf5945a",
     "skeleton_hash": "f4f7b8ef2fcecdc01dfce15c394a743db7fdd5d45b63400397d151892ed5d659",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "direct_only",
     "same_source_of": null
   },
   {
@@ -268,7 +268,7 @@
     "theorem_fingerprint": "fcea92d86a0ac0b6a2e0798519f196b49d853fb2eb26924dd790e60c11facf46",
     "skeleton_hash": "f4f7b8ef2fcecdc01dfce15c394a743db7fdd5d45b63400397d151892ed5d659",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "direct_only",
     "same_source_of": null
   },
   {
@@ -284,7 +284,7 @@
     "theorem_fingerprint": "4ecbd05c4a88608638fbddc92ec6f7bfccfaa7ffe1526b56f75d0f726e4e2940",
     "skeleton_hash": "6e8c3709ad864e0195f3171122d5712af7837e049bee45bc4e39e5d515247faf",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "direct_only",
     "same_source_of": null
   },
   {
@@ -300,7 +300,7 @@
     "theorem_fingerprint": "7bae70560680cb4a422374931558799a40dc8ec8e7ee25e74c96cea4eb6d9cc5",
     "skeleton_hash": "cfb820926410c35ebe5f7ab1f17df8cdb7d5347fdbe3318c21b0d7908d84c566",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "direct_only",
     "same_source_of": null
   },
   {
@@ -316,7 +316,7 @@
     "theorem_fingerprint": "61111da8f2a77e36f27d7c9afae22e0a0d6aac1dca3ee0a2ece2c9d09ce77b6b",
     "skeleton_hash": "5f42c20c493e9dc60241469d40f2424bdedeef291a67daaafe684299f57b70b9",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -332,7 +332,7 @@
     "theorem_fingerprint": "d2b7d9f9fde840f04dca52e0ea342cab47685b0166e4889862bbe2b8592339b2",
     "skeleton_hash": "da91168704740e1754c5315374e32c9c24a8e1aeb32482c3533f5330c8632a0d",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": null
   },
   {
@@ -348,7 +348,7 @@
     "theorem_fingerprint": "c8434d472f377ae8dc37dbf747d03bd092759289b968638540845a4b0d5e0154",
     "skeleton_hash": "2e04f9a67b7071684f176e6be4e735eda0cf4f481558446c875dbcd1b65451bc",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_tr_affine"
   },
   {
@@ -364,7 +364,7 @@
     "theorem_fingerprint": "4d61c8dd92edc6fdda31ff5d3ccfea3ad57f394f9daba3541584b90048999a27",
     "skeleton_hash": "2e04f9a67b7071684f176e6be4e735eda0cf4f481558446c875dbcd1b65451bc",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_tr_affine"
   },
   {
@@ -380,7 +380,7 @@
     "theorem_fingerprint": "1b1a4d28271c2e7198d89ba0add628307f6b8cb92ea01cc3ab807be1f5686100",
     "skeleton_hash": "5166e6425db157eeedc8d75af6a269ba255ddc145b9bf6fa0bcc0cb455a3ac51",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_tr_piles"
   },
   {
@@ -396,7 +396,7 @@
     "theorem_fingerprint": "0b4f04e8f36bdb92c84d6e02ca26c10d19b7c4be2c92a22419ccc5f87ca20443",
     "skeleton_hash": "5166e6425db157eeedc8d75af6a269ba255ddc145b9bf6fa0bcc0cb455a3ac51",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_tr_piles"
   },
   {
@@ -412,7 +412,7 @@
     "theorem_fingerprint": "0a10640f5e86c4d7b53d999806679234d92b3f548b70d2cd1be9995a7ba58451",
     "skeleton_hash": "c4bd2d10b03b4fe2035d42448b575c95420a70b7a715ca25c3bc6c4efc2e481f",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_tr_piles"
   },
   {
@@ -428,7 +428,7 @@
     "theorem_fingerprint": "8619e787056afb516f9c43986ec81f313278c48aaf6258a2bb7980ebae169a87",
     "skeleton_hash": "c4bd2d10b03b4fe2035d42448b575c95420a70b7a715ca25c3bc6c4efc2e481f",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_tr_piles"
   },
   {
@@ -444,7 +444,7 @@
     "theorem_fingerprint": "eb54b4a03029300e254cffbf4488f722f3e81013d5f8a203f49b2472c93ad0f6",
     "skeleton_hash": "d5300c5a0295b6bd4430c95379eab10a6bafd4efd3a642d79cb93bfb21db81c0",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_dev_sq"
   },
   {
@@ -460,7 +460,7 @@
     "theorem_fingerprint": "0303f14203e0b54e342a2bc4c129a408c810731fbc66428178d11b2453f523d8",
     "skeleton_hash": "d5300c5a0295b6bd4430c95379eab10a6bafd4efd3a642d79cb93bfb21db81c0",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_dev_sq"
   },
   {
@@ -476,7 +476,7 @@
     "theorem_fingerprint": "94d9d8dd63eb214c93d7f1bebb2676d8c9f69516a24a2e41869de0cd19361f41",
     "skeleton_hash": "67234b2af560740eb4aebb1010d52f759ebce658582825e60e82a447bbc93167",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "direct_only",
     "same_source_of": "vg_tr_frob"
   },
   {
@@ -492,7 +492,7 @@
     "theorem_fingerprint": "720ab4ba004c086bfc052e0c235c5d05cb21ed0fb0d672086ee1cf4bc93ab942",
     "skeleton_hash": "67234b2af560740eb4aebb1010d52f759ebce658582825e60e82a447bbc93167",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "direct_only",
     "same_source_of": "vg_tr_frob"
   },
   {
@@ -508,7 +508,7 @@
     "theorem_fingerprint": "22234e573c8ba04001c50e264235732a6b027758436bd6b7dfecacc571f0f1cb",
     "skeleton_hash": "7fdc048ef681f74d85b6f9450222c02ec7617c9945adf0cb92c6b8759aa87d51",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_tr_frob"
   },
   {
@@ -524,7 +524,7 @@
     "theorem_fingerprint": "29c87f79542db74e2b1e861df57e9defe8fd90dd235dddc338e020268a706133",
     "skeleton_hash": "287debbebdc24f8724c94bc2798681ddcf1848bc143350c581dbbba3c551585a",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_tr_frob"
   },
   {
@@ -540,7 +540,7 @@
     "theorem_fingerprint": "7f2fa92e7018595dfec8b2c30474371dfc92e88691de213f9f351c61fd624447",
     "skeleton_hash": "017dd42ee23d833742ec6c3dc718698a7d9b1532c93ebc20951711feef865d8d",
     "references_hidden": true,
-    "lean_status": "unchecked",
+    "lean_check": "verifier_and_direct",
     "same_source_of": "vg_tr_ring"
   }
 ]

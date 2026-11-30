@@ -1,12 +1,12 @@
 {
   "label": "simulated",
   "kind": "pipeline_controls",
-  "note": "Pipeline controls, not results: per-task outcomes of the fake-clock simulator with the stage-1 checker (label sim_check). Lean never ran. They show that the logging and summary pipeline can register a difference and its absence; they say nothing about any arm's ability.",
+  "note": "Pipeline controls, not results: per-task outcomes of the fake-clock simulator with the stage-1 checker (label sim_check), so every value is simulated. They show that the logging and summary pipeline can register a difference and its absence; they say nothing about any arm's ability.",
   "seed_set": "fixed",
   "repeat_index": 0,
   "config": "configs/stage1.json",
   "config_digest": "77365ff40b4fc5de9acf8e86e6a6b7c967077e19f9d773a8beed0a852aea3da3",
-  "fixtures_digest": "5530a7e69ea5c244b788c6ed46f86c9951a77659de9788b9270a8bd9d5d8fe3a",
+  "fixtures_digest": "b712ee77fb4d7744f9919a9063d6fd1322272adfa377d1e5dba483a6f7f177d3",
   "splits_used": [
     "train",
     "dev"

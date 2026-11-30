@@ -6,12 +6,22 @@ Usage (from the repository root):
 
 Writes catalog.json, actions.json, tasks/<split>/<task_id>/Challenge.lean,
 hidden/<task_id>/Solution.lean, sim/<task_id>.json and lean/ (Common.lean plus
-stage-2 placeholders) with UTF-8, LF line endings. The fixture tests regenerate
-into a temporary directory and compare bytes with the committed files.
+the Lake project file and the toolchain file with <pinned> markers) with
+UTF-8, LF line endings. The fixture tests regenerate into a temporary
+directory and compare bytes with the committed files.
 
-All Lean text is unchecked: no Lean toolchain exists in stage
-fixture_fake_clock. Goal-graph costs are modeled fixture parameters; outcomes
-computed from them are simulated, never project results.
+The generator starts no Lean process. It records which checks of the Lean
+workflow (.github/workflows/lean.yml, stage pinned_lean) cover each file, and
+no outcome of a run: every Lean file starts with a
+"-- lean_check: <word> (<note>)" line, and every catalog entry carries
+lean_check (rsi.schema.LEAN_CHECKS). The value is "verifier_and_direct" for a
+task whose reference path is reachable: the workflow sends that path, rendered
+from the fixed menu, through LeanVerifier and also compiles Solution.lean
+directly. It is "direct_only" for a task whose goal graph marks the reference
+unreachable: the workflow only compiles Solution.lean directly. No check
+covers the 'modeled' edges of the goal graphs. Goal-graph costs are modeled
+fixture parameters; outcomes computed from them are simulated, never project
+results.
 
 The held-out families fam_ho_norm and fam_ho_det were fixed from their
 structure alone (source, statement template, and for fam_ho_norm the step map
@@ -43,7 +53,7 @@ REPO = Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from rsi.schema import Task, TaskView  # noqa: E402
+from rsi.schema import LEAN_CHECKS, Task, TaskView  # noqa: E402
 from rsi.theorem import (FIXTURE_CONTEXT_ENV, SEMANTICS_VERSION, ActionMenu,  # noqa: E402
                          ActionSpec, GoalGraph, context_hash, reference_menu,
                          render_lean_file, resolve_binding, skeleton_hash, statement_hash,
@@ -52,7 +62,21 @@ from rsi.theorem import (FIXTURE_CONTEXT_ENV, SEMANTICS_VERSION, ActionMenu,  # 
 ACTIONS_VERSION = "actions-0.2.0"
 MS = 1_000_000
 IMPORTS = ("Mathlib", "RsiLean.Common")
-STATUS_NOTE = "no toolchain in stage fixture_fake_clock"
+# The lean_check line, the first line of every generated Lean file (see
+# rsi.theorem.LEAN_CHECK_PREFIX): a word naming the checks of the Lean workflow
+# that cover the file, and a note saying what the file is. A Solution.lean
+# carries its task's catalog value; no check compiles a Challenge.lean; Lake
+# builds the two files under lean/ (COMMON_LEAN and LAKEFILE below).
+CHALLENGE_CHECK = ("none", "challenge statement with a hole for the proof; the Lean workflow "
+                           "compiles the statement with the task's reference proof, never this "
+                           "file")
+SOLUTION_NOTE = {
+    "verifier_and_direct": "reference proof, hidden from routers; the Lean workflow sends its "
+                           "steps through LeanVerifier and compiles this file directly",
+    "direct_only": "reference proof, hidden from routers; outside the fixed-menu path of "
+                   "LeanVerifier, so the Lean workflow only compiles this file directly",
+}
+assert tuple(SOLUTION_NOTE) == LEAN_CHECKS
 
 # Modeled fixture cost parameters. Tunable only through the contrast-fixture
 # procedure; equal to configs/stage1.json costs.decide_card2_ns.
@@ -361,7 +385,7 @@ def _edge(frm: str, action: str, match: Dict[str, Any], to: str, cost: int, basi
 
 
 _GRAPH_NOTE = ("Hidden fixture ground truth for the fake-clock simulator. 'reference' edges "
-               "mirror Solution.lean; 'modeled' edges are unchecked claims about Lean.")
+               "mirror Solution.lean; 'modeled' edges are claims about Lean that no check covers.")
 _BINDER_NOTE = ("The reference edges carry the hidden reference binding. The stage-1 binder "
                 "does not derive it from the visible statement, so no arm can propose this "
                 "path; the checker accepts it.")
@@ -456,7 +480,8 @@ def goal_graph(task_id: str, decl: str, sig: str, graph: str, menu: ActionMenu,
 
 
 # ------------------------------------------------------------------ Lean files
-COMMON_LEAN = """-- lean_status: unchecked (no toolchain in stage fixture_fake_clock)
+COMMON_LEAN = """-- lean_check: lake_build (shared lemma; the Lean workflow builds this module, \
+and every check file and reference proof imports it)
 import Mathlib
 
 namespace RsiLean
@@ -476,7 +501,8 @@ end RsiLean
 
 # The library's root module is RsiLean.Common (there is no RsiLean.lean), so
 # `lake build RsiLean` builds RsiLean/Common.lean, which every check file imports.
-LAKEFILE = """-- lean_status: unchecked (stage-2 placeholder; replace every <pinned> marker before use)
+LAKEFILE = """-- lean_check: lake_build (Lake project file; the Lean workflow fills the <pinned> \
+markers in a copy and builds RsiLean there)
 import Lake
 open Lake DSL
 
@@ -509,28 +535,31 @@ def build() -> Dict[str, str]:
         assert tid not in seen_ids
         seen_ids.add(tid)
         decl, sig = builder(*args)
+        g = goal_graph(tid, decl, sig, graph, menu, hidden(*args) if hidden else None)
+        if not g["reference_reachable"] and split in ("train", "dev"):
+            raise SystemExit(f"{tid}: train and dev tasks need a reachable reference")
+        # The helper of the Lean workflow sends a reference through LeanVerifier
+        # exactly when the goal graph marks it reachable.
+        lean_check = "verifier_and_direct" if g["reference_reachable"] else "direct_only"
         task = Task(task_id=tid, split=split, source_group=source, template_group=template,
                     family_id=family, operation_id=op, variant_group=vg,
                     statement_hash=statement_hash(sig),
                     context_hash=context_hash(IMPORTS, decl, FIXTURE_CONTEXT_ENV),
                     theorem_fingerprint=theorem_fingerprint(sig, decl, IMPORTS),
                     skeleton_hash=skeleton_hash(sig), references_hidden=True,
-                    lean_status="unchecked", same_source_of=same)
+                    lean_check=lean_check, same_source_of=same)
         task.validate()
         catalog.append(task.to_dict())
         files[f"tasks/{split}/{tid}/Challenge.lean"] = render_lean_file(
             theorem_name=tid, statement_text=sig, decl_prefix=decl, imports=IMPORTS,
-            body="  sorry", status_note=STATUS_NOTE)
-        g = goal_graph(tid, decl, sig, graph, menu, hidden(*args) if hidden else None)
-        if not g["reference_reachable"] and split in ("train", "dev"):
-            raise SystemExit(f"{tid}: train and dev tasks need a reachable reference")
+            body="  sorry", lean_check=CHALLENGE_CHECK[0], note=CHALLENGE_CHECK[1])
         files[f"sim/{tid}.json"] = _json_text(g)
         parsed = GoalGraph(g)
         body = reference_menu(menu, parsed).render_block(parsed.hidden_reference_steps(),
                                                          base_indent=2, tag_steps=True)
         files[f"hidden/{tid}/Solution.lean"] = render_lean_file(
             theorem_name=tid, statement_text=sig, decl_prefix=decl, imports=IMPORTS,
-            body=body, status_note=STATUS_NOTE + "; reference proof, hidden from routers")
+            body=body, lean_check=lean_check, note=SOLUTION_NOTE[lean_check])
     files["catalog.json"] = _json_text(catalog)
     files["actions.json"] = _json_text(actions_json())
     files["lean/RsiLean/Common.lean"] = COMMON_LEAN
