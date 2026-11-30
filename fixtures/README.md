@@ -10,12 +10,12 @@ Everything here is fixture material. Outcomes computed from it are
 
 ## Status of the Lean text: unchecked
 
-No Lean toolchain, elan or Mathlib is available in this stage. **The Lean
-files here are uncompiled and unchecked.** Every statement and every
-hidden reference proof targets current Lean 4 / Mathlib syntax, but it may
-contain errors. Each Lean file starts with
-`-- lean_status: unchecked`, and every catalog entry carries
-`"lean_status": "unchecked"`. Stage `pinned_lean` must compile every
+Stage `fixture_fake_clock` uses no Lean toolchain, elan or Mathlib, and no
+Lean result is part of this repository. **The Lean files here are
+uncompiled and unchecked.** Every statement and every hidden reference proof
+is written in Lean 4 and Mathlib syntax, but it may contain errors. Each
+Lean file starts with `-- lean_status: unchecked`, and every catalog entry
+carries `"lean_status": "unchecked"`. Stage `pinned_lean` must compile every
 challenge statement and every rendered closing path (the `reference` edges and
 the `modeled` edges of the goal graphs, and the hidden references of the tasks
 marked unreachable) before any of them is treated as checked. The optional
@@ -93,7 +93,7 @@ The spots most likely to need repair under a real toolchain:
   `INDUCTION_STUCK_NS`), the result of each trial, and `status: gap`: no
   setting gave every contrast both kinds, so the baseline constants were
   kept, and with them A2-A1 and A3-A2 have no positive. The rows come from
-  runs on the current fixtures (`fixtures_digest` in the file). Held-out and
+  runs on the committed fixtures (`fixtures_digest` in the file). Held-out and
   diag tasks cannot change them: every train arrival of a sequence precedes
   its eval phase. `tests/test_acceptance.py` (`ContrastFixtures`) re-derives
   every row from fresh runs. The file is not part of `fixtures_digest`.
@@ -179,6 +179,23 @@ is a failure, so the report is clean only when all of them are empty:
   symbol (a symbolic start point and a constant one look the same), type
   ascriptions and the binder list are dropped, hypothesis binders become
   premises, a one-parameter `def` is inlined, and inner binders are renamed.
+  Binders and names are read by Lean's rules. The leading binder groups and
+  every leading `∀` head give the variables and premises: a `∀` head is one
+  or more names or bracketed groups `(x : T)`, `{x : T}`, `⦃x : T⦄`,
+  `[inst : C]` or `[C]`, in any mix, with an optional `: T` for the plain
+  names; consecutive heads are all stripped. So `∀ (x : T), P`,
+  `∀ x : T, P` and `(x : T) : P` have one shape. Untyped names are
+  variables. A typed group is data, and its names are variables, when its
+  names are identifiers, its type has no proposition mark and not every
+  name is a hypothesis name (`h` followed by identifier characters, such as
+  `hp'` or `h₁`); otherwise it is a hypothesis, and its type is a premise.
+  An instance-implicit group binds no variable and adds no premise. Any
+  other binder syntax, such as `∀ ε > 0,`, leaves the `∀` in place. A name
+  starts with an ASCII letter, `_` or a letter-like character (Greek except
+  `λ`, `Π` and `Σ`, the letter-like symbols, and script, double-struck and
+  Fraktur letters) and may go on with ASCII digits, `'`, `!`, `?` and
+  subscripts, so `x₁`, `ε` and `a'` are one variable each; a numeral is a
+  whole run of ASCII digits, and the carriers are matched as whole tokens.
   A held-out statement whose shape equals a train or dev shape is a near
   neighbour, not a new family.
 - `sign_only_near_neighbors`: the same comparison with a unary minus on an
@@ -211,26 +228,36 @@ is a failure, so the report is clean only when all of them are empty:
 
   Folding breaks the rule that a numeral and a variable have one shape:
   `7 - 1` folds but `p - 1` does not, and the constant sum `(5 : ℤ) + 7`
-  folds but `x + y` does not. So every statement gets two normalised keys,
-  with and without folding, and a held-out statement is listed when either
-  key equals the key of the same kind of a train or dev statement. Nothing
-  else is rewritten: `^`, `/`, `%`, `<`, `≤`, `∣`, `∈`, `∉`, `⊆`, `→`, `×`,
-  `¬` (except over `=`) and function application keep their operand order,
-  and no other logical rewrite is made (`¬ (a < b)` and `b ≤ a` keep two
-  keys, and a double negation stays). So a template with a constant's sign
-  flipped, an addition commuted, the sides of an equation swapped, a
-  disjunction reordered, a negated equation written with `≠` or a numeral
-  expression evaluated is a near neighbour too. A shape the normaliser
-  cannot parse falls back to the plain key (every committed statement
-  parses).
+  folds but `x + y` does not. The sign rule breaks it too: `a - 3` counts
+  as `a + 3` while `a - b` keeps its sign, so a numeral that stands for a
+  variable no longer matches once operands are reordered. So every
+  statement gets three normalised keys: with folding, without it, and
+  `numerals_as_atoms`, which renders every numeral as the variable atom
+  before parsing, as the plain key does, and leaves folding out; under it
+  numerals follow the variables' rules (no sign rule, no folding), while
+  sums, products and the sides of `=`, `≠` and `↔` are still sorted. A
+  held-out statement is listed when any of its keys equals the key of the
+  same kind of a train or dev statement, and every match is listed, also
+  one already in `near_neighbors` (the `numerals_as_atoms` key matches
+  whenever the plain key does). Nothing else is rewritten: `^`, `/`, `%`,
+  `<`, `≤`, `∣`, `∈`, `∉`, `⊆`, `→`, `×`, `¬` (except over `=`) and
+  function application keep their operand order, and no other logical
+  rewrite is made (`¬ (a < b)` and `b ≤ a` keep two keys, and a double
+  negation stays). So a template with a constant's sign flipped, an
+  addition commuted, the sides of an equation swapped, a disjunction
+  reordered, a negated equation written with `≠`, a numeral expression
+  evaluated or a numeral standing for a variable with operands reordered
+  is a near neighbour too. A shape the normaliser cannot parse falls back
+  to the plain key (every committed statement parses).
 - `same_source_near_neighbors`: a held-out statement that matches a
   `diag_same_source` statement (listed under `diag`) or a statement in
   `expected/same_source_registry.json` (listed under `registry`) under any
-  of three comparisons: the plain structure key of `near_neighbors`, the
-  signed-constants key of `sign_only_near_neighbors`, or the normalised keys
-  (with or without folding) of `normalized_near_neighbors`. Each entry lists
-  under `keys` the comparisons that matched, in the order `plain`,
-  `signed_constants`, `normalized`. Registry entries stay when their task
+  of four comparisons: the plain structure key of `near_neighbors`, the
+  signed-constants key of `sign_only_near_neighbors`, the normalised keys
+  with or without folding of `normalized_near_neighbors`, or its
+  `numerals_as_atoms` key. Each entry lists under `keys` the comparisons
+  that matched, in the order `plain`, `signed_constants`, `normalized`,
+  `numerals_as_atoms`. Registry entries stay when their task
   leaves `diag_same_source`, so a same-source task moved into held-out fails
   until every registry entry that matches it is deleted on purpose and no
   diag task matches it.
@@ -253,13 +280,15 @@ them. The tests build temporary catalogs that fail:
 - the former held-out statements of `diag_piles_zmod_01..02` relabelled as
   held-out: `near_neighbors`, `normalized_near_neighbors`,
   `proof_structure_overlap`, and `same_source_near_neighbors` (the other diag
-  pile tasks and the registry, under all three comparisons);
+  pile tasks and the registry, under all four comparisons);
 - the same statement with `(p.1 + 2, p.2 - 2)` changed to `(p.1 - 2, p.2 + 2)`
   or to `(2 + p.1, p.2 - 2)`, which the binder still resolves to `tr_piles`'
   reference path: `normalized_near_neighbors`, `proof_structure_overlap` for
-  that path, and `same_source_near_neighbors` (through the normalised key).
-  Placed on a task with a one-step reference, it is caught by the normalised
-  key alone among the comparisons with train and dev, and by
+  that path, and `same_source_near_neighbors` (through the normalised key,
+  and for the commuted form also through `numerals_as_atoms`; that key
+  keeps every sign, so it misses the flipped one). Placed on a task with a
+  one-step reference, it is caught by `normalized_near_neighbors` alone
+  among the comparisons with train and dev, and by
   `same_source_near_neighbors`;
 - the cube statements of `diag_sq_cube_01..02` relabelled as held-out:
   `sign_only_near_neighbors` and `normalized_near_neighbors` against
@@ -272,7 +301,9 @@ them. The tests build temporary catalogs that fail:
   both of its disjuncts have one shape;
 - `tr_ring_02`'s statement with b := 3,
   `(a - 3) ^ 2 = a ^ 2 - 2 * a * 3 + 3 ^ 2`, in a held-out slot:
-  `near_neighbors` (no same-source statement has its shape);
+  `near_neighbors`, and `normalized_near_neighbors` through its
+  `numerals_as_atoms` key, which matches whenever the plain key does (no
+  same-source statement has its shape);
 - `diag_frob_units_01` moved back into held-out with its former labels
   (`same_source_near_neighbors` through `diag_frob_units_02` and the
   registry); both units tasks moved back (through the registry alone; the
@@ -281,21 +312,42 @@ them. The tests build temporary catalogs that fail:
   `diag_frob_consec_02` moved back, each alone (through its own registry
   entry alone; the report is clean once that entry is deleted);
 - held-out statements of a registered shape: the units shape on `ZMod 11`
-  (through the diag tasks and the registry, under all three comparisons);
+  (through the diag tasks and the registry, under all four comparisons);
   the same shape with the exponent `11 - 1` written as `10`, with the
   hypothesis written as `¬ (x = 0)`, or both in binder form with
   `(hx : ¬ x = 0)` and the exponent `2 * 5` (through the diag tasks and the
-  registry, by the normalised key alone: numeral folding and the `¬ (a = b)`
-  rewrite bring them back to that shape); and `diag_ring_diffsq_01`'s
-  identity with b := 3, `(a - 3) * (a + 3) = a ^ 2 - 3 ^ 2` (through the plain
-  and signed-constants keys; the normalised keys keep the numeral 3 apart
-  from the variable b).
+  registry, by the normalised key: numeral folding and the `¬ (a = b)`
+  rewrite bring them back to that shape; the negated equation alone is also
+  caught by `numerals_as_atoms`, which makes that rewrite too); and
+  `diag_ring_diffsq_01`'s identity with b := 3,
+  `(a - 3) * (a + 3) = a ^ 2 - 3 ^ 2` (through the plain, signed-constants
+  and `numerals_as_atoms` keys; the folded and unfolded normalised keys
+  keep the numeral 3 apart from the variable b);
+- a numeral standing for a variable with operands reordered: that identity
+  with its factors swapped, `(a + 3) * (a - 3) = a ^ 2 - 3 ^ 2`, or with its
+  sides swapped, `a ^ 2 - 3 ^ 2 = (a - 3) * (a + 3)` (both
+  `same_source_near_neighbors` through `diag_ring_diffsq_01` and its
+  registry entry, by `numerals_as_atoms` alone), and `tr_ring_02`'s
+  identity with b := 3 and its right side reordered,
+  `(a - 3) ^ 2 = a ^ 2 + 3 ^ 2 - 2 * a * 3` (`normalized_near_neighbors`
+  with `tr_ring_02`, through `numerals_as_atoms` alone). The sign rule of
+  the other normalised keys keeps 3 apart from b, and the plain keys keep
+  the operand order; every other failure list is empty for these three;
+- train, dev and same-source shapes written with bracketed `∀` binder
+  groups (8 probes: `(x : ZMod 13)`, `{x : ZMod 13}`, `⦃x : ZMod 13⦄` and
+  `(x : ZMod 16)`, a group with two names, two groups, a group mixed with a
+  plain name, and an instance binder `[inst : Fact (Nat.Prime 11)]`), or
+  with names that only Lean's identifier rules accept (7 probes: `x₁`,
+  `ε`, `ℓ`, `xₐ`, `α` and `β`, `a!` and `b!`, `y?`). Each probe sits in a
+  held-out slot next to its plain or ASCII counterpart, and both fail with
+  the same matches.
 
 A unit test also checks that folding loses no match: the symbolic statement
 `(p : ℕ) (x : ZMod p) (hx : x ≠ 0) : x ^ (p - 1) = 1` still matches
 `diag_frob_units_01` under the normalised comparison through the key without
 folding (with folding, `7 - 1` becomes one numeral and `p - 1` stays a
-difference), and under the plain and signed-constants keys.
+difference), and under the plain, signed-constants and `numerals_as_atoms`
+keys.
 
 A statement rewritten in substance can pass all of these checks; see "What
 the structural checks do not catch" below.
@@ -310,12 +362,21 @@ resource vector, cold and hot cost, `verifier_cpu_ms`, `queued_ms`,
 `planning_ms` and the frontier in `summary.json`), the macro counts (which
 have a per-split column) and the list of tasks infeasible under the budget.
 Diag and held-out tasks arrive in the same eval phase and share the prover
-and verifier queues, so held-out timing can depend on diag arrivals, and so
-can a held-out outcome: in `seq_02` of `configs/stage1.json`, with each seed
-set, A0's attempt on `diag_frob_consec_02` holds the prover until that
-task's grace horizon, so `ho_det_02` is checked after its deadline
-(`late_checked`; `timely_checked` in a rerun without the diag arrivals,
-simulated).
+and verifier queues, so a diag task can delay a held-out check. Every
+`summary.md` says so in a note: held-out timing (queued time, and the
+held-out span behind deliveries per simulated second) can depend on diag
+arrivals, while outcome rows, paired contrasts and intervals never pool
+diag tasks; removing the diag arrivals can therefore change held-out
+outcomes too, because a delayed held-out check can miss its deadline. For
+the committed fixtures (simulated): in `seq_02` of `configs/stage1.json`,
+with each seed set, A0's attempt on `diag_frob_consec_02` holds the prover
+until that task's grace horizon, so `ho_det_02` is checked after its
+deadline (`late_checked`). Removing every diag arrival from the arrival
+manifest changes exactly this one held-out outcome under
+`configs/stage1.json`, with each seed set (it becomes `timely_checked`),
+and no held-out outcome under `configs/stage1_tight.json` with seed set
+`fixed`; `tests/test_acceptance.py` (`DiagRemovalCounterfactual`) checks
+both. No summary prints this counterfactual.
 
 ## Held-out families
 
@@ -339,10 +400,10 @@ are generic tactics, so they carry no evidence about learning a template.
 template, and for `fam_ho_norm` the step map and conserved quantity) before
 any simulated run with them, and so was the former control family
 `fam_ho_consec`. No held-out statement is changed to make an arm win or
-lose, and the held-out set is not adjusted after seeing outcomes. Both tasks
-of `fam_ho_consec` restate the mathematics of `tr_frob`, so they are listed
-as `diag_frob_consec_01..02`; each of the two moves was decided from the
-task's statement alone (see "Relations between families"), and
+lose, and the held-out set is never adjusted on the basis of outcomes. Both
+tasks of `fam_ho_consec` restate the mathematics of `tr_frob`, so they are
+listed as `diag_frob_consec_01..02`; each of the two moves was decided from
+the task's statement alone (see "Relations between families"), and
 `fam_ho_consec` has no task left. No other held-out task was added, changed
 or replaced: the held-out set is `ho_det_01..02`, `ho_norm_01..02` and
 `ho_orbit_01..02`, 3 families with 6 tasks.
@@ -368,13 +429,16 @@ or replaced: the held-out set is `ho_det_01..02`, `ho_norm_01..02` and
 
 The labels above say which source each family comes from. Some families are
 nevertheless related in their mathematics. Each relation below is stated with
-its reason and with what it would change later. The first three change no
-number in this stage; the last two are why the two tasks of the former
-held-out family `fam_ho_consec` are listed as `diag_same_source` tasks.
-`tests/test_fixture_data.py` (`DocumentedRelationsTests`) checks the
+its reason. The code does not act on the first three in this stage, so no
+reported number reflects them; acting on them would change numbers, and
+each item says how (simulated). The fourth and fifth are why the two tasks
+of the former held-out family `fam_ho_consec` are listed as
+`diag_same_source` tasks, and the sixth gives `diag_sq_cube_02` a second
+mother. `tests/test_fixture_data.py` (`DocumentedRelationsTests`) checks the
 arithmetic stated here: the sign change and the kernels, the determinants and
 the norm, the two vanishing products (the `ZMod 24` identity, the image of
-x^2 + 3x + 1, the factor and the two halves) and the squares in `ZMod 8`.
+x^2 + 3x + 1, the factor and the two halves), the squares in `ZMod 8` and
+the factored `ZMod 7` form of `tr_frob_02`.
 
 - **`dev_walk`, `tr_piles` and `tr_affine` share one reason.** `dev_walk` is
   the `tr_piles` template up to the sign change (p1, p2) ↦ (p1, -p2): under
@@ -388,7 +452,15 @@ x^2 + 3x + 1, the factor and the two halves) and the squares in `ZMod 8`.
   `src_recurrence` and `src_token_piles`) and "passes dev" (`dev_walk`) by
   labels only. Before any transfer probe is added, dev needs an invariant
   family whose invariance has a different reason, and macro parent sources
-  should count as distinct only when their mathematics differs.
+  should count as distinct only when their mathematics differs. The code
+  does not act on this: the proposer counts the two parents as two sources.
+  Counted as one source, they leave the parents of A3's macro short of
+  `min_sources = 2`, so A3 proposes and admits no macro: its 35 accepted
+  macro uses with `configs/stage1.json` (each seed set) and its 10 with
+  `configs/stage1_tight.json` drop to 0, and A3 - A2 on train loses its 3
+  gains (seed set `fixed`) or 4 gains (seed set `alt`), while the primary
+  contrast stays at 24 pairs with 0 gains and 0 losses and intervals
+  [0, 0] (simulated).
 - **`ho_norm` rests on `ho_det`'s identity.** Write the pair (x, y) as the
   matrix [[x, d·y], [y, x]], whose determinant is x^2 - d·y^2. One step of
   `ho_norm` multiplies it by [[a, d·b], [b, a]], of determinant
@@ -397,23 +469,36 @@ x^2 + 3x + 1, the factor and the two halves) and the squares in `ZMod 8`.
   source-group bootstrap of the primary contrast nevertheless treats
   `src_quadratic_units` and `src_matrix_determinant` as independent clusters
   (3 source-group clusters on held-out). They should be merged into one
-  cluster before the primary contrast can move. No number of the primary
-  contrast changes now: its intervals are [0, 0]. The invariance is also
-  the multiplicative analogue of the reason that `dev_walk`, `tr_piles` and
-  `tr_affine` share: one step multiplies x + y√d by a + b√d, a unit of norm
-  a^2 - d·b^2 = 1, that is, by an element of the kernel of the
-  multiplicative norm N(x + y√d) = x^2 - d·y^2, just as their steps
-  translate by an element of the kernel of a linear invariant. So the
-  planned rule (macro parent sources count as distinct only when their
-  mathematics differs) must also be applied before `fam_ho_norm` is used as a
-  transfer probe.
+  cluster before the primary contrast can move. The code does not merge
+  them in this stage, so no reported number reflects the relation. Merged,
+  held-out has 2 source-group clusters: the primary contrast keeps its
+  intervals of [0, 0], while the A1 - A0 held-out source-group interval
+  narrows from [0.0000, 0.1250] to [0.0000, 0.0625] with
+  `configs/stage1.json`, each seed set, and the rows over all independent
+  arrivals have 6 source-group clusters instead of 7 (simulated). The
+  invariance is also the multiplicative analogue of the reason that
+  `dev_walk`, `tr_piles` and `tr_affine` share: one step multiplies x + y√d
+  by a + b√d, a unit of norm a^2 - d·b^2 = 1, that is, by an element of the
+  kernel of the multiplicative norm N(x + y√d) = x^2 - d·y^2, just as their
+  steps translate by an element of the kernel of a linear invariant. So the
+  rule stated in the first item (macro parent sources count as distinct only
+  when their mathematics differs) must also be applied before `fam_ho_norm`
+  is used as a transfer probe.
 - **`ho_orbit` conserves `tr_piles`' quantity.** Its conserved quantity is
   the coordinate sum, as in `tr_piles`, but the step is a cyclic permutation
   of the coordinates instead of a transfer between them. It is not a near
   neighbour (its shape and step map differ, and no check flags it), but it is
   a near target for a macro built on a sum invariant: if a later binder or
   term proposer could instantiate such a macro on `ho_orbit`, that use would
-  be close to `tr_piles`, not evidence of transfer to a distant family.
+  be close to `tr_piles`, not evidence of transfer to a distant family. The
+  code does not act on this either. No arm can instantiate a macro on
+  `ho_orbit` in this stage (`binder_cannot_resolve`), so a rule that counted
+  such a use as close to `tr_piles` would change no number here. Treating
+  `src_group_action` and `src_token_piles` as one source group in the
+  bootstrap would leave 6 source-group clusters instead of 7 in the rows
+  over all independent arrivals and change most of their source-group
+  intervals, while every held-out interval, the primary contrast's
+  included, stays as it is (simulated).
 - **The former `ho_consec_01` is `diag_frob_consec_01`.** With y = x + 1,
   x * (x + 1) * (x + 2) = y ^ 3 - y, and x ↦ x + 1 is a bijection of
   `ZMod 6`, so the statement `∀ x : ZMod 6, x * (x + 1) * (x + 2) = 0` says
@@ -435,40 +520,82 @@ x^2 + 3x + 1, the factor and the two halves) and the squares in `ZMod 8`.
   both of its halves do) the statement has two halves. Its mod-3 half is
   Fermat's little theorem for 3 in its units form, the template of
   `diag_frob_units` at p = 3 (`x ≠ 0 → x ^ (3 - 1) = 1`), the content that
-  moved `ho_consec_01`; the product also equals
-  ((x + 1)^3 - (x + 1)) · (x + 3), so it contains `diag_frob_consec_01`'s
-  statement. Its mod-8 half is the odd rows of `dev_sq_02`'s table (the
-  squares in `ZMod 8` are 0, 1 and 4, and every odd square is 1). By the
-  standard that moved `ho_consec_01`, the task is a substance variant of
-  `tr_frob` and is listed with `diag_frob_consec_01`'s labels (`tr_frob`'s
-  family, source, template, operation and variant group). Its statement,
-  hidden `Solution.lean` and goal graph are unchanged apart from the theorem
-  name and task id. This was decided from the statement alone, not from
-  outcomes. Its registry entry makes a held-out task of this shape fail
-  `same_source_near_neighbors`.
+  moved `ho_consec_01`; the product's first three factors are
+  `diag_frob_consec_01`'s product, so that statement gives
+  6 ∣ x (x + 1) (x + 2) (x + 3). Its mod-8 half is the odd rows of
+  `dev_sq_02`'s table (the squares in `ZMod 8` are 0, 1 and 4, and every odd
+  square is 1). By the standard that moved `ho_consec_01`, the task is a
+  substance variant of `tr_frob` and is listed with `diag_frob_consec_01`'s
+  labels (`tr_frob`'s family, source, template, operation and variant
+  group). Its statement, hidden `Solution.lean` and goal graph are unchanged
+  apart from the theorem name and task id. This was decided from the
+  statement alone, not from outcomes. Its registry entry makes a held-out
+  task of this shape fail `same_source_near_neighbors`.
+
+  The new task id also places the task differently in the arrival manifest
+  `configs/arrivals/stage1_sequences.json`, which `manifest.build_arrivals`
+  builds from the catalog's task ids; the committed manifest is the one
+  built with the new id. Within each phase the ids are sorted before the
+  seeded shuffle, so the new id holds another place in that order than
+  `ho_consec_02` did. Compared with the manifest built with the former id,
+  the slot times and every held-out arrival time are the same, while 10 of
+  the 13 diag arrivals of each sequence are in other slots. In `seq_02` the
+  task itself arrives 100 ms before `ho_det_02` (800 ms before it in the
+  manifest built with the former id), and A0's attempt on it holds the
+  prover until its grace horizon, which is why A0 checks `ho_det_02` there
+  after its deadline, with each seed set; with the former slots A0 checks
+  it in time (simulated).
+- **`diag_sq_cube_02` is also `tr_frob_02` factored.** In the field
+  `ZMod 7`, x ^ 3 ∈ {0, 1, -1} for every x is equivalent to x ^ 7 = x,
+  because x (x ^ 3 - 1) (x ^ 3 + 1) = x ^ 7 - x and a field has no zero
+  divisors: at each x the product vanishes exactly when one of its factors
+  does. So `diag_sq_cube_02` restates `tr_frob_02`
+  (`∀ x : ZMod 7, x ^ 7 = x`) in factored form, besides varying `dev_sq`'s
+  residue table with the exponent changed. No structural comparison with
+  `tr_frob_02` sees this (see below); as a held-out statement it would be
+  caught through `dev_sq_02`'s shape and its registry entry. Its labels keep
+  `dev_sq` as its mother; it is a `diag_same_source` task either way.
 
 ### What the structural checks do not catch
 
 The checks compare shapes. The normaliser folds numeral-only subexpressions
-(`x ^ (11 - 1)` and `x ^ 10` get one key) and writes `¬ (a = b)` as `a ≠ b`,
-and the same-source comparison uses the plain, signed-constants and
-normalised keys, so a registered or train/dev shape written in these ways is
-caught. A statement rewritten in substance still has a new shape, so the
-checks do not see that it restates a train or dev statement: a semantic
-rewrite such as `x * x` for `x ^ 2`, or a bijective change of variables
-combined with factoring, as in the two former `ho_consec` tasks (y ^ 3 = y
-with y = x + 1 becomes x * (x + 1) * (x + 2) = 0 on `ZMod 6`; u ^ 2 = 1 for
-the units u = x^2 + 3x + 1 becomes x * (x + 1) * (x + 2) * (x + 3) = 0 on
-`ZMod 24`). The tests put such rewrites of `tr_frob_01` and `dev_sq_01` into
-a held-out slot and get a clean report; written as the power identity
-y ^ 3 = y, the `ZMod 6` statement is a near neighbour of `tr_frob`. Nor do
-the checks match a numeral expression in one statement with a variable
-expression in the other (`x ^ (p - 1)` against `x ^ 10`), or logical
-rewrites other than `¬` over `=` (`¬ (a < b)` against `b ≤ a`, or
-`a = b → False` against `a ≠ b`). Catching rewrites in substance needs a
-semantic comparison, which this stage does not have; until then the labels
-and the registry record the known cases, and a registry entry catches a
-statement only in its own shape, under one of the three comparisons.
+(`x ^ (11 - 1)` and `x ^ 10` get one key), writes `¬ (a = b)` as `a ≠ b`
+and sorts operands, the `numerals_as_atoms` key lets a numeral stand for a
+variable, and the same-source comparison uses the plain, signed-constants,
+normalised and `numerals_as_atoms` keys, so a registered or train/dev shape
+written in these ways is caught, and so is one written with bracketed
+binders or with Lean identifiers. The checks do not catch:
+
+- a statement rewritten in substance. It has a new shape, so the checks do
+  not see that it restates a train or dev statement: a semantic rewrite
+  such as `x * x` for `x ^ 2`; a bijective change of variables combined
+  with factoring, as in the two former `ho_consec` tasks (y ^ 3 = y with
+  y = x + 1 becomes x * (x + 1) * (x + 2) = 0 on `ZMod 6`; u ^ 2 = 1 for the
+  units u = x^2 + 3x + 1 becomes x * (x + 1) * (x + 2) * (x + 3) = 0 on
+  `ZMod 24`); or a factored form, as `diag_sq_cube_02` is of `tr_frob_02`.
+  The tests put such rewrites of `tr_frob_01` and `dev_sq_01` into a
+  held-out slot and get a clean report; written as the power identity
+  y ^ 3 = y, the `ZMod 6` statement is a near neighbour of `tr_frob`;
+- a numeral expression in one statement against a variable expression in
+  the other (`x ^ (p - 1)` against `x ^ 10`);
+- a numeral standing for a variable combined with an evaluated numeral
+  expression (`(a - 3) * (a + 3) = a ^ 2 - 9` against
+  `diag_ring_diffsq_01`);
+- numerals combined by a tuple or a function application;
+- logical rewrites other than `¬` over `=` (`¬ (a < b)` against `b ≤ a`, or
+  `a = b → False` against `a ≠ b`);
+- an added hypothesis or premise, such as `(h : True)`, or
+  `(hp : Nat.Prime 7)` written as a hypothesis instead of an instance
+  binder; and a data variable whose name starts with `h`, which is read as
+  a hypothesis name;
+- `∃` heads, binder predicates such as `∀ ε > 0,`, and set-builder syntax.
+
+Equal keys do not prove a shared source either: numerals and variables
+share one atom, so `∀ x : (ZMod 11)ˣ, x ^ 10 = 1` has the plain key of
+`tr_frob`'s `x ^ p = x`. Catching rewrites in substance needs a semantic
+comparison, which this stage does not have. The labels and the registry
+record the known cases, and a registry entry catches a statement only in
+its own shape, under one of the four comparisons.
 
 ## Families listed as diag_same_source
 
@@ -480,7 +607,7 @@ unchanged apart from the theorem name:
 
 | former tasks | diag tasks | mother | why they are the same source |
 |---|---|---|---|
-| `ho_cube_01..02` | `diag_sq_cube_01..02` | `fam_dev_sq` (`vg_dev_sq`) | the power-residue table of `dev_sq` with the exponent changed: cubes in `ZMod 9` and `ZMod 7` are 0, 1 and -1. Written with -1 (8 in `ZMod 9`, 6 in `ZMod 7`), the statement differs from `dev_sq_02`'s shape by one unary minus; as held-out tasks they fail `sign_only_near_neighbors` and `normalized_near_neighbors`, and through their registry entries `same_source_near_neighbors`. |
+| `ho_cube_01..02` | `diag_sq_cube_01..02` | `fam_dev_sq` (`vg_dev_sq`) | the power-residue table of `dev_sq` with the exponent changed: cubes in `ZMod 9` and `ZMod 7` are 0, 1 and -1. Written with -1 (8 in `ZMod 9`, 6 in `ZMod 7`), the statement differs from `dev_sq_02`'s shape by one unary minus; as held-out tasks they fail `sign_only_near_neighbors` and `normalized_near_neighbors`, and through their registry entries `same_source_near_neighbors`. In the field `ZMod 7`, `diag_sq_cube_02` is also `tr_frob_02` (`x ^ 7 = x`) factored, because x (x ^ 3 - 1) (x ^ 3 + 1) = x ^ 7 - x (see "Relations between families"). |
 | `ho_frob_01..02` | `diag_frob_units_01..02` | `fam_tr_frob` (`vg_tr_frob`) | Fermat's little theorem in its units form, `x ≠ 0 → x ^ (p - 1) = 1` in `ZMod 7` and `ZMod 13`; `tr_frob`'s `x ^ p = x` is the same theorem. |
 | `ho_consec_01..02` | `diag_frob_consec_01..02` | `fam_tr_frob` (`vg_tr_frob`) | `x * (x + 1) * (x + 2) = 0` in `ZMod 6` is y ^ 3 = y with y = x + 1: Fermat's little theorem for 3 and 2, combined. `x * (x + 1) * (x + 2) * (x + 3) = 0` in `ZMod 24` says that every unit of `ZMod 24` squares to 1: Fermat's little theorem for 3 in its units form and the odd rows of `dev_sq_02`'s table, combined (see "Relations between families"). |
 | `ho_ring_01` | `diag_ring_diffsq_01` | `fam_tr_ring` (`vg_tr_ring`) | the difference of squares `(a - b) * (a + b) = a ^ 2 - b ^ 2`, one of the special-product identities, like `tr_ring`'s binomial squares. |

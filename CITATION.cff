@@ -14,9 +14,9 @@ abstract: >-
   (11 train, 4 dev, 6 held-out and 13 same-source variants) under a
   deterministic fake clock. An independent checker examines every proof
   artifact. The harness replays logs offline against invariants and writes
-  paired summaries. In this version, stage fixture_fake_clock, every
-  outcome is simulated. The pinned-Lean verifier is included but has not
-  been run, and the Lean fixtures are unchecked.
+  paired summaries. It implements stage fixture_fake_clock, in which every
+  outcome is simulated. The pinned-Lean verifier is included but unverified
+  against Lean, and the Lean fixtures are unchecked.
 keywords:
   - Lean 4
   - experiment harness

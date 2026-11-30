@@ -27,18 +27,19 @@
   - 证书带 `"simulated": true`；
   - 每份汇总的第一行是 `SIMULATED` 横幅。
 - 固定版本 Lean 核验器（`rsi/verifier.py` 中的 `LeanVerifier`）已经写好，但未经验证：阶段 `fixture_fake_clock` 不使用 Lean 工具链，因此不运行任何 Lean 进程。它的纯函数部分有单元测试：预检查（固定菜单绑定和词法过滤）、检查文件文本、命令参数、消息解析、进程限制取值和磁盘环境检查。
-- `fixtures/` 下的 Lean 文件都未编译、未经检查，全部标为 `lean_status: unchecked`。
-- 本仓库不包含任何 CI 结果。在 `.github/workflows/tests.yml` 中的工作流于 Linux 和 macOS 上通过之前，它的紧预算配置步骤和 POSIX 代码路径（`LeanVerifier` 的 rlimit 路径，其测试在 Windows 上跳过）在这些系统上未经验证。
 
 已知缺口（完整列表见 [docs/architecture.md](docs/architecture.md) 第 13、14 节）：
 
 - 本阶段没有任何保留集题族是迁移探针。没有保留集题能使用宏，所以按构造，主对比 A3 - A2 在保留集上没有可以记录的宏使用。在每份汇总中，它在保留集上都是 24 对，增益 0、损失 0（两臂都按时的平局 8，两臂都未按时的平局 16）（模拟）。替代项提议器，即确定性绑定器 `theorem.resolve_binding`，只覆盖训练集和开发集的命题形状，而基础动作菜单中也没有只被保留集参考证明使用的步骤。三个保留集题族各自属于以下两种角色之一（见 [fixtures/README.md](fixtures/README.md)）：
   - `fam_ho_det` 是对照题族。它只能通过训练参考路径也在用的一个通用基础动作关闭：`ring_close`（`tr_ring` 的参考动作）。
   - `fam_ho_norm` 和 `fam_ho_orbit` 是不变量题族，它们的参考路径任何臂都无法复现（`binder_cannot_resolve`）。
-- `fam_ho_norm` 和 `fam_ho_det` 只根据结构确定，确定时还没有用它们做过任何模拟运行。四个原保留集题族在数学实质上是某个训练或开发题族的变体，因此以新 ID 与同源变体列在一起：`ho_cube_01..02` 现为 `diag_sq_cube_01..02`（`ZMod 9` 和 `ZMod 7` 中的立方：把 `dev_sq` 的剩余表换了指数），`ho_frob_01..02` 现为 `diag_frob_units_01..02`（单位群形式的费马小定理；`tr_frob` 把它写成 `x ^ p = x`），`ho_ring_01` 现为 `diag_ring_diffsq_01`（平方差，与 `tr_ring` 的恒等式一样是特殊乘积恒等式），`ho_consec_01..02` 现为 `diag_frob_consec_01..02`。令 y = x + 1，命题 `∀ x : ZMod 6, x * (x + 1) * (x + 2) = 0` 说的就是 y ^ 3 = y，即对 3 和对 2 的费马小定理合在一起，而这正是 `tr_frob` 的来源；命题 `∀ x : ZMod 24, x * (x + 1) * (x + 2) * (x + 3) = 0` 说的是 `ZMod 24` 的每个单位的平方都是 1，即单位群形式的对 3 的费马小定理与 `dev_sq_02` 的表中奇数行合在一起。这两次调整都只根据命题本身决定，而不是根据结果。手工维护的登记表 `fixtures/expected/same_source_registry.json` 使得：只要某个保留集命题的普通形状、带符号常数形状或规范化形状与登记过的同源命题相同，污染检查就会失败；因此要把这些题目移回保留集，必须有意删除对应的登记条目。
-- 有些题族在数学上的关系是它们的标签看不出来的。[fixtures/README.md](fixtures/README.md)（「Relations between families」一节）逐条记录了这些关系、理由，以及它们日后会改变什么：`dev_walk`、`tr_piles` 和 `tr_affine` 基于同一个理由，所以 A3 的宏满足「两个不同来源」和「通过开发集准入」这两个条件只是就标签而言；`ho_norm` 依赖 `ho_det_01` 的行列式恒等式，而按源题组的自助法把它们的源题组当作两个独立的簇，并且它的不变性是 `dev_walk`、`tr_piles` 和 `tr_affine` 共有的那个理由的乘法类比；`ho_orbit` 守恒的是 `tr_piles` 的那个量；两道原 `ho_consec` 题重述的是 `tr_frob` 的数学内容，这就是两者都被移出保留集的原因。前三条关系在本阶段不改变任何数字。结构性污染检查只比较命题的形状，因此发现不了在实质上改写过的命题。
+- `fam_ho_norm` 和 `fam_ho_det` 只根据结构确定，确定时还没有用它们做过任何模拟运行。四个原保留集题族在数学实质上是某个训练或开发题族的变体，因此以新 ID 与同源变体列在一起：`ho_cube_01..02` 现为 `diag_sq_cube_01..02`（`ZMod 9` 和 `ZMod 7` 中的立方：把 `dev_sq` 的剩余表换了指数；`diag_sq_cube_02` 同时也是因式分解后的 `tr_frob_02`，见下一条），`ho_frob_01..02` 现为 `diag_frob_units_01..02`（单位群形式的费马小定理；`tr_frob` 把它写成 `x ^ p = x`），`ho_ring_01` 现为 `diag_ring_diffsq_01`（平方差，与 `tr_ring` 的恒等式一样是特殊乘积恒等式），`ho_consec_01..02` 现为 `diag_frob_consec_01..02`。令 y = x + 1，命题 `∀ x : ZMod 6, x * (x + 1) * (x + 2) = 0` 说的就是 y ^ 3 = y，即对 3 和对 2 的费马小定理合在一起，而这正是 `tr_frob` 的来源；命题 `∀ x : ZMod 24, x * (x + 1) * (x + 2) * (x + 3) = 0` 说的是 `ZMod 24` 的每个单位的平方都是 1，即单位群形式的对 3 的费马小定理与 `dev_sq_02` 的表中奇数行合在一起。这两次调整都只根据命题本身决定，而不是根据结果。手工维护的登记表 `fixtures/expected/same_source_registry.json` 使得：只要某个保留集命题在污染检查的四种比较（普通、带符号常数、规范化、数字记为原子）中的任何一种下与登记过的同源命题相同，污染检查就会失败；因此要把这些题目移回保留集，必须有意删除对应的登记条目。
+- 有些题族在数学上的关系是它们的标签看不出来的。[fixtures/README.md](fixtures/README.md)（「Relations between families」一节）逐条记录了这些关系及其理由：`dev_walk`、`tr_piles` 和 `tr_affine` 基于同一个理由，所以 A3 的宏满足「两个不同来源」和「通过开发集准入」这两个条件只是就标签而言；`ho_norm` 依赖 `ho_det_01` 的行列式恒等式，而按源题组的自助法把它们的源题组当作两个独立的簇，并且它的不变性是 `dev_walk`、`tr_piles` 和 `tr_affine` 共有的那个理由的乘法类比；`ho_orbit` 守恒的是 `tr_piles` 的那个量；两道原 `ho_consec` 题重述的是 `tr_frob` 的数学内容，这就是两者都被移出保留集的原因；`diag_sq_cube_02` 也是因式分解后的 `tr_frob_02`，因为 x (x ^ 3 - 1) (x ^ 3 + 1) = x ^ 7 - x，而 `ZMod 7` 是域。本阶段的代码不依据前三条关系做任何处理，所以没有任何报告的数字反映它们。依据它们处理会改变数字：把 `tr_affine` 和 `tr_piles` 的父轨迹算作同一个来源，A3 的多步宏的父轨迹就达不到 `min_sources = 2`，A3 因而不准入任何宏；把 `ho_norm` 和 `ho_det` 的源题组合并，保留集上就只剩 2 个源题组簇，保留集上 A1 - A0 的按源题组区间也会变窄；无论哪种处理，主对比的区间都保持为 [0, 0]（模拟）。
+- 结构性污染检查只比较命题的形状，因此发现不了在实质上改写过的命题，例如因式分解后的形式或换元后的形式；已知的情形由标签和同源登记表记录。
 - `fixtures/expected/contrast_fixtures.json` 中的对比夹具记录了一个缺口。预先声明的成本设置中，没有一个能让每个对比都同时得到一个正例和一个负例训练题，所以保留了基线成本常数；在这组常数下，A2-A1 和 A3-A2 没有正例。
-- 在可选的 CI Lean 作业通过之前，所有 Lean 文件、lakefile 和 `LeanVerifier` 路径都未经检查。该作业只在手动触发工作流时运行。它只会发送某个臂能复现的参考产物以及 `native_decide` 陷阱，并把其余题目列在 `not_sent` 下。它的安装程序哈希 `ELAN_INIT_SHA256` 为空，所以该作业会在安装步骤失败，即失败即关闭（fail closed）。它固定的 elan、Lean 工具链和 Mathlib 版本都未经核实。
+- Lean 夹具未经检查：阶段 `fixture_fake_clock` 不使用 Lean 工具链，本仓库也不包含任何 Lean 结果。`fixtures/` 下的每个 Lean 文件（包括 lakefile）都未编译，并标为 `lean_status: unchecked`；在可选的 CI Lean 作业通过之前，这些文件和 `LeanVerifier` 路径都未经检查。该作业只在手动触发工作流时运行。它只会发送某个臂能复现的参考产物以及 `native_decide` 陷阱，并把其余题目列在 `not_sent` 下。
+- 可选的 CI Lean 作业的安装程序哈希 `ELAN_INIT_SHA256` 为空，所以该作业会在安装步骤失败，即失败即关闭（fail closed）。它固定的 elan、Lean 工具链和 Mathlib 版本都未经核实。
+- 本仓库不包含任何 CI 结果。在 `.github/workflows/tests.yml` 中的工作流于 Linux 和 macOS 上通过之前，它的紧预算配置步骤和 POSIX 代码路径（`LeanVerifier` 的 rlimit 路径，其测试在 Windows 上跳过）在这些系统上未经验证。
 
 ## 环境要求
 
@@ -54,7 +55,7 @@ Python 3.10 或更高版本。无需安装任何东西，本软件包也不会�
 
 | # | 命令 | 时间 | 作用 |
 |---|---|---|---|
-| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 60 秒 | 420 个测试，输出 `OK (skipped=3)`。跳过的是实时 Lean 测试（它需要本地固定版本的工具链）、一个平台相关的进程限制测试（Windows 上跳过 POSIX rlimit 测试，其他平台跳过 Windows 作业对象测试），以及可选的拒用词表检查（只有设置了 `RSI_LEAN_DENY_FILE` 才运行，见「安全」）。 |
+| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 85 秒 | 430 个测试，输出 `OK (skipped=3)`。跳过的是实时 Lean 测试（它需要本地固定版本的工具链）、一个平台相关的进程限制测试（Windows 上跳过 POSIX rlimit 测试，其他平台跳过 Windows 作业对象测试），以及可选的拒用词表检查（只有设置了 `RSI_LEAN_DENY_FILE` 才运行，见「安全」）。 |
 | 2 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set fixed --repeat 2` | 10 秒 | 8 次运行：A0–A3 各重复两次，每次约 1 秒。对每个臂比较第 0 次与第 1 次重复的记录哈希。 |
 | 3 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set alt --repeat 2` | 10 秒 | 同上，换用第二套种子。 |
 | 4 | `python -X utf8 -B -m rsi replay runs/A3-fixed-77365ff40b4f-r0` | 0.6 秒 | 从日志重建这次运行，检查不变量 I1–I12，并重算哈希。 |
@@ -129,7 +130,7 @@ A4 臂（屏蔽宏的使用，或冻结选择）以及在线保留集反馈层�
 `summarize` 根据每臂一次运行写出 `summary.md`（`summary.json` 中是同样的数据），内容如下：
 
 - 保留集上的主对比 A3 - A2：按时独立核验数除以保留集全部到达数，附按源题组和按序列的聚类自助法区间，不计算 p 值；
-- 意向处理（intent-to-treat）结果表：保留集（主表）、训练集、`diag_same_source` 各一张，另有一行覆盖全部独立到达（训练集 + 保留集）的次要行。`diag_same_source` 题是同源变体：它们从不被合并进任何结果行、配对对比或自助法区间，其结果只出现在自己的表中。它们与保留集题在同一个评测阶段到达，共用证明器队列和核验器队列，所以一道 `diag_same_source` 题可能推迟某道保留集题的核验：保留集的时间量（排队时间，以及每模拟秒交付数所依据的保留集时间跨度）可能取决于 `diag_same_source` 的到达，某个保留集结果也可能如此。在已提交的夹具和配置下，去掉 `diag_same_source` 的到达后重跑每个臂，在 `configs/stage1.json` 下每套种子都有一个保留集结果改变（A0、`seq_02`、`ho_det_02`：`late_checked` 变为 `timely_checked`），在 `configs/stage1_tight.json` 下没有改变（模拟）。必需指标 `all_arrived` 给出每个划分的到达数、独立到达数，以及包含 diag 在内的全部到达数。运行级的资源合计（资源向量、冷成本和热成本、`verifier_cpu_ms`、`queued_ms`、`planning_ms`，以及 `summary.json` 中的 `frontier` 行）、宏的计数（其中有按划分的一列）和预算内不可行的题目列表同样包括 diag 题；
+- 意向处理（intent-to-treat）结果表：保留集（主表）、训练集、`diag_same_source` 各一张，另有一行覆盖全部独立到达（训练集 + 保留集）的次要行。`diag_same_source` 题是同源变体：它们从不被合并进任何结果行、配对对比或自助法区间，其结果只出现在自己的表中。`summary.md` 中的一段说明指出：`diag_same_source` 题与保留集题在同一个评测阶段到达，共用证明器队列和核验器队列，所以一道 `diag_same_source` 题可能推迟某道保留集题的核验：保留集的时间量（排队时间，以及每模拟秒交付数所依据的保留集时间跨度）可能取决于 `diag_same_source` 的到达，而结果行、配对对比和区间从不合并 `diag_same_source`；因此去掉 `diag_same_source` 的到达也可能改变保留集结果，因为被推迟的保留集核验可能错过截止期。（在已提交的夹具下去掉这些到达会怎样，见「用于核对重跑的参考值」。）必需指标 `all_arrived` 给出每个划分的到达数、独立到达数，以及包含 diag 在内的全部到达数。运行级的资源合计（资源向量、冷成本和热成本、`verifier_cpu_ms`、`queued_ms`、`planning_ms`，以及 `summary.json` 中的 `frontier` 行）、宏的计数（其中有按划分的一列）和预算内不可行的题目列表同样包括 diag 题；
 - 保留集、训练集和全部独立到达上的配对对比 A1-A0、A2-A1、A3-A2，以及按题族的拆分；
 - 冷成本和热成本；
 - 训练集 + 保留集上的超时负例。`late_checked`（错过截止期、迟到后核验：Y_t = 0，正确性为正）单独成列。删失类别 `timed_out`、`cancelled`、`not_attempted`、`pending` 的 Y_t 记为零、正确性未知，各自成列，从不在截止期之外算作负例；
@@ -162,6 +163,8 @@ A4 臂（屏蔽宏的使用，或冻结选择）以及在线保留集反馈层�
 - 超时负例（训练集 + 保留集），`stage1.json`：A0 / A1 / A2 / A3 的 `late_checked` 在种子集 `fixed` 下为 14 / 10 / 8 / 9，在种子集 `alt` 下为 14 / 10 / 10 / 11；A0 的计数包括上面那道保留集题 `ho_det_02`。两套种子下，每个臂的所有删失类别都为 0。
 - `stage1_tight.json`，种子集 `fixed`，结果表：`timed_out` 在 A0 为 20（训练集 8，`diag_same_source` 12），A1 为 0，A2 和 A3 各为 7（训练集 3，`diag_same_source` 4）；`cancelled` 在 A0 为 4，A1 为 4，A2 为 7，A3 为 6，全部在 `diag_same_source` 上。
 
+还有一个用于核对重跑的值不在任何汇总中（模拟）：从到达清单中去掉所有 `diag_same_source` 到达后，在 `stage1.json` 下每套种子都恰好有一个保留集结果改变（A0、`seq_02`、`ho_det_02`：`late_checked` 变为 `timely_checked`），在 `stage1_tight.json`、种子集 `fixed` 下没有任何改变。`tests/test_acceptance.py`（`DiagRemovalCounterfactual`）在内存中去掉这些到达后重跑每个臂，并检查这一点。
+
 ## 安全
 
 - 代码唯一能启动的进程是 `LeanVerifier._run_lean` 中的固定版本 Lean 可执行文件。对它的约束：
@@ -176,14 +179,14 @@ A4 臂（屏蔽宏的使用，或冻结选择）以及在线保留集反馈层�
   - `subprocess` 只出现在 `rsi/verifier.py` 中，`ctypes` 的导入也只出现在那里（用于 Windows 作业对象）；
   - `rsi/` 中没有 `shell=True`、`os.system`、`os.popen`、`eval`、`exec`、`pickle`、socket、URL 客户端、`importlib`、`__import__` 或 numpy；
   - 路由器和宏提议器从不打开隐藏的夹具材料；除 `rsi/theorem.py` 和 `rsi/verifier.py` 外，每个模块只为其白名单内的用途申请隐藏材料的访问权；
-  - 每个文本文件都是无 BOM 的 UTF-8，使用 LF 换行并以换行结尾，不含绝对本地路径，也不含构建过程注记。这些文本检查覆盖 `runs/`、`__pycache__/`、`.git/`、构建输出 `build/`、`dist/` 和 `*.egg-info/` 以及 `.venv/` 虚拟环境之外的每个文件；这些目录在任何深度都被跳过，不会进入。注记模式不区分大小写（两个标签词和那个缩写除外），包括：文档词 design、report、spec、specification、plan 或 brief 之一（可带复数 s），在同一行 40 个字符以内后接 section 或 `§`，再接一个数字；单词 design 后接一个数字；`§` 和一个数字后接 of the 和一个文档词；单词 review 或 fix 后接 round，或 security 后接 review；标签词 Owner 或 Spec 加冒号，出现在行首（前面可有空格和一串 `#`、`>`、`*`、`-` 或 `//`），或出现在一行中 `#` 或 `//` 之后；大写字母 P 和 R 连写成的完整单词，可带复数 s（只匹配大写）；以及单词 pull，接空白（包括换行），再接 request 或 requests。工作流的触发器名称用下划线连接这两个词，不会匹配。存放这些模式的 `tests/test_boundaries.py` 不参与这项检查；
-  - 可选地，被跳过的目录之外的文本文件和文件路径都不含一份放在仓库之外的拒用词表中的词。该检查读取环境变量 `RSI_LEAN_DENY_FILE` 指定的文件（每行一个词；忽略字节顺序标记）。匹配不区分大小写：只由字母、数字、`_` 和 `-` 组成的词，必须等于文本中的一个完整记号或记号的一部分。记号在以下位置切开：`_` 和 `-` 处；小写字母与其后的大写字母之间；一串大写字母中、后面跟着小写字母的那个大写字母之前（`HTTPServer` 切成 `HTTP` 和 `Server`）；以及字母与数字之间。这样的词从不按子串匹配；其他词在文本中任何位置出现都算匹配。失败时只报告文件、行号和词表文件中的行号；词表文件无法读取时，失败信息也不给出它的路径。未设置该变量时跳过这项检查。
+  - 每个文本文件都是无 BOM 的 UTF-8，使用 LF 换行并以换行结尾，不含绝对本地路径，也不含构建过程注记。这些检查以及下面可选的拒用词表检查跳过 `.git/` 和 `.gitignore` 忽略的所有路径：任何深度的目录 `runs/`、`__pycache__/`、`build/`、`dist/`、`*.egg-info/`、`.venv/`、`venv/`、`.lake/`、`.idea/` 和 `.vscode/`（不会进入），任何深度的文件 `Thumbs.db`、`desktop.ini` 和 `.DS_Store`，以及本地配置 `configs/*.local.json`。一项测试保证这些跳过规则与 `.gitignore` 的条目双向一致。注记模式不区分大小写（两个标签词和那个缩写除外），包括：文档词 design、report、spec、specification、plan 或 brief 之一（可带复数 s），在同一行 40 个字符以内后接 section 或 `§`，再接一个数字；单词 design 后接一个数字；`§` 和一个数字后接 of the 和一个文档词；单词 review 或 fix 后接 round，或 security 后接 review；标签词 Owner 或 Spec 加冒号，出现在行首（前面可有空格和一串 `#`、`>`、`*`、`-` 或 `//`），或出现在一行中 `#` 或 `//` 之后；大写字母 P 和 R 连写成的完整单词，可带复数 s，或其后紧跟一个数字（只匹配大写）；单词 pull 或 merge，接空白（包括换行）或连字符，再接 request 或 requests（工作流的触发器名称用下划线连接 pull 和 request，不会匹配）；与时间或提交挂钩的状态：when、this、version、was 四个词连写，so 与 far 连写，for 与 now 连写，at 后接 the time of writing，as、of、this 后接 writing、version 或 commit，not 与 yet 之后的 run 或 ran（中间可有 been），夹在 not 与 yet 之间的 run，has、have 或 had 与 not 之后的 run（中间可有 yet），has、have 或 had 与 never 之后的 run、ran、built 或 compiled（中间可有 been），以及五个这类中文短语；以及关于测试所等待的代码的措辞：与 not 和 yet 连用的 implemented 或 generated，未就绪或缺失的 collaborator，以及以 when_implemented 或 when_available 结尾的测试名。存放这些模式的 `tests/test_boundaries.py` 不参与这项检查；
+  - 可选地，被跳过的路径之外的文本文件和文件路径都不含一份放在仓库之外的拒用词表中的词。该检查读取环境变量 `RSI_LEAN_DENY_FILE` 指定的文件（每行一个词；忽略字节顺序标记）。匹配不区分大小写：只由字母、数字、`_` 和 `-` 组成的词，必须等于文本中的一个完整记号或记号的一部分。记号在以下位置切开：`_` 和 `-` 处；小写字母与其后的大写字母之间；一串大写字母中、后面跟着小写字母的那个大写字母之前（`HTTPServer` 切成 `HTTP` 和 `Server`）；以及字母与数字之间。这样的词从不按子串匹配；其他词在文本中任何位置出现都算匹配。失败时只报告文件、行号和词表文件中的行号；词表文件无法读取时，失败信息也不给出它的路径。未设置该变量时跳过这项检查。
 
 完整列表和报告问题的方式见 [SECURITY.md](SECURITY.md)。
 
 ## 目录结构
 
-- 顶层：`README.md`、`README.zh-CN.md`、`SECURITY.md`、`CITATION.cff`、`LICENSE`、`pyproject.toml`、`.gitignore`（忽略 `runs/`、`__pycache__/`、构建输出 `build/`、`dist/` 和 `*.egg-info/`、`.venv/` 虚拟环境，以及本地配置 `configs/*.local.json`）和 `.gitattributes`。
+- 顶层：`README.md`、`README.zh-CN.md`、`SECURITY.md`、`CITATION.cff`、`LICENSE`、`pyproject.toml`、`.gitignore`（忽略 `runs/`、`__pycache__/`、构建输出 `build/`、`dist/` 和 `*.egg-info/`、虚拟环境 `.venv/` 和 `venv/`、Lake 构建目录 `.lake/`、编辑器文件夹 `.idea/` 和 `.vscode/`、系统文件 `Thumbs.db`、`desktop.ini` 和 `.DS_Store`，以及本地配置 `configs/*.local.json`）和 `.gitattributes`。
 - `rsi/`：程序包。
   - `__init__.py` 和 `__main__.py`（`python -m rsi`）。
   - `schema.py`：数据契约。
@@ -211,7 +214,7 @@ A4 臂（屏蔽宏的使用，或冻结选择）以及在线保留集反馈层�
 - `examples/`：`make_artifacts.py`，以及它写到 `artifacts/` 中供 `verify` 使用的五个产物。
 - `tests/`：
   - 各模块的测试：`test_schema.py`、`test_manifest.py`、`test_events.py`、`test_theorem.py`、`test_verifier.py`、`test_fixture_data.py`、`test_resource.py`、`test_replay.py`、`test_replay_timeouts.py`、`test_proposer.py`、`test_router.py`；
-  - `test_acceptance.py`：T01–T18、契约中的五项验收检查，以及在真实夹具运行上的检查（答案复用、结果标签、对比夹具、紧预算配置、汇总和重放）；
+  - `test_acceptance.py`：T01–T18、契约中的五项验收检查，以及在真实夹具运行上的检查（答案复用、结果标签、对比夹具、紧预算配置、汇总、重放，以及去掉 `diag_same_source` 到达后的重跑）；
   - `test_cli.py`、`test_cli_messages.py` 和 `test_boundaries.py`；
   - 共用的合成辅助文件：`replay_fakes.py`、`d_fakes.py` 和 `__init__.py`。
 - `docs/architecture.md`：需求到代码的对照表，列出各项设计选择及其理由，以及每一项未实现的内容（英文）。
@@ -224,4 +227,4 @@ A4 臂（屏蔽宏的使用，或冻结选择）以及在线保留集反馈层�
 
 ## 许可证
 
-MIT，见 [LICENSE](LICENSE)。版权人一行（"The rsi-lean authors"）是占位写法。
+MIT，见 [LICENSE](LICENSE)。版权人以集体名义署为 "The rsi-lean authors"。

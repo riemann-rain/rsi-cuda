@@ -194,7 +194,7 @@ jobs:
   lean:
     # Optional; runs only when dispatched by hand.
     # The elan, Lean toolchain and Mathlib pins below are unverified; check
-    # them before the first dispatch.
+    # them before dispatching this job.
     name: lean fixtures (optional, manual dispatch)
     if: github.event_name == 'workflow_dispatch' && inputs.lean
     runs-on: ubuntu-latest

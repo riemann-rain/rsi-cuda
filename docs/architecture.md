@@ -21,8 +21,8 @@ Every requirement is restated on this page, so no other document is needed
 to read it. The choices this repository makes where a requirement leaves
 room, or where it does not meet a requirement as stated, are listed with
 their reasons in section 12. What is not implemented is listed in
-section 13, and the known risks for the first Lean run in section 14. The
-status words below have these meanings:
+section 13, and the known risks for a Lean run in section 14. The status
+words below have these meanings:
 
 - **done**: implemented and covered by tests.
 - **written, not run**: code exists, but this stage does not run its target
@@ -47,7 +47,7 @@ results.
 | 2 | Pending / not_attempted / stopped (cancelled, timed_out) / rejected kept distinct | `schema.ATTEMPT_UNOBSERVED`, `ATTEMPT_STOPPED`, `ATTEMPT_TERMINAL`, `ATTEMPT_TRANSITIONS`, `TASK_OUTCOMES`; transitions in `replay.Simulator`. Censored outcomes are zero for Y_t and unknown for correctness (`metrics.label_at`). | done |
 | 3 | Lean fixtures for local rewriting and invariants | `fixtures/`: 34 tasks over iterated maps with a conserved quantity, finite fields and residue rings `ZMod n`, a rotation action, norm forms preserved by units, products of consecutive integers, 2 x 2 determinant identities and ring identities. They come from `fixtures/_gen/generate.py`. | done (Lean text unchecked) |
 | 3 | Same-source variants listed separately | Split `diag_same_source` (13 tasks, `same_source_of` set), in two kinds (section 12, items 3 and 11): template variants of train families with new constants or a new carrier (`diag_affine_01..02`, `diag_piles_01..02`, and `diag_piles_zmod_01..02`, which were labelled held-out before), and variants of `dev_sq`, `tr_frob` and `tr_ring` in mathematical substance (`diag_sq_cube_01..02`, `diag_frob_units_01..02`, `diag_frob_consec_01..02` and `diag_ring_diffsq_01`, which were held-out tasks before). Each of them has an entry in the hand-maintained same-source registry `fixtures/expected/same_source_registry.json`. These tasks have their own table in every summary and are never pooled into an outcome row, a paired contrast or a bootstrap interval. `all_arrived` counts them, and the run-level resource totals, the macro counts and the infeasible-task list include them. They share the eval-phase prover and verifier queues with the held-out tasks, so held-out timing, and with the committed fixtures one held-out outcome, can depend on them (section 12, item 38). | done |
-| 3 | Training and held-out sets differ in source and template | `theorem.check_split` compares the author-assigned labels. `theorem.contamination_report` compares the statements and proofs themselves, and each of its structural checks is a failure: `near_neighbors` (a held-out statement whose `structure_skeleton` equals a train or dev one), `sign_only_near_neighbors` (equal once a unary minus on an atom is ignored too), `normalized_near_neighbors` (equal after `normalized_structure_skeleton`, which drops the signs of numeral operands, sorts the terms of sums and the factors of products, writes `¬ (a = b)` as `a ≠ b`, sorts the two operands of `=`, `≠` and `↔`, flattens and sorts chains of `∧` and of `∨`, writes `>` and `≥` as `<` and `≤`, and folds every numeral-only subexpression into one numeral; each statement has a key with and a key without that folding, and either may match), `same_source_near_neighbors` (a held-out statement that matches a `diag_same_source` statement or a statement in the same-source registry under the plain, the signed-constants or the normalised key; each entry names the matching comparisons in its `keys` field) and `proof_structure_overlap` (a held-out reference path of two or more steps equal to a train or dev one). Tests: `tests/test_fixture_data.py`, `tests/test_theorem.py`, T07. Roles of the held-out families: `fam_ho_det` is the control family, which closes only through the generic base action `ring_close`, the reference action of `tr_ring`; `fam_ho_norm` and `fam_ho_orbit` have reference paths that no arm can reproduce with the stage-1 binder (`binder_cannot_resolve`). In this stage no held-out family is a transfer probe: no held-out task can take a macro, because the stand-in term proposer covers only train and dev statement shapes and the base menu holds no step that only a held-out reference uses. | done; no transfer probe (section 13) |
+| 3 | Training and held-out sets differ in source and template | `theorem.check_split` compares the author-assigned labels. `theorem.contamination_report` compares the statements and proofs themselves, and each of its structural checks is a failure: `near_neighbors` (a held-out statement whose `structure_skeleton` equals a train or dev one), `sign_only_near_neighbors` (equal once a unary minus on an atom is ignored too), `normalized_near_neighbors` (equal after `normalized_structure_skeleton`, which drops the signs of numeral operands, sorts the terms of sums and the factors of products, writes `¬ (a = b)` as `a ≠ b`, sorts the two operands of `=`, `≠` and `↔`, flattens and sorts chains of `∧` and of `∨`, writes `>` and `≥` as `<` and `≤`, and folds every numeral-only subexpression into one numeral; each statement has three keys, with that folding, without it, and with every numeral rendered as the variable atom and no folding (`numerals_as_atoms`), and any of them may match), `same_source_near_neighbors` (a held-out statement that matches a `diag_same_source` statement or a statement in the same-source registry under the plain, the signed-constants, the normalised or the `numerals_as_atoms` key; each entry names the matching comparisons in its `keys` field) and `proof_structure_overlap` (a held-out reference path of two or more steps equal to a train or dev one). Tests: `tests/test_fixture_data.py`, `tests/test_theorem.py`, T07. Roles of the held-out families: `fam_ho_det` is the control family, which closes only through the generic base action `ring_close`, the reference action of `tr_ring`; `fam_ho_norm` and `fam_ho_orbit` have reference paths that no arm can reproduce with the stage-1 binder (`binder_cannot_resolve`). In this stage no held-out family is a transfer probe: no held-out task can take a macro, because the stand-in term proposer covers only train and dev statement shapes and the base menu holds no step that only a held-out reference uses. | done; no transfer probe (section 13) |
 | 3 | Held-out reference proofs hidden | `fixtures/hidden/` is readable only through `theorem.HiddenAccess` tokens, whose purposes are allowlisted per module (`tests/test_boundaries.py`). This hides the proofs from routers and proposers inside a run. They are not hidden from readers of the repository. The reference proofs of `diag_same_source` tasks are hidden in the same way. No base action reproduces an eval-phase (held-out or diag) reference body other than a bare generic tactic (`decide`, `ring`, listed as `generic_bodies`): `contamination_report` renders every slotted action template on each eval-phase task's view and also matches each template with its slots as wildcards (`proof_leaks`), and it fails an eval-phase reference that is a single base action no train or dev reference uses (`single_unused_base_action`). | done |
 | 3 | Original answers not reusable | Three checks: <ul><li>certificates bind the theorem fingerprint and the environment;</li><li>goal-graph edges match on the binding derived from the target (`binding_mismatch`);</li><li>`theorem.check_answer_reuse`, called by the verifier, rejects a reused concrete answer (`answer_reuse`). Runs supply the map of accepted texts, so the rule is active in runs (section 4).</li></ul> | done |
 | 4 | `run-arm` (A0-A3) and `summarize` | `rsi/cli.py`; `replay.run_arm` / `run_pair`; `metrics.summarize`. | done |
@@ -63,7 +63,7 @@ Constraints that hold throughout:
 | constraint | where |
 |---|---|
 | No external services, no network, no arbitrary shell | `tests/test_boundaries.py`: `subprocess`, and any import of `ctypes`, only in `rsi/verifier.py`; no `shell=True`, `os.system`, `os.popen`, `eval`, `exec`, `pickle`, sockets, URL clients, `importlib`, `__import__` or numpy in `rsi/`. |
-| Clean repository text | `tests/test_boundaries.py`: every text file (`.yml`, `.yaml` and `.cff` files included) outside `runs/`, `__pycache__/`, `.git/`, the build outputs `build/`, `dist/` and `*.egg-info/`, and a `.venv/` virtual environment (skipped at any depth and not entered) is UTF-8 without BOM, with LF line endings and a final newline, and holds no absolute local path and no build-process note. The note patterns ignore case, except in the two label words and the abbreviation: one of the document words design, report, spec, specification, plan or brief (optionally plural) followed on the same line, within 40 characters, by section or `§` and then a digit; the word design followed by a number; `§` and a number followed by of the and a document word; the word review or fix followed by round, or security followed by review; the label word Owner or Spec with a colon, at the start of a line (after optional spaces and an optional run of `#`, `>`, `*`, `-` or `//`) or after `#` or `//` on it; the capital letters P and R written together as a whole word, with or without a plural s (capitals only); and the word pull, then whitespace (line breaks included), then request or requests (the workflow trigger name, which joins the two words with an underscore, does not match). The build-note check skips `tests/test_boundaries.py`, which holds the patterns; `SECURITY.md` gives each pattern in full. An optional check, which runs only when `RSI_LEAN_DENY_FILE` names a word file kept outside the repository and is skipped otherwise, fails when one of its words occurs in a text file or a file path outside the skipped directories: a word of letters, digits, `_` and `-` must equal a whole token or a part of one, split at `_` and `-`, between a lower-case and an upper-case letter, before the capital that starts a capitalised word after a run of capitals (`HTTPServer` gives `HTTP` and `Server`), and between a letter and a digit, never a substring; any other word matches as a substring, ignoring case; a failure names the file, the line and the deny-file line number, never the word (`SECURITY.md`). |
+| Clean repository text | `tests/test_boundaries.py`: every text file (`.yml`, `.yaml` and `.cff` files included) outside `.git/` and the paths that `.gitignore` ignores (`runs/`, `__pycache__/`, `build/`, `dist/`, `*.egg-info/`, `.venv/`, `venv/`, `.lake/`, `.idea/` and `.vscode/` at any depth, not entered; `Thumbs.db`, `desktop.ini` and `.DS_Store`; `configs/*.local.json`; a test keeps the skip rules equal to `.gitignore`) is UTF-8 without BOM, with LF line endings and a final newline, and holds no absolute local path and no build-process note. The note patterns ignore case, except in the two label words and the abbreviation: one of the document words design, report, spec, specification, plan or brief (optionally plural) followed on the same line, within 40 characters, by section or `§` and then a digit; the word design followed by a number; `§` and a number followed by of the and a document word; the word review or fix followed by round, or security followed by review; the label word Owner or Spec with a colon, at the start of a line (after optional spaces and an optional run of `#`, `>`, `*`, `-` or `//`) or after `#` or `//` on it; the capital letters P and R written together as a whole word, with or without a plural s, or directly followed by a digit (capitals only); the word pull or merge, then whitespace (line breaks included) or hyphens, then request or requests (the workflow trigger name, which joins pull and request with an underscore, does not match); status tied to a time or a commit, in English and in Chinese; and wording about code that a test waits for. The build-note check skips `tests/test_boundaries.py`, which holds the patterns; `SECURITY.md` gives each pattern in full. An optional check, which runs only when `RSI_LEAN_DENY_FILE` names a word file kept outside the repository and is skipped otherwise, fails when one of its words occurs in a text file or a file path outside the skipped paths: a word of letters, digits, `_` and `-` must equal a whole token or a part of one, split at `_` and `-`, between a lower-case and an upper-case letter, before the capital that starts a capitalised word after a run of capitals (`HTTPServer` gives `HTTP` and `Server`), and between a letter and a digit, never a substring; any other word matches as a substring, ignoring case; a failure names the file, the line and the deny-file line number, never the word (`SECURITY.md`). |
 | No claim of verified recursive improvement | Three mechanisms: <ul><li>`schema.SIMULATED_BANNER` is the first line of `summary.md`;</li><li>the summary has a `not_claimed` list;</li><li>`metrics.lint_summary_text` is run by the tests.</li></ul> |
 | Simulated outcomes never presented as results | The labels `sim_*` and `simulated: true`; the banner on every command that prints outcomes. |
 
@@ -159,7 +159,7 @@ chosen on the command line.
 | Paired differences per (seq_id, task_id); gains, losses, ties, exact mean | `metrics.paired` |
 | Cluster bootstrap by source group and by sequence, cluster counts printed, no p-values | `metrics.cluster_bootstrap` (`n_boot = 2000`, exact order statistics) |
 | Primary contrast A3 - A2 on held-out | `metrics.PRIMARY_CONTRAST`; first table in `summary.md` |
-| Pooling: separate tables for held-out, train and `diag_same_source`; a secondary row over all independent arrivals (train + held-out); diag never pooled into an outcome row, a paired contrast or a bootstrap interval | `metrics.REPORT_SPLITS`, `CONTRAST_SPLITS`, `INDEPENDENT_ARRIVALS`; `metrics.paired` refuses a pooled split that contains diag; the `pooling` block of `summary.json`. Run-level resource totals (resource vector, cold and hot cost, `verifier_cpu_ms`, `queued_ms`, `planning_ms`, `frontier`), the macro counts (which have a per-split column) and the infeasible-task list include diag tasks as well. `summary.md` also states (`metrics.SHARED_QUEUE_NOTE`) that diag and held-out tasks share the eval-phase prover and verifier queues, so held-out timing can depend on diag arrivals (section 12, item 38). |
+| Pooling: separate tables for held-out, train and `diag_same_source`; a secondary row over all independent arrivals (train + held-out); diag never pooled into an outcome row, a paired contrast or a bootstrap interval | `metrics.REPORT_SPLITS`, `CONTRAST_SPLITS`, `INDEPENDENT_ARRIVALS`; `metrics.paired` refuses a pooled split that contains diag; the `pooling` block of `summary.json`. Run-level resource totals (resource vector, cold and hot cost, `verifier_cpu_ms`, `queued_ms`, `planning_ms`, `frontier`), the macro counts (which have a per-split column) and the infeasible-task list include diag tasks as well. `summary.md` also states (`metrics.SHARED_QUEUE_NOTE`) that diag and held-out tasks share the eval-phase prover and verifier queues, so held-out timing can depend on diag arrivals, and that removing the diag arrivals can therefore change held-out outcomes too, because a delayed held-out check can miss its deadline (section 12, item 38). |
 | `all_arrived` counts every arrival | `metrics.required_metrics`: one count per split, `independent_arrivals` (train + held-out) and `all_arrivals` (every arrival, diag included) |
 | Timeout negatives kept apart from deadline misses | `metrics.timeout_negatives`: `late_checked` column (`metrics.LATE_LABEL`) and the censored kinds (`metrics.TIMEOUT_KINDS`), on train + held-out |
 | Two seed sets × four sequences | `configs/stage1.json` `seed_sets`, `sequences` |
@@ -221,7 +221,8 @@ Further classes in the same file run on real fixture runs (simulated):
 | `RealRunChecks` | Every accepted train artifact is copied onto each diag variant of its variant group and checked with the run's own answer-reuse map: a copy whose bindings are not all re-derived from the diag task is rejected (`answer_reuse` or `inapplicable_step`), and a copy that is exactly the binder's derivation on the diag task (a generic tactic such as `decide` with the target's own `N`) is not rejected for answer reuse; both kinds must occur. `task_closed` labels follow the checker verdict (`sim_check` for accepts, `kernel_reject` and `infra_error`; null otherwise) |
 | `ContrastFixtures` | Header and scope of `fixtures/expected/contrast_fixtures.json`; every row re-derived from fresh fixed-seed runs that read train and dev outcomes only; directions and the recorded gap |
 | `TightConfig` | `configs/stage1_tight.json` differs from `configs/stage1.json` only in `late_grace_ns` and `cancel_after_ns`, with the cancel after the grace horizon |
-| `SummaryAcceptance` | Summaries of real runs (banner, lint, pooling, `all_arrived`, timeout negatives, flags, repeat agreement), refusal of duplicate or unpaired runs, replay invariants on real runs |
+| `SummaryAcceptance` | Summaries of real runs (banner, lint, pooling, `all_arrived`, timeout negatives, flags, repeat agreement, the shared-queue note once in `summary.md` and never in `summary.json`), refusal of duplicate or unpaired runs, replay invariants on real runs |
+| `DiagRemovalCounterfactual` | Every arm rerun with every `diag_same_source` arrival removed from the arrival manifest in memory (nothing on disk changes), and its held-out outcomes compared with those of the committed arrivals: with `configs/stage1.json` and each seed set exactly one changes (A0, `seq_02`, `ho_det_02`: `late_checked` becomes `timely_checked`); with `configs/stage1_tight.json` and seed set `fixed`, none. The arrival counts are checked too (train 44, held-out 24 and diag 52; no diag arrival in the rerun) |
 
 Other test files:
 
@@ -237,10 +238,10 @@ Other test files:
   name outside the repository; and every such message gives the system's
   reason only, not its full message, which holds the absolute path);
 - `test_boundaries`: process, import and hidden-material boundaries, text
-  hygiene and build-process notes in every text file outside the skipped
-  directories (`runs/`, `__pycache__/`, `.git/`, `build/`, `dist/`,
-  `*.egg-info/`, `.venv/`), and the optional deny-list check
-  (`SECURITY.md`).
+  hygiene and build-process notes in every text file outside `.git/` and
+  the paths that `.gitignore` ignores (a test keeps its skip rules equal to
+  the entries of `.gitignore`, in both directions), and the optional
+  deny-list check (`SECURITY.md`).
 
 ## 10. Milestones
 
@@ -318,7 +319,14 @@ Fixtures and checkers:
    minus. As held-out tasks they would fail `sign_only_near_neighbors` and
    `normalized_near_neighbors` against `dev_sq_02`, and
    `same_source_near_neighbors` through their registry entries; a test
-   checks this on a relabelled catalog.
+   checks this on a relabelled catalog. `diag_sq_cube_02` is also
+   `tr_frob_02` factored: in the field `ZMod 7`, x ^ 3 ∈ {0, 1, -1} for
+   every x is equivalent to x ^ 7 = x, because
+   x (x ^ 3 - 1) (x ^ 3 + 1) = x ^ 7 - x and a field has no zero divisors.
+   No structural comparison with `tr_frob_02` sees this (item 12); its
+   labels keep `dev_sq` as its mother, and
+   `tests/test_fixture_data.py` (`DocumentedRelationsTests`) checks the
+   arithmetic.
 4. Check order in `SimVerifier`: step resolution and render consistency come
    first, then the forbidden-action axiom check, then the lexical check.
    This makes T12(b) give `forbidden_axiom` on the stage-1 side.
@@ -355,11 +363,17 @@ Fixtures and checkers:
      `(config := { native := true })`) and `ofReduceNat`; `by_elab` (runs
      elaborator code), `polyrith` (sends the goal to a network service),
      `bv_decide` (starts an external SAT solver) and `bv_check` (reads a
-     certificate file); and the tactic-option words `config` (it can switch
+     certificate file); the tactic-option words `config` (it can switch
      on native evaluation, also positionally) and `disch`, also spelled
-     `discharger` (it runs an arbitrary tactic as a side-goal discharger).
-     Word entries match on identifier boundaries, the other entries as
-     substrings;
+     `discharger` (it runs an arbitrary tactic as a side-goal discharger);
+     and the word `says` (`X says Y` runs the tactic sequence `Y` written
+     after the word, which the head check never looks at). Word entries
+     match on identifier boundaries, the other entries as substrings. The
+     boundaries are ASCII: not preceded by an ASCII letter, digit, `_` or
+     `'`, and not followed by one of those, `!` or `?`. A word written
+     right after a Greek letter or a subscript, which Lean reads as part of
+     one identifier, is therefore refused as well, so the filter errs
+     toward refusing;
    - `COMMAND_KEYWORDS` (`def`, `theorem`, `lemma`, `instance`, `example`,
      `namespace`, `section`, `end`, `variable`, `notation`, `initialize`,
      `macro_rules` and the other command words not already in
@@ -450,21 +464,49 @@ Fixtures and checkers:
     `fam_ho_consec` (a product of k consecutive integers vanishes in
     `ZMod k!`). Listing both of its tasks as `diag_frob_consec_01..02` was
     decided from their statements alone, not from outcomes, and the
-    held-out set is not adjusted after seeing outcomes. The held-out set is
-    `ho_det_01..02`, `ho_norm_01..02` and `ho_orbit_01..02`: 3 families
-    with 6 tasks. `fixtures/README.md` ("Relations between families")
-    documents both moves and the other relations between families.
+    held-out set is never adjusted on the basis of outcomes. The held-out
+    set is `ho_det_01..02`, `ho_norm_01..02` and `ho_orbit_01..02`: 3
+    families with 6 tasks. `fixtures/README.md` ("Relations between
+    families") documents both moves and the other relations between
+    families.
 12. `contamination_report` compares statement structure as well as labels,
     because labels alone cannot show that a held-out statement restates a
     train or dev one. `theorem.structure_skeleton` abstracts carrier types,
     numerals and the theorem's own variables, drops the binder list and
     type ascriptions, turns hypotheses into premises and inlines
-    one-parameter defs. `theorem.normalized_structure_skeleton` parses that
-    key with Lean's operator precedences and makes eight rewrites,
-    bottom-up: a numeral loses its sign (a unary minus on a numeral is
-    dropped, and a numeral that is a whole operand of binary `+` or `-`
-    counts as added); every chain of `+` and `-` becomes one signed sum with
-    sorted terms; every chain of `*` becomes one product with sorted
+    one-parameter defs. It reads binders and names by Lean's rules:
+    - The leading binder groups and every leading `∀` head give the
+      variables and premises. A `∀` head is one or more binders, each a
+      name or a bracketed group `(x : T)`, `{x : T}`, `⦃x : T⦄`,
+      `[inst : C]` or `[C]` (a group may hold several names, and the kinds
+      may be mixed in any order), then an optional `: T` that types the
+      plain names, then `,`; consecutive heads are all stripped. So
+      `∀ (x : T), P`, `∀ x : T, P` and `(x : T) : P` have one shape. Any
+      other binder syntax, such as a binder predicate (`∀ ε > 0,`), leaves
+      the `∀` in place.
+    - Untyped names, plain or bracketed, are variables. A typed group is
+      data when its names are identifiers, its type has no proposition mark
+      and not every name is a hypothesis name (`h` followed by identifier
+      characters, such as `hp'` or `h₁`); its names become variables. Any
+      other typed group is a hypothesis, and its type becomes a premise. An
+      instance-implicit group binds no variable and adds no premise, in a
+      `∀` head and among the leading binders alike.
+    - Names follow Lean's identifier rules: the first character is an ASCII
+      letter, `_` or a letter-like character (Greek `α`-`ω` except `λ` and
+      `Α`-`Ω` except `Π` and `Σ`, the letters `ϊ`-`ϻ`, polytonic Greek, the
+      letter-like symbols `℀`-`⅏` and the mathematical script,
+      double-struck and Fraktur letters), and the other characters may also
+      be ASCII digits, `'`, `!`, `?` and subscripts, so `x₁`, `ε` and `a'`
+      are single variables. A numeral is a whole run of ASCII digits. The
+      carriers `ℕ`, `ℤ`, `ℚ`, `ℝ`, `ℂ`, `ZMod n` and `Fin n` are matched as
+      whole tokens and keep their treatment.
+
+    `theorem.normalized_structure_skeleton` parses that key with Lean's
+    operator precedences and makes eight rewrites, bottom-up: a numeral
+    loses its sign (a unary minus on a numeral is dropped, and a numeral
+    that is a whole operand of binary `+` or `-` counts as added); every
+    chain of `+` and `-` becomes one signed sum with sorted terms; every
+    chain of `*` becomes one product with sorted
     factors; `¬ (a = b)`, also written `¬ a = b`, becomes `a ≠ b`; the two
     operands of the symmetric relations `=`, `≠` and `↔` are sorted; every
     chain of `∧`, and every chain of `∨`, becomes one conjunction or
@@ -483,72 +525,114 @@ Fixtures and checkers:
     Folding breaks the rule that a numeral and a variable have one shape:
     `7 - 1` folds but `p - 1` does not, and the constant sum `(5 : ℤ) + 7`
     folds but `x + y` does not. So every normalised comparison compares the
-    keys with and without folding (`fold_numerals=False`), and two
-    statements match when either key is equal. A held-out statement whose
-    key equals a train or dev key is a failure in each form:
-    `near_neighbors` (the plain key), `sign_only_near_neighbors` (a unary
-    minus on an atom ignored as well) and `normalized_near_neighbors`. A
-    held-out reference path of two or more steps equal to a train or dev
-    one is a failure too (`proof_structure_overlap`).
+    keys with and without folding (`fold_numerals=False`). The sign rule
+    breaks that rule too: `a - 3` counts as `a + 3` while `a - b` keeps its
+    sign, so a numeral that stands for a variable would no longer match
+    once operands are reordered. A third key, `numerals_as_atoms`, renders
+    every numeral as the variable atom before parsing, as the plain key
+    does, and leaves folding out: numerals follow the variables' rules (no
+    sign rule, no folding), while sums, products and the sides of `=`, `≠`
+    and `↔` are still sorted. It matches whenever the plain key does. Two
+    statements match when any key of the same kind is equal. A held-out
+    statement whose key equals a train or dev key is a failure in each
+    form: `near_neighbors` (the plain key), `sign_only_near_neighbors` (a
+    unary minus on an atom ignored as well) and `normalized_near_neighbors`
+    (the folded, unfolded and `numerals_as_atoms` keys; every match is
+    listed, also one already in `near_neighbors`). A held-out reference
+    path of two or more steps equal to a train or dev one is a failure too
+    (`proof_structure_overlap`).
 
     The failure list `same_source_near_neighbors` compares each held-out
     statement with the `diag_same_source` statements and with the
     statements in the hand-maintained registry
-    `fixtures/expected/same_source_registry.json` under the three
+    `fixtures/expected/same_source_registry.json` under the four
     comparisons of `theorem.SAME_SOURCE_KEYS`, made exactly as for the
     train and dev lists: `plain` (the key of `near_neighbors`),
-    `signed_constants` (the key of `sign_only_near_neighbors`) and
-    `normalized` (the folded and unfolded keys of
-    `normalized_near_neighbors`). A match under any of them is a failure.
-    Each entry lists `heldout`, `diag`, `registry` and `keys`, which names
-    the matching comparisons in the order `plain`, `signed_constants`,
-    `normalized`. The registry has one entry per `diag_same_source` task:
-    the exact statement, its declaration prefix and its variant group. It
-    stores statements, not keys, so the current normaliser re-derives every
-    key. A missing or malformed registry stops the report (`FixtureError`);
-    the generator never writes the file, and `fixtures_digest` leaves it
-    out. The registry is there so that a same-source task cannot drift back
-    into held-out unnoticed: an entry stays when its task leaves
-    `diag_same_source`, so a held-out task that matches it fails until every
-    registry entry it matches is deliberately deleted and no diag task
-    matches it.
+    `signed_constants` (the key of `sign_only_near_neighbors`), `normalized`
+    (the folded and unfolded keys of `normalized_near_neighbors`) and
+    `numerals_as_atoms` (its third key). A match under any of them is a
+    failure. Each entry lists `heldout`, `diag`, `registry` and `keys`,
+    which names the matching comparisons in the order `plain`,
+    `signed_constants`, `normalized`, `numerals_as_atoms`. The registry has
+    one entry per `diag_same_source` task: the exact statement, its
+    declaration prefix and its variant group. It stores statements, not
+    keys, so the current normaliser re-derives every key. A missing or
+    malformed registry stops the report (`FixtureError`); the generator
+    never writes the file, and `fixtures_digest` leaves it out. The registry
+    is there so that a same-source task cannot drift back into held-out
+    unnoticed: an entry stays when its task leaves `diag_same_source`, so a
+    held-out task that matches it fails until every registry entry it
+    matches is deliberately deleted and no diag task matches it.
 
     On the committed fixtures every failure list is empty. The tests build
-    catalogs that fail: the statements of `diag_piles_zmod_01..02`
-    relabelled as held-out; the same statement with a constant's sign
-    flipped or an addition commuted; the cube statements of
-    `diag_sq_cube_01..02` relabelled as held-out (item 3); train and dev
-    statements in a held-out slot with the sides of an equation swapped or
-    a disjunction reordered; `tr_ring_02`'s statement with b := 3
-    (`near_neighbors`); `diag_frob_units_01` moved back into held-out alone
-    or together with `diag_frob_units_02`; `diag_ring_diffsq_01` moved
-    back, and its identity with b := 3 in a held-out slot (`plain` and
-    `signed_constants`); `diag_frob_consec_01` and `diag_frob_consec_02`
-    moved back, each alone (through its own registry entry); a held-out
-    statement in the units shape on `ZMod 11`; and that shape written three
-    other ways, which only numeral folding and the `¬ (a = b)` rewrite bring
-    back to it (the exponent `11 - 1` written as `10`, the hypothesis
-    written as `¬ (x = 0)`, and both in binder form with the exponent
-    `2 * 5`; caught by `normalized` alone). A unit test shows that folding
-    loses no match: a symbolic units statement with the exponent `p - 1`
-    still matches `diag_frob_units_01` through the unfolded key.
-    `fixtures/README.md` ("Split rules") says which list catches each.
+    catalogs that fail:
+    - the statements of `diag_piles_zmod_01..02` relabelled as held-out
+      (`same_source_near_neighbors` under all four comparisons);
+    - the same statement with a constant's sign flipped or an addition
+      commuted (`normalized_near_neighbors`, and `same_source_near_neighbors`
+      under `normalized`; the commuted one also under `numerals_as_atoms`);
+    - the cube statements of `diag_sq_cube_01..02` relabelled as held-out
+      (item 3);
+    - train and dev statements in a held-out slot with the sides of an
+      equation swapped or a disjunction reordered;
+    - `tr_ring_02`'s statement with b := 3 (`near_neighbors`, and
+      `normalized_near_neighbors` through `numerals_as_atoms`), and the same
+      with its right side reordered (`normalized_near_neighbors` alone,
+      through `numerals_as_atoms`);
+    - `diag_frob_units_01` moved back into held-out alone or together with
+      `diag_frob_units_02`, and `diag_ring_diffsq_01` moved back;
+    - `diag_ring_diffsq_01`'s identity with b := 3 in a held-out slot
+      (`plain`, `signed_constants` and `numerals_as_atoms`), and the same
+      with its factors or its sides swapped (`numerals_as_atoms` alone);
+    - `diag_frob_consec_01` and `diag_frob_consec_02` moved back, each alone
+      (through its own registry entry);
+    - a held-out statement in the units shape on `ZMod 11`, and that shape
+      written three other ways, which only numeral folding and the
+      `¬ (a = b)` rewrite bring back to it: the exponent `11 - 1` written as
+      `10`, the hypothesis written as `¬ (x = 0)`, and both in binder form
+      with the exponent `2 * 5` (caught by `normalized`; the negated
+      equation alone also by `numerals_as_atoms`, which makes that rewrite
+      too);
+    - train, dev and same-source shapes written with bracketed `∀` binder
+      groups, or with names that only Lean's identifier rules accept
+      (subscripts, Greek and letter-like names, `!` and `?`): each fails
+      with the same matches as its plain or ASCII counterpart.
 
-    The checks compare shapes only. They do not catch a statement rewritten
-    in substance, such as a semantic rewrite (`x * x` for `x ^ 2`) or a
-    bijective change of variables combined with factoring, as in the two
-    former `ho_consec` tasks; the tests put such rewrites of `tr_frob_01`
-    and `dev_sq_01` into a held-out slot and get a clean report. Nor do they
-    catch a numeral expression in one statement against a variable
-    expression in the other (`x ^ (p - 1)` against `x ^ 10`: no key
-    matches, because folding folds only numeral-only expressions and the
-    plain key keeps `p - 1` as a difference), numerals combined by anything
-    other than the arithmetic operators above (a tuple such as `(2, 3)`, or
-    a function application), or a logical rewrite other than `¬` over `=`
-    (`¬ (a < b)` against `b ≤ a`, or `a = b → False` against `a ≠ b`). A
-    registry entry catches a statement only in its own shape, under one of
-    the three comparisons; catching rewrites in substance needs a semantic
-    comparison, which this stage does not have.
+    A unit test shows that folding loses no match: a symbolic units
+    statement with the exponent `p - 1` still matches `diag_frob_units_01`
+    through the unfolded key. `fixtures/README.md` ("Split rules") says
+    which list catches each.
+
+    The checks compare shapes only. They do not catch:
+    - a statement rewritten in substance: a semantic rewrite (`x * x` for
+      `x ^ 2`), a bijective change of variables combined with factoring, as
+      in the two former `ho_consec` tasks, or a factored form, as
+      `diag_sq_cube_02` is of `tr_frob_02` (as a held-out statement it is
+      caught only through `dev_sq_02`'s shape and its registry entry); the
+      tests put such rewrites of `tr_frob_01` and `dev_sq_01` into a
+      held-out slot and get a clean report;
+    - a numeral expression in one statement against a variable expression
+      in the other (`x ^ (p - 1)` against `x ^ 10`: no key matches, because
+      folding folds only numeral-only expressions and the plain key keeps
+      `p - 1` as a difference);
+    - a numeral standing for a variable combined with an evaluated numeral
+      expression (`(a - 3) * (a + 3) = a ^ 2 - 9` against
+      `diag_ring_diffsq_01`);
+    - numerals combined by anything other than the arithmetic operators
+      above (a tuple such as `(2, 3)`, or a function application);
+    - a logical rewrite other than `¬` over `=` (`¬ (a < b)` against
+      `b ≤ a`, or `a = b → False` against `a ≠ b`);
+    - an added hypothesis or premise, such as `(h : True)`, or
+      `(hp : Nat.Prime 7)` written as a hypothesis instead of an instance
+      binder; and a data variable whose name starts with `h`, which is read
+      as a hypothesis name;
+    - `∃` heads, binder predicates and set-builder syntax.
+
+    Equal keys do not prove a shared source either: numerals and variables
+    share one atom, so `∀ x : (ZMod 11)ˣ, x ^ 10 = 1` has the plain key of
+    `tr_frob`'s `x ^ p = x`. A registry entry catches a statement only in
+    its own shape, under one of the four comparisons; catching rewrites in
+    substance needs a semantic comparison, which this stage does not have.
 13. Reference paths that no arm can reproduce are marked in the hidden goal
     graph (`fixtures/sim/<task>.json`: `reference_reachable: false` and
     `unreachable.reason`), never in `schema.Task` or `TaskView`, so that no
@@ -699,15 +783,20 @@ Metrics:
     per-split column) and the infeasible-task list include diag tasks as
     well. Diag and held-out tasks arrive in the same eval phase and share
     the prover and verifier queues, so a diag task can delay a held-out
-    check: held-out timing (queued time, and the held-out span behind
-    deliveries per simulated second) can depend on diag arrivals, and so can
-    a held-out outcome; `summary.md` prints a paragraph on these shared
-    queues (`metrics.SHARED_QUEUE_NOTE`). With the committed fixtures and
-    configurations, a rerun of every arm without the diag arrivals changes
-    one held-out outcome under `configs/stage1.json`, with each seed set
-    (A0, `seq_02`, `ho_det_02`: `late_checked` becomes `timely_checked`;
-    A0's attempt on `diag_frob_consec_02` holds the prover until that task's
-    grace horizon), and none under `configs/stage1_tight.json` (simulated).
+    check. `summary.md` prints this as a note (`metrics.SHARED_QUEUE_NOTE`):
+    held-out timing (queued time, and the held-out span behind deliveries
+    per simulated second) can depend on diag arrivals, while outcome rows,
+    paired contrasts and intervals never pool diag; removing the diag
+    arrivals can therefore change held-out outcomes too, because a delayed
+    held-out check can miss its deadline. The summary prints no
+    counterfactual. For the committed fixtures, removing every diag arrival
+    changes exactly one held-out outcome under `configs/stage1.json`, with
+    each seed set (A0, `seq_02`, `ho_det_02`: `late_checked` becomes
+    `timely_checked`; A0's attempt on `diag_frob_consec_02` holds the prover
+    until that task's grace horizon), and none under
+    `configs/stage1_tight.json` with seed set `fixed` (simulated);
+    `DiagRemovalCounterfactual` in `tests/test_acceptance.py` checks this
+    (section 9).
 39. Timeout negatives are counted on train + held-out. `late_checked` has
     its own column and is never merged with the censored kinds. Deliveries
     per simulated second count held-out arrivals only; index delay covers
@@ -762,6 +851,14 @@ Documentation and CI:
     unreachable reference).
 51. `configs/*.local.json`, such as `configs/lean_toolchain.local.json`, is
     ignored by `.gitignore`, because such files hold local paths.
+    `.gitignore` also ignores `runs/`, `__pycache__/`, the build outputs
+    `build/`, `dist/` and `*.egg-info/`, the virtual environments `.venv/`
+    and `venv/`, a Lake build directory `.lake/`, the editor folders
+    `.idea/` and `.vscode/`, and the system files `Thumbs.db`, `desktop.ini`
+    and `.DS_Store`. `tests/test_boundaries.py` skips every path that
+    `.gitignore` ignores, so a local config or an editor folder never fails
+    the text checks, and a test keeps its skip rules equal to the entries
+    of `.gitignore` in both directions.
 52. `docs/experiment_contract.json` holds the experiment contract. The code
     does not read it; section 11 maps each of its items to the code.
 53. The CI also runs the tight configuration (run-arm with two repeats,
@@ -797,20 +894,28 @@ Documentation and CI:
   and the tight configuration), and `cross_task_learning` is
   `not_reportable` (simulated).
 - A semantic comparison of statements. The structural checks compare
-  shapes only, so a statement rewritten in substance passes them; the
-  labels and the same-source registry record the known cases (section 12,
-  item 12). `fixtures/README.md` ("Relations between families") documents
-  the relations that the labels do not show: `dev_walk`, `tr_piles` and
+  shapes only, so a statement rewritten in substance, such as a factored
+  form or a change of variables, passes them; the labels and the
+  same-source registry record the known cases (section 12, item 12).
+  `fixtures/README.md` ("Relations between families") documents the
+  relations that the labels do not show: `dev_walk`, `tr_piles` and
   `tr_affine` share one reason, so A3's macro meets the two-source and
   dev-gate conditions by labels only; `ho_norm` rests on `ho_det_01`'s
   determinant identity, while the source-group bootstrap treats their
   source groups as separate clusters, and its invariance is the
   multiplicative analogue of the reason that `dev_walk`, `tr_piles` and
-  `tr_affine` share; `ho_orbit` conserves `tr_piles`' quantity; and the two
+  `tr_affine` share; `ho_orbit` conserves `tr_piles`' quantity; the two
   former `ho_consec` tasks restate the mathematics of `tr_frob`, which is
-  why both are `diag_same_source` tasks. The first three relations change
-  no number in this stage; `fixtures/README.md` says what each would change
-  later.
+  why both are `diag_same_source` tasks; and `diag_sq_cube_02` is also
+  `tr_frob_02` factored (section 12, item 3). The code does not act on the
+  first three relations in this stage, so no reported number reflects
+  them. Acting on them would change numbers: counting the `tr_affine` and
+  `tr_piles` parents as one source leaves the parents of A3's multi-step
+  macro short of `min_sources = 2`, so A3 admits no macro, and merging the
+  source groups of `ho_norm` and `ho_det` leaves 2 held-out source-group
+  clusters and narrows the A1 - A0 held-out source-group interval; the
+  primary contrast's intervals stay [0, 0] either way (simulated).
+  `fixtures/README.md` gives the numbers.
 - Contrast fixtures with a positive train task for A2-A1 and A3-A2. No
   declared cost setting gave every contrast both kinds at once: the settings
   with an A2-A1 positive (S1, S2) have no A1-A0 positive, and those with an
@@ -838,7 +943,7 @@ Documentation and CI:
   `ELAN_INIT_SHA256` is empty, so the job fails closed at its install step,
   and its elan, Lean toolchain and Mathlib pins are unverified.
 
-## 14. Known risks for the first Lean run
+## 14. Known risks for a Lean run
 
 These are the spots most likely to need repair:
 

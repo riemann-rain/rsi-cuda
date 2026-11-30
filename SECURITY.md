@@ -95,13 +95,16 @@
   5. Tactic heads outside `ALLOWED_TACTICS` (`not_allowlisted`), and a case
      arm without `=>`.
 
-  Entries that are words match on identifier boundaries: not preceded by a
-  letter, digit, `_` or `'`, and not followed by a letter, digit, `_`, `'`,
-  `!` or `?`. So `native` is refused with any spacing and in a configuration
-  such as `(config := { native := true })` (reported as `native`, which
-  comes before `config` in the list); `config`, `disch` and `discharger`
-  are refused as words anywhere, which covers every tactic option written
-  with them; `says` is refused as a word anywhere, while identifiers such as
+  Entries that are words match on ASCII identifier boundaries: not preceded
+  by an ASCII letter, digit, `_` or `'`, and not followed by an ASCII
+  letter, digit, `_`, `'`, `!` or `?`. A word written right after a Greek
+  letter or a subscript, which Lean reads as part of one identifier, is
+  therefore refused as well: the filter errs toward refusing. So `native`
+  is refused with any spacing and in a configuration such as
+  `(config := { native := true })` (reported as `native`, which comes
+  before `config` in the list); `config`, `disch` and `discharger` are
+  refused as words anywhere, which covers every tactic option written with
+  them; `says` is refused as a word anywhere, while identifiers such as
   `says_lemma` pass; and neither `by_cases` counts as `by` nor
   `configuration_lemma` as `config`. The other entries match as substrings.
 
@@ -171,13 +174,18 @@
     requests hidden access only for its allowlisted purposes;
   - every text file (Python, JSON, Markdown, Lean, TOML, YAML, CFF and the
     other text files): UTF-8 without BOM, LF line endings and a final
-    newline, no absolute local path, and no build-process note. These text
-    checks cover every file outside `runs/`, `__pycache__/`, `.git/`, the
-    build outputs `build/`, `dist/` and `*.egg-info/` (any directory whose
-    name ends in `.egg-info`), and a `.venv/` virtual environment; such
-    directories are skipped at any depth and not entered. The note patterns
-    ignore case, except in the two label words of 5 and 6 and the
-    abbreviation of 7:
+    newline, no absolute local path, and no build-process note. These
+    checks, and the optional deny-list check below, cover every file
+    outside `.git/` and the paths that `.gitignore` ignores: the
+    directories `runs/`, `__pycache__/`, `build/`, `dist/`, `*.egg-info/`
+    (any directory whose name ends in `.egg-info`), `.venv/`, `venv/`,
+    `.lake/`, `.idea/` and `.vscode/`, skipped at any depth and not
+    entered; the files `Thumbs.db`, `desktop.ini` and `.DS_Store` at any
+    depth; and `configs/*.local.json` (directly under `configs/`).
+    `tests/test_boundaries.py` keeps its skip rules equal to the entries of
+    `.gitignore`, in both directions; only `.git/` is skipped without an
+    entry. The note patterns ignore case, except in the two label words of
+    5 and 6 and the abbreviation of 7:
     1. one of the document words design, report, spec, specification, plan
        or brief, optionally plural, as a whole word, followed on the same
        line, after at most 40 characters, by section (also as the end of a
@@ -196,10 +204,24 @@
     6. the same label at a word boundary anywhere after `#` or `//` on a
        line;
     7. the capital letters P and R written together as a whole word, with
-       or without a plural s, in capitals only;
-    8. the word pull, then whitespace (line breaks included), then request
-       or requests, in any case. The GitHub Actions trigger name, which
-       joins those two words with an underscore, does not match.
+       or without a plural s, or directly followed by a digit, in capitals
+       only;
+    8. the word pull or merge, then whitespace (line breaks included) or
+       hyphens, then request or requests, in any case. The GitHub Actions
+       trigger name, which joins pull and request with an underscore, does
+       not match;
+    9. status tied to a time or a commit: the words when, this, version
+       and was in a row; so and far together; for and now together; at
+       followed by the time of writing; as, of and this followed by
+       writing, version or commit; run or ran after not and yet (been may
+       come between); run between not and yet; run after has, have or had
+       and not (yet may come between); run, ran, built or compiled after
+       has, have or had and never (been may come between); and the Chinese
+       phrase for at the commit of this version and the two-character
+       Chinese words for not yet, to date, never and at present;
+    10. wording about code that a test waits for: implemented or generated
+        with not and yet; a collaborator that is not ready or missing; and
+        test names that end in when_implemented or when_available.
 
     The test file that holds these patterns is skipped by this check.
 
@@ -216,9 +238,9 @@
   that with the filter switched off the fixed-menu binding still refuses
   each of them.
 - **Optional deny-list check.** `tests/test_boundaries.py` can also check
-  that no text file, and no relative path of a file, outside the
-  directories that the text checks skip contains a word from a list kept
-  outside the repository. Set the environment variable `RSI_LEAN_DENY_FILE`
+  that no text file, and no relative path of a file, outside the paths that
+  the text checks skip contains a word from a list kept outside the
+  repository. Set the environment variable `RSI_LEAN_DENY_FILE`
   to a UTF-8 file with one word per line; a byte-order mark, blank lines and
   lines starting with `#` are ignored. Matching ignores case. A word made
   only of letters, digits, `_` and `-` must equal a token of the text: a
@@ -238,9 +260,12 @@
 
 Local toolchain configs, such as `configs/lean_toolchain.local.json`, contain
 local paths. Keep them untracked; `.gitignore` ignores every
-`configs/*.local.json`. It also ignores the build outputs `build/`, `dist/`
-and `*.egg-info/` and a `.venv/` virtual environment, which the text checks
-above skip as well.
+`configs/*.local.json`. It also ignores `runs/`, `__pycache__/`, the build
+outputs `build/`, `dist/` and `*.egg-info/`, the virtual environments
+`.venv/` and `venv/`, a Lake build directory `.lake/`, the editor folders
+`.idea/` and `.vscode/`, and the system files `Thumbs.db`, `desktop.ini`
+and `.DS_Store`. The text checks above skip every path that `.gitignore`
+ignores.
 
 ## Reporting a problem
 

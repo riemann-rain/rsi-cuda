@@ -37,12 +37,6 @@ The arms differ in one factor each:
   Lean process runs. Its pure parts have unit tests: precheck (fixed-menu
   binding and lexical filter), check-file text, argv, message parsing,
   process-limit values and the on-disk environment check.
-- The Lean files under `fixtures/` are uncompiled and unchecked. All of them
-  are marked `lean_status: unchecked`.
-- No CI result is part of this repository. Until the workflow in
-  `.github/workflows/tests.yml` has passed on Linux and macOS, its
-  tight-configuration step and the POSIX code paths (the rlimit path of
-  `LeanVerifier`, whose test is skipped on Windows) are unverified there.
 
 Known gaps (the full lists are in [docs/architecture.md](docs/architecture.md),
 sections 13 and 14):
@@ -66,7 +60,8 @@ sections 13 and 14):
   variants of a train or dev family in mathematical substance, so they are
   listed with the same-source variants under new ids: `ho_cube_01..02` are
   `diag_sq_cube_01..02` (cubes in `ZMod 9` and `ZMod 7`: the residue table
-  of `dev_sq` with the exponent changed), `ho_frob_01..02` are
+  of `dev_sq` with the exponent changed; `diag_sq_cube_02` is also
+  `tr_frob_02` factored, see the next item), `ho_frob_01..02` are
   `diag_frob_units_01..02` (Fermat's little theorem in its units form;
   `tr_frob` states it as `x ^ p = x`), `ho_ring_01` is `diag_ring_diffsq_01`
   (a difference of squares, a special-product identity like those of
@@ -79,34 +74,53 @@ sections 13 and 14):
   combined with the odd rows of `dev_sq_02`'s table. Both moves were decided
   from the statements alone, not from outcomes. The hand-maintained registry
   `fixtures/expected/same_source_registry.json` makes the contamination
-  check fail when a held-out statement has the plain, signed-constants or
-  normalised shape of a registered same-source statement, so moving one of
-  these tasks back into held-out requires deleting its entry on purpose.
+  check fail when a held-out statement matches a registered same-source
+  statement under any of its four comparisons (plain, signed constants,
+  normalised, numerals as atoms), so moving one of these tasks back into
+  held-out requires deleting its entry on purpose.
 - Some families are related in their mathematics in ways that their labels
   do not show. [fixtures/README.md](fixtures/README.md) ("Relations between
-  families") documents each relation with its reason and what it would
-  change later: `dev_walk`, `tr_piles` and `tr_affine` share one reason, so
-  A3's macro meets the two-source and dev-gate conditions by labels only;
-  `ho_norm` rests on `ho_det_01`'s determinant identity, while the
-  source-group bootstrap treats their source groups as separate clusters,
-  and its invariance is the multiplicative analogue of the reason that
-  `dev_walk`, `tr_piles` and `tr_affine` share; `ho_orbit` conserves
-  `tr_piles`' quantity; and the two former `ho_consec` tasks restate the
-  mathematics of `tr_frob`, which is why both moved. The first three
-  relations change no number in this stage. The structural contamination
-  checks compare statement shapes only, so they do not catch a statement
-  rewritten in substance.
+  families") documents each relation with its reason: `dev_walk`,
+  `tr_piles` and `tr_affine` share one reason, so A3's macro meets the
+  two-source and dev-gate conditions by labels only; `ho_norm` rests on
+  `ho_det_01`'s determinant identity, while the source-group bootstrap
+  treats their source groups as separate clusters, and its invariance is
+  the multiplicative analogue of the reason that `dev_walk`, `tr_piles` and
+  `tr_affine` share; `ho_orbit` conserves `tr_piles`' quantity; the two
+  former `ho_consec` tasks restate the mathematics of `tr_frob`, which is
+  why both moved; and `diag_sq_cube_02` is also `tr_frob_02` factored,
+  because x (x ^ 3 - 1) (x ^ 3 + 1) = x ^ 7 - x and `ZMod 7` is a field.
+  The code does not act on the first three relations in this stage, so no
+  reported number reflects them. Acting on them would change numbers:
+  counting the `tr_affine` and `tr_piles` parents as one source leaves the
+  parents of A3's multi-step macro short of `min_sources = 2`, so A3 admits
+  no macro, and merging the source groups of `ho_norm` and `ho_det` leaves
+  2 held-out source-group clusters and narrows the A1 - A0 held-out
+  source-group interval; the primary contrast's intervals stay [0, 0]
+  either way (simulated).
+- The structural contamination checks compare statement shapes only, so
+  they do not catch a statement rewritten in substance, such as a factored
+  form or a change of variables; the labels and the same-source registry
+  record the known cases.
 - The contrast fixtures in `fixtures/expected/contrast_fixtures.json` record
   a gap. No declared cost setting gave every contrast both a positive and a
   negative train task, so the baseline cost constants were kept; with them,
   A2-A1 and A3-A2 have no positive.
-- Every Lean file, the lakefile and the `LeanVerifier` path stay unchecked
-  until the optional CI Lean job has passed. That job runs only when the
-  workflow is dispatched by hand. It would send only the reference
+- The Lean fixtures are unchecked: stage `fixture_fake_clock` uses no Lean
+  toolchain, and no Lean result is part of this repository. Every Lean file
+  under `fixtures/`, the lakefile included, is uncompiled and marked
+  `lean_status: unchecked`; these files and the `LeanVerifier` path stay
+  unchecked until the optional CI Lean job has passed. That job runs only
+  when the workflow is dispatched by hand. It would send only the reference
   artifacts that an arm can reproduce, plus the `native_decide` trap, and
-  list the other tasks under `not_sent`. Its installer hash
-  `ELAN_INIT_SHA256` is empty, so the job fails closed at its install step.
-  Its elan, Lean toolchain and Mathlib pins are unverified.
+  list the other tasks under `not_sent`.
+- The optional CI Lean job's installer hash `ELAN_INIT_SHA256` is empty, so
+  the job fails closed at its install step. Its elan, Lean toolchain and
+  Mathlib pins are unverified.
+- No CI result is part of this repository. Until the workflow in
+  `.github/workflows/tests.yml` has passed on Linux and macOS, its
+  tight-configuration step and the POSIX code paths (the rlimit path of
+  `LeanVerifier`, whose test is skipped on Windows) are unverified there.
 
 ## Requirements
 
@@ -128,7 +142,7 @@ with CPython 3.12.
 
 | # | command | time | what it does |
 |---|---|---|---|
-| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 60 s | 420 tests; prints `OK (skipped=3)`. The skips are the live Lean test, which needs a pinned local toolchain; one platform-specific process-limit test (the POSIX rlimit test on Windows, the Windows job-object test elsewhere); and the optional deny-list check, which runs only when `RSI_LEAN_DENY_FILE` is set (see "Safety"). |
+| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 85 s | 430 tests; prints `OK (skipped=3)`. The skips are the live Lean test, which needs a pinned local toolchain; one platform-specific process-limit test (the POSIX rlimit test on Windows, the Windows job-object test elsewhere); and the optional deny-list check, which runs only when `RSI_LEAN_DENY_FILE` is set (see "Safety"). |
 | 2 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set fixed --repeat 2` | 10 s | 8 runs: A0-A3, two repeats each, about 1 s per run. It compares the record hashes of repeat 0 and repeat 1 for every arm. |
 | 3 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set alt --repeat 2` | 10 s | The same with the second seed set. |
 | 4 | `python -X utf8 -B -m rsi replay runs/A3-fixed-77365ff40b4f-r0` | 0.6 s | Rebuilds the run from its logs, checks invariants I1-I12 and recomputes the hashes. |
@@ -254,21 +268,22 @@ from one run per arm:
   (train + held-out). `diag_same_source` tasks are same-source variants:
   they are never pooled into an outcome row, a paired contrast or a
   bootstrap interval, and their outcomes appear only in their own table.
-  They arrive in the same eval phase as the held-out tasks and share the
-  prover and verifier queues, so a `diag_same_source` task can delay a
-  held-out check: held-out timing (queued time, and the held-out span behind
-  deliveries per simulated second) can depend on `diag_same_source`
-  arrivals, and so can a held-out outcome. With the committed fixtures and
-  configurations, a rerun of every arm without the `diag_same_source`
-  arrivals changes one held-out outcome under `configs/stage1.json`, with
-  each seed set (A0, `seq_02`, `ho_det_02`: `late_checked` becomes
-  `timely_checked`), and none under `configs/stage1_tight.json` (simulated).
-  The required metric `all_arrived` gives the arrival count of each split,
-  of the independent arrivals, and of all arrivals, diag included. Run-level
-  resource totals (the resource vector, cold and hot cost, `verifier_cpu_ms`,
-  `queued_ms`, `planning_ms` and the `frontier` rows of `summary.json`), the
-  macro counts (which have a per-split column) and the list of tasks
-  infeasible under the budget include diag tasks as well;
+  A note in `summary.md` says that `diag_same_source` and held-out tasks
+  arrive in the same eval phase and share the prover and verifier queues,
+  so a `diag_same_source` task can delay a held-out check: held-out timing
+  (queued time, and the held-out span behind deliveries per simulated
+  second) can depend on `diag_same_source` arrivals, while outcome rows,
+  paired contrasts and intervals never pool `diag_same_source`; removing
+  the `diag_same_source` arrivals can therefore change held-out outcomes
+  too, because a delayed held-out check can miss its deadline. (What that
+  removal does with the committed fixtures is given under "Reference values
+  for checking a rerun".) The required metric `all_arrived` gives the
+  arrival count of each split, of the independent arrivals, and of all
+  arrivals, diag included. Run-level resource totals (the resource vector,
+  cold and hot cost, `verifier_cpu_ms`, `queued_ms`, `planning_ms` and the
+  `frontier` rows of `summary.json`), the macro counts (which have a
+  per-split column) and the list of tasks infeasible under the budget
+  include diag tasks as well;
 - paired contrasts A1-A0, A2-A1 and A3-A2 on held-out, train and all
   independent arrivals, also by family;
 - cold and hot cost;
@@ -341,6 +356,14 @@ Summary values (simulated):
   A3 (3 train, 4 `diag_same_source` each); `cancelled` is 4 for A0, 4 for
   A1, 7 for A2 and 6 for A3, all on `diag_same_source`.
 
+One more value for checking a rerun is in no summary (simulated): with
+every `diag_same_source` arrival removed from the arrival manifest, exactly
+one held-out outcome changes under `stage1.json`, with each seed set (A0,
+`seq_02`, `ho_det_02`: `late_checked` becomes `timely_checked`), and none
+changes under `stage1_tight.json` with seed set `fixed`.
+`tests/test_acceptance.py` (`DiagRemovalCounterfactual`) reruns every arm
+in memory without those arrivals and checks this.
+
 ## Safety
 
 - The only process the code can start is the pinned Lean executable, in
@@ -399,26 +422,41 @@ Summary values (simulated):
     access only for its allowlisted purposes;
   - every text file is UTF-8 without BOM, with LF line endings and a final
     newline, and contains no absolute local path and no build-process note.
-    These text checks cover every file outside `runs/`, `__pycache__/`,
-    `.git/`, the build outputs `build/`, `dist/` and `*.egg-info/`, and a
-    `.venv/` virtual environment; such directories are skipped at any depth
-    and not entered. The note patterns ignore case, except in the two label
-    words and the abbreviation: one of the document words design, report,
-    spec, specification, plan or brief (optionally plural) followed on the
-    same line, within 40 characters, by section or `§` and then a digit; the
-    word design followed by a number; `§` and a number followed by of the
-    and a document word; the word review or fix followed by round, or
-    security followed by review; the label word Owner or Spec with a colon,
-    at the start of a line (after optional spaces and an optional run of
-    `#`, `>`, `*`, `-` or `//`) or after `#` or `//` on it; the capital
-    letters P and R written together as a whole word, with or without a
-    plural s (capitals only); and the word pull, then whitespace (line
-    breaks included), then request or requests. The workflow trigger name,
-    which joins those two words with an underscore, does not match.
-    `tests/test_boundaries.py`, which holds the patterns, is left out of
-    this check;
-  - optionally, no text file and no file path outside the skipped
-    directories contains a word of a deny list kept outside the repository.
+    These checks, and the optional deny-list check below, skip `.git/` and
+    every path that `.gitignore` ignores: the directories `runs/`,
+    `__pycache__/`, `build/`, `dist/`, `*.egg-info/`, `.venv/`, `venv/`,
+    `.lake/`, `.idea/` and `.vscode/` at any depth (they are not entered),
+    the files `Thumbs.db`, `desktop.ini` and `.DS_Store` at any depth, and
+    local configs `configs/*.local.json`. A test keeps these skip rules and
+    the entries of `.gitignore` equal in both directions. The note patterns
+    ignore case, except in the two label words and the abbreviation: one of
+    the document words design, report, spec, specification, plan or brief
+    (optionally plural) followed on the same line, within 40 characters, by
+    section or `§` and then a digit; the word design followed by a number;
+    `§` and a number followed by of the and a document word; the word review
+    or fix followed by round, or security followed by review; the label word
+    Owner or Spec with a colon, at the start of a line (after optional
+    spaces and an optional run of `#`, `>`, `*`, `-` or `//`) or after `#`
+    or `//` on it; the capital letters P and R written together as a whole
+    word, with or without a plural s, or directly followed by a digit
+    (capitals only); the word pull or merge, then whitespace (line breaks
+    included) or hyphens, then request or requests (the workflow trigger
+    name, which joins pull and request with an underscore, does not match);
+    status tied to a time or a commit: the words when, this, version and
+    was in a row, the words so and far together, the words for and now
+    together, the time of writing after at, the words as, of and this
+    followed by writing, version or commit, the word run or ran after the
+    words not and yet (been may come between), the word run between not and
+    yet, run after has, have or had and not (yet may come between), and
+    run, ran, built or compiled after has, have or had and never (been may
+    come between), and five Chinese phrases of that kind;
+    and wording about code that a test waits for: implemented or generated
+    with the words not and yet, a collaborator that is not ready or
+    missing, and test names that end in when_implemented or
+    when_available. `tests/test_boundaries.py`, which holds the patterns,
+    is left out of this check;
+  - optionally, no text file and no file path outside the skipped paths
+    contains a word of a deny list kept outside the repository.
     The check reads the file named by the environment variable
     `RSI_LEAN_DENY_FILE` (one word per line; a byte-order mark is ignored).
     Matching ignores case: a word made only of letters, digits, `_` and `-`
@@ -439,9 +477,11 @@ problem.
 
 - Top level: `README.md`, `README.zh-CN.md`, `SECURITY.md`, `CITATION.cff`,
   `LICENSE`, `pyproject.toml`, `.gitignore` (ignores `runs/`,
-  `__pycache__/`, the build outputs `build/`, `dist/` and `*.egg-info/`, a
-  `.venv/` virtual environment, and local configs `configs/*.local.json`)
-  and `.gitattributes`.
+  `__pycache__/`, the build outputs `build/`, `dist/` and `*.egg-info/`, the
+  virtual environments `.venv/` and `venv/`, a Lake build directory
+  `.lake/`, the editor folders `.idea/` and `.vscode/`, the system files
+  `Thumbs.db`, `desktop.ini` and `.DS_Store`, and local configs
+  `configs/*.local.json`) and `.gitattributes`.
 - `rsi/`: the package.
   - `__init__.py` and `__main__.py` (`python -m rsi`).
   - `schema.py`: data contract.
@@ -484,7 +524,8 @@ problem.
     `test_replay_timeouts.py`, `test_proposer.py`, `test_router.py`;
   - `test_acceptance.py`: T01-T18, the five contract acceptance checks, and
     checks on real fixture runs (answer reuse, outcome labels, contrast
-    fixtures, the tight configuration, summaries and replay);
+    fixtures, the tight configuration, summaries, replay, and reruns without
+    the `diag_same_source` arrivals);
   - `test_cli.py`, `test_cli_messages.py` and `test_boundaries.py`;
   - shared synthetic helpers: `replay_fakes.py`, `d_fakes.py` and
     `__init__.py`.
@@ -502,5 +543,5 @@ Please open a GitHub issue.
 
 ## License
 
-MIT; see [LICENSE](LICENSE). The copyright holder line ("The rsi-lean
-authors") is a placeholder.
+MIT; see [LICENSE](LICENSE). The copyright holder is given collectively as
+"The rsi-lean authors".
