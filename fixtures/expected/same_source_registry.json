@@ -1,0 +1,71 @@
+{
+  "kind": "same_source_registry",
+  "note": "Hand-maintained; fixtures/_gen/generate.py never writes this file. Each entry gives the exact statement of a same-source variant of a train or dev family and the variant group it belongs to; every diag_same_source task must be listed. theorem.contamination_report fails (same_source_near_neighbors) when the plain, signed-constants or normalised structure key of a held-out statement equals the key of the same kind of a statement here or of a diag_same_source task. Statements are stored, not keys, so every key is re-derived by the current normaliser. An entry stays when its task leaves diag_same_source, so a held-out task that matches it fails until every entry it matches is deleted on purpose.",
+  "statements": {
+    "diag_affine_01": {
+      "variant_group": "vg_tr_affine",
+      "statement_text": "(n x : ℕ) :\n    ((fun y : ℕ => y + 14)^[n] x) % 7 = x % 7",
+      "decl_prefix": ""
+    },
+    "diag_affine_02": {
+      "variant_group": "vg_tr_affine",
+      "statement_text": "(n x : ℕ) :\n    ((fun y : ℕ => y + 18)^[n] x) % 6 = x % 6",
+      "decl_prefix": ""
+    },
+    "diag_frob_consec_01": {
+      "variant_group": "vg_tr_frob",
+      "statement_text": ": ∀ x : ZMod 6, x * (x + 1) * (x + 2) = 0",
+      "decl_prefix": ""
+    },
+    "diag_frob_consec_02": {
+      "variant_group": "vg_tr_frob",
+      "statement_text": ": ∀ x : ZMod 24, x * (x + 1) * (x + 2) * (x + 3) = 0",
+      "decl_prefix": ""
+    },
+    "diag_frob_units_01": {
+      "variant_group": "vg_tr_frob",
+      "statement_text": ": ∀ x : ZMod 7, x ≠ 0 → x ^ (7 - 1) = 1",
+      "decl_prefix": ""
+    },
+    "diag_frob_units_02": {
+      "variant_group": "vg_tr_frob",
+      "statement_text": ": ∀ x : ZMod 13, x ≠ 0 → x ^ (13 - 1) = 1",
+      "decl_prefix": ""
+    },
+    "diag_piles_01": {
+      "variant_group": "vg_tr_piles",
+      "statement_text": "(n : ℕ) :\n    ((fun p : ℤ × ℤ => (p.1 + 4, p.2 - 4))^[n] (2, 3)).1 +\n      ((fun p : ℤ × ℤ => (p.1 + 4, p.2 - 4))^[n] (2, 3)).2 = (2 : ℤ) + 3",
+      "decl_prefix": ""
+    },
+    "diag_piles_02": {
+      "variant_group": "vg_tr_piles",
+      "statement_text": "(n : ℕ) :\n    ((fun p : ℤ × ℤ => (p.1 + 6, p.2 - 6))^[n] (10, 1)).1 +\n      ((fun p : ℤ × ℤ => (p.1 + 6, p.2 - 6))^[n] (10, 1)).2 = (10 : ℤ) + 1",
+      "decl_prefix": ""
+    },
+    "diag_piles_zmod_01": {
+      "variant_group": "vg_tr_piles",
+      "statement_text": "(n : ℕ) (x y : ZMod 5) :\n    ((fun p : ZMod 5 × ZMod 5 => (p.1 + 2, p.2 - 2))^[n] (x, y)).1 +\n      ((fun p : ZMod 5 × ZMod 5 => (p.1 + 2, p.2 - 2))^[n] (x, y)).2 = x + y",
+      "decl_prefix": ""
+    },
+    "diag_piles_zmod_02": {
+      "variant_group": "vg_tr_piles",
+      "statement_text": "(n : ℕ) (x y : ZMod 7) :\n    ((fun p : ZMod 7 × ZMod 7 => (p.1 + 3, p.2 - 3))^[n] (x, y)).1 +\n      ((fun p : ZMod 7 × ZMod 7 => (p.1 + 3, p.2 - 3))^[n] (x, y)).2 = x + y",
+      "decl_prefix": ""
+    },
+    "diag_ring_diffsq_01": {
+      "variant_group": "vg_tr_ring",
+      "statement_text": "(a b : ℤ) : (a - b) * (a + b) = a ^ 2 - b ^ 2",
+      "decl_prefix": ""
+    },
+    "diag_sq_cube_01": {
+      "variant_group": "vg_dev_sq",
+      "statement_text": ": ∀ x : ZMod 9, x ^ 3 = 0 ∨ x ^ 3 = 1 ∨ x ^ 3 = -1",
+      "decl_prefix": ""
+    },
+    "diag_sq_cube_02": {
+      "variant_group": "vg_dev_sq",
+      "statement_text": ": ∀ x : ZMod 7, x ^ 3 = 0 ∨ x ^ 3 = 1 ∨ x ^ 3 = -1",
+      "decl_prefix": ""
+    }
+  }
+}

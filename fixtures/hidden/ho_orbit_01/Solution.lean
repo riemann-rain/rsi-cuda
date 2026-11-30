@@ -1,0 +1,19 @@
+-- lean_status: unchecked (no toolchain in stage fixture_fake_clock; reference proof, hidden from routers)
+import Mathlib
+import RsiLean.Common
+
+namespace RsiLean.Fixture
+
+def rot3 (v : ℤ × ℤ × ℤ) : ℤ × ℤ × ℤ :=
+  (v.2.1, v.2.2, v.1)
+
+theorem ho_orbit_01 (n : ℕ) (v : ℤ × ℤ × ℤ) :
+    (rot3^[n] v).1 + (rot3^[n] v).2.1 + (rot3^[n] v).2.2 = v.1 + v.2.1 + v.2.2 := by
+  -- @step:inv_intro
+  have hstep : ∀ y : ℤ × ℤ × ℤ, (fun w : ℤ × ℤ × ℤ => w.1 + w.2.1 + w.2.2) ((rot3) y) = (fun w : ℤ × ℤ × ℤ => w.1 + w.2.1 + w.2.2) y := by
+    -- @step:inv_step
+    intro y; simp only [rot3]; ring
+  -- @step:inv_conclude
+  exact RsiLean.inv_iterate (rot3) (fun w : ℤ × ℤ × ℤ => w.1 + w.2.1 + w.2.2) hstep n v
+
+end RsiLean.Fixture

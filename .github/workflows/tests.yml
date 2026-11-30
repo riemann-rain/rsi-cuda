@@ -1,0 +1,267 @@
+# CI workflow: the offline test suite and the simulated reproduction checks
+# (job "tests"), and an optional pinned-Lean fixture job (job "lean").
+#
+# Job "tests": on four platform/Python combinations it runs:
+#   - the unit tests (T01-T18 and the contract acceptance checks AC1-AC5);
+#   - the five entry points on the committed fixtures;
+#   - the fixed-seed reproduction check, for configs/stage1.json and for
+#     configs/stage1_tight.json (short grace, cancel after the grace horizon);
+#   - an unchanged-checkout check.
+# Everything it runs is offline and simulated (stage fixture_fake_clock).
+#
+# Job "lean" is optional: it starts only when the workflow is dispatched by
+# hand with input lean = true. It installs the Lean toolchain named below
+# with elan and sends through rsi.verifier.LeanVerifier the reference proof
+# of every fixture task whose reference an arm can reproduce (goal graph with
+# reference_reachable true), plus the native_decide trap; the report lists
+# the other tasks under not_sent. It downloads the elan installer (checked
+# against ELAN_INIT_SHA256), the Lean toolchain and the Mathlib build cache.
+# ELAN_INIT_SHA256 is empty, so the install step fails and the job fails
+# closed until it is filled in. The elan, Lean toolchain and Mathlib pins are
+# unverified.
+#
+# Each action is pinned to the full commit SHA of its release tag, which is
+# given in a trailing comment.
+
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      lean:
+        description: "Also run the optional pinned-Lean fixture job (pins unverified)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.12"
+          - os: macos-latest
+            python: "3.12"
+          - os: windows-latest
+            python: "3.12"
+          - os: ubuntu-latest
+            python: "3.10"
+    defaults:
+      run:
+        shell: bash
+    env:
+      PY: python -X utf8 -B
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Checkout is clean before the run
+        run: |
+          git status --porcelain --untracked-files=all > "$RUNNER_TEMP/status-before.txt"
+          cat "$RUNNER_TEMP/status-before.txt"
+          test ! -s "$RUNNER_TEMP/status-before.txt"
+
+      - name: Test suite
+        run: $PY -m unittest discover -s tests -t .
+
+      - name: run-arm, all arms, seed set fixed, two repeats
+        run: $PY -m rsi run-arm --config configs/stage1.json --arm all --seed-set fixed --repeat 2
+
+      - name: run-arm, all arms, seed set alt, two repeats
+        run: $PY -m rsi run-arm --config configs/stage1.json --arm all --seed-set alt --repeat 2
+
+      - name: Reproduction check (record files byte-identical across repeats)
+        run: |
+          n=0
+          for r0 in runs/A?-*-r0; do
+            r1="${r0%-r0}-r1"
+            for f in events decisions attempts feedback certificates library artifacts; do
+              cmp "$r0/$f.jsonl" "$r1/$f.jsonl"
+            done
+            cmp "$r0/hashes.json" "$r1/hashes.json"
+            n=$((n + 1))
+          done
+          echo "$n repeat pairs identical"
+          test "$n" -eq 8
+
+      - name: replay and validate-manifest on every run
+        run: |
+          for d in runs/A?-*-r0 runs/A?-*-r1; do
+            $PY -m rsi replay "$d" > "$RUNNER_TEMP/replay.json"
+            tail -n 1 "$RUNNER_TEMP/replay.json"
+            $PY -m rsi validate-manifest "$d/manifest.json"
+          done
+
+      - name: verify (stage-1 checker accepts and rejects; Lean path exits 3)
+        run: |
+          check() {  # task artifact expected_exit expected_reason
+            set +e
+            out="$($PY -m rsi verify --task "$1" --artifact "examples/artifacts/$2.json")"
+            rc=$?
+            set -e
+            echo "$2: exit $rc"
+            test "$rc" -eq "$3"
+            echo "$out" | grep -q "\"reason_code\": $4"
+          }
+          check tr_ring_01 accept_tr_ring_01 0 null
+          check tr_frob_01 t12b_native_decide_tr_frob_01 1 '"forbidden_axiom"'
+          check tr_affine_01 wrong_goal_tr_affine_01 1 '"wrong_goal"'
+          check tr_ring_01 missing_proof_tr_ring_01 1 '"missing_proof"'
+          check tr_affine_01 env_changed_tr_affine_01 1 '"env_mismatch"'
+          set +e
+          $PY -m rsi verify --task tr_ring_01 --artifact examples/artifacts/accept_tr_ring_01.json --verifier lean
+          rc=$?
+          set -e
+          echo "lean verifier without toolchain: exit $rc"
+          test "$rc" -eq 3
+
+      - name: run-arm refuses a reserved arm
+        run: |
+          set +e
+          $PY -m rsi run-arm --config configs/stage1.json --arm A4
+          rc=$?
+          set -e
+          test "$rc" -eq 3
+
+      - name: summarize (fixed r0, fixed r1, alt r0) and compare r0 with r1
+        run: |
+          $PY -m rsi summarize runs/A0-fixed-*-r0 runs/A1-fixed-*-r0 runs/A2-fixed-*-r0 runs/A3-fixed-*-r0 --out runs/summary-fixed > /dev/null
+          $PY -m rsi summarize runs/A0-fixed-*-r1 runs/A1-fixed-*-r1 runs/A2-fixed-*-r1 runs/A3-fixed-*-r1 --out runs/summary-fixed-r1 > /dev/null
+          $PY -m rsi summarize runs/A0-alt-*-r0 runs/A1-alt-*-r0 runs/A2-alt-*-r0 runs/A3-alt-*-r0 --out runs/summary-alt > /dev/null
+          head -n 1 runs/summary-fixed/summary.md | grep -q '^SIMULATED'
+          diff <(sed 's/-r[01]"/"/g' runs/summary-fixed/summary.json) <(sed 's/-r[01]"/"/g' runs/summary-fixed-r1/summary.json)
+
+      - name: Crash after validation_finished, resume, compare
+        run: |
+          $PY -m rsi run-arm --config configs/stage1.json --arm A3 --repeat 2 --runs-root runs/crash-demo --crash-after validation_finished:3
+          for f in events decisions attempts feedback certificates library artifacts; do
+            cmp runs/crash-demo/A3-fixed-*-r0/$f.jsonl runs/A3-fixed-*-r0/$f.jsonl
+          done
+
+      - name: Tight config (short grace, cancel after the grace horizon), seed set fixed, two repeats
+        run: |
+          $PY -m rsi run-arm --config configs/stage1_tight.json --arm all --seed-set fixed --repeat 2 --runs-root runs/tight
+          n=0
+          for r0 in runs/tight/A?-*-r0; do
+            r1="${r0%-r0}-r1"
+            for f in events decisions attempts feedback certificates library artifacts; do
+              cmp "$r0/$f.jsonl" "$r1/$f.jsonl"
+            done
+            cmp "$r0/hashes.json" "$r1/hashes.json"
+            for d in "$r0" "$r1"; do
+              $PY -m rsi replay "$d" > "$RUNNER_TEMP/replay-tight.json"
+              tail -n 1 "$RUNNER_TEMP/replay-tight.json"
+              $PY -m rsi validate-manifest "$d/manifest.json"
+            done
+            n=$((n + 1))
+          done
+          echo "$n tight repeat pairs identical"
+          test "$n" -eq 4
+          $PY -m rsi summarize runs/tight/A0-fixed-*-r0 runs/tight/A1-fixed-*-r0 runs/tight/A2-fixed-*-r0 runs/tight/A3-fixed-*-r0 --out runs/summary-tight > /dev/null
+          head -n 1 runs/summary-tight/summary.md | grep -q '^SIMULATED'
+
+      - name: Unchanged checkout (generators reproduce committed files; nothing new tracked)
+        run: |
+          $PY fixtures/_gen/generate.py --out fixtures
+          $PY examples/make_artifacts.py
+          git status --porcelain --untracked-files=all
+          test -z "$(git status --porcelain --untracked-files=all)"
+          git diff --exit-code
+
+      - name: Upload simulated summaries and hashes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: simulated-runs-${{ matrix.os }}-py${{ matrix.python }}
+          path: |
+            runs/summary-*/
+            runs/*/hashes.json
+            runs/tight/*/hashes.json
+          if-no-files-found: ignore
+
+  lean:
+    # Optional; runs only when dispatched by hand.
+    # The elan, Lean toolchain and Mathlib pins below are unverified; check
+    # them before the first dispatch.
+    name: lean fixtures (optional, manual dispatch)
+    if: github.event_name == 'workflow_dispatch' && inputs.lean
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      PY: python -X utf8 -B
+      ELAN_VERSION: v3.1.1
+      # SHA-256 of elan-init.sh at ELAN_VERSION. Empty, so the install step
+      # refuses to run: fill it in (and preferably pin ELAN_VERSION to a
+      # 40-hex commit) before enabling this job.
+      ELAN_INIT_SHA256: ""
+      LEAN_TOOLCHAIN: leanprover/lean4:v4.15.0
+      # The Mathlib tag meant to match the toolchain (unverified). The
+      # resolved 40-hex commit is read from lake-manifest.json into the
+      # toolchain record.
+      MATHLIB_REV: v4.15.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install elan (no default toolchain; installer checked against ELAN_INIT_SHA256)
+        run: |
+          if [ -z "$ELAN_INIT_SHA256" ]; then
+            echo "ELAN_INIT_SHA256 is empty: pin the SHA-256 of elan-init.sh before enabling the lean job." >&2
+            exit 1
+          fi
+          curl -sSfL "https://raw.githubusercontent.com/leanprover/elan/${ELAN_VERSION}/elan-init.sh" -o "$RUNNER_TEMP/elan-init.sh"
+          echo "${ELAN_INIT_SHA256}  $RUNNER_TEMP/elan-init.sh" | sha256sum -c -
+          bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Write the pinned Lake project outside the checkout
+        run: $PY .github/scripts/lean_fixture_check.py prepare --out "$RUNNER_TEMP/lean-project" --toolchain "$LEAN_TOOLCHAIN" --mathlib-rev "$MATHLIB_REV"
+
+      - name: Fetch Mathlib, download its build cache, build RsiLean.Common
+        working-directory: ${{ runner.temp }}/lean-project
+        run: |
+          lake update
+          lake exe cache get
+          lake build RsiLean
+
+      - name: Send the reproducible references and the native_decide trap through LeanVerifier
+        run: |
+          cd "$RUNNER_TEMP/lean-project"
+          LEAN_EXE="$(elan which lean)"
+          LEAN_PATH_LAKE="$(lake env printenv LEAN_PATH)"
+          cd "$GITHUB_WORKSPACE"
+          # 16 GiB address-space cap: the 4 GiB default may be too small for import Mathlib.
+          # LeanVerifier also sets RLIMIT_NPROC 64, which on Linux counts every process
+          # and thread of the runner account; if Lean cannot start threads, check it first.
+          $PY .github/scripts/lean_fixture_check.py check \
+            --project "$RUNNER_TEMP/lean-project" --lean "$LEAN_EXE" --lean-path "$LEAN_PATH_LAKE" \
+            --report "$RUNNER_TEMP/lean-report" --timeout-s 300 --memory-bytes 17179869184
+
+      - name: Upload the Lean report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: lean-report
+          path: ${{ runner.temp }}/lean-report/lean_report.json
+          if-no-files-found: ignore
+
+      - name: Unchanged checkout
+        run: test -z "$(git status --porcelain --untracked-files=all)"

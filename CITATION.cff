@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+type: software
+title: "rsi-lean"
+version: "0.1.0"
+license: MIT
+authors:
+  - name: "The rsi-lean authors"
+abstract: >-
+  rsi-lean is an offline experiment harness written in Python, using the
+  standard library only. It freezes a run manifest of input digests, seeds,
+  budget and action menu. It writes append-only JSONL event logs with stable
+  event ids, and runs four selection arms over 34 small Lean 4 fixture tasks
+  (11 train, 4 dev, 6 held-out and 13 same-source variants) under a
+  deterministic fake clock. An independent checker examines every proof
+  artifact. The harness replays logs offline against invariants and writes
+  paired summaries. In this version, stage fixture_fake_clock, every
+  outcome is simulated. The pinned-Lean verifier is included but has not
+  been run, and the Lean fixtures are unchecked.
+keywords:
+  - Lean 4
+  - experiment harness
+  - deterministic simulation
+  - append-only logs
+  - paired comparison

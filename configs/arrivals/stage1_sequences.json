@@ -1,0 +1,865 @@
+{
+  "schema_version": "rsi-lean/0.1.0",
+  "sequences": [
+    {
+      "seq_id": "seq_00",
+      "arrivals": [
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_piles_03",
+          "phase": "train",
+          "arrival_ns": 0,
+          "deadline_ns": 80000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_frob_01",
+          "phase": "train",
+          "arrival_ns": 400000000,
+          "deadline_ns": 480000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_affine_01",
+          "phase": "train",
+          "arrival_ns": 700000000,
+          "deadline_ns": 780000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_frob_03",
+          "phase": "train",
+          "arrival_ns": 1100000000,
+          "deadline_ns": 1180000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_frob_02",
+          "phase": "train",
+          "arrival_ns": 1400000000,
+          "deadline_ns": 1480000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_piles_02",
+          "phase": "train",
+          "arrival_ns": 1500000000,
+          "deadline_ns": 1580000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_affine_02",
+          "phase": "train",
+          "arrival_ns": 1700000000,
+          "deadline_ns": 1780000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_ring_01",
+          "phase": "train",
+          "arrival_ns": 2000000000,
+          "deadline_ns": 2080000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_ring_02",
+          "phase": "train",
+          "arrival_ns": 2300000000,
+          "deadline_ns": 2380000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_affine_03",
+          "phase": "train",
+          "arrival_ns": 2600000000,
+          "deadline_ns": 2680000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "tr_piles_01",
+          "phase": "train",
+          "arrival_ns": 2900000000,
+          "deadline_ns": 2980000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_piles_zmod_01",
+          "phase": "eval",
+          "arrival_ns": 4900000000,
+          "deadline_ns": 4980000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "ho_det_02",
+          "phase": "eval",
+          "arrival_ns": 5100000000,
+          "deadline_ns": 5180000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_affine_02",
+          "phase": "eval",
+          "arrival_ns": 5200000000,
+          "deadline_ns": 5280000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_frob_units_01",
+          "phase": "eval",
+          "arrival_ns": 5600000000,
+          "deadline_ns": 5680000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "ho_orbit_02",
+          "phase": "eval",
+          "arrival_ns": 5700000000,
+          "deadline_ns": 5780000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "ho_det_01",
+          "phase": "eval",
+          "arrival_ns": 5900000000,
+          "deadline_ns": 5980000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "ho_norm_02",
+          "phase": "eval",
+          "arrival_ns": 6100000000,
+          "deadline_ns": 6180000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_sq_cube_02",
+          "phase": "eval",
+          "arrival_ns": 6400000000,
+          "deadline_ns": 6480000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "ho_norm_01",
+          "phase": "eval",
+          "arrival_ns": 6500000000,
+          "deadline_ns": 6580000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_piles_zmod_02",
+          "phase": "eval",
+          "arrival_ns": 6600000000,
+          "deadline_ns": 6680000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_ring_diffsq_01",
+          "phase": "eval",
+          "arrival_ns": 7000000000,
+          "deadline_ns": 7080000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_frob_consec_02",
+          "phase": "eval",
+          "arrival_ns": 7300000000,
+          "deadline_ns": 7380000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_sq_cube_01",
+          "phase": "eval",
+          "arrival_ns": 7700000000,
+          "deadline_ns": 7780000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_piles_02",
+          "phase": "eval",
+          "arrival_ns": 7900000000,
+          "deadline_ns": 7980000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_frob_consec_01",
+          "phase": "eval",
+          "arrival_ns": 8200000000,
+          "deadline_ns": 8280000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_affine_01",
+          "phase": "eval",
+          "arrival_ns": 8600000000,
+          "deadline_ns": 8680000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "ho_orbit_01",
+          "phase": "eval",
+          "arrival_ns": 9000000000,
+          "deadline_ns": 9080000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_frob_units_02",
+          "phase": "eval",
+          "arrival_ns": 9300000000,
+          "deadline_ns": 9380000000
+        },
+        {
+          "seq_id": "seq_00",
+          "task_id": "diag_piles_01",
+          "phase": "eval",
+          "arrival_ns": 9700000000,
+          "deadline_ns": 9780000000
+        }
+      ]
+    },
+    {
+      "seq_id": "seq_01",
+      "arrivals": [
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_piles_02",
+          "phase": "train",
+          "arrival_ns": 0,
+          "deadline_ns": 80000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_piles_03",
+          "phase": "train",
+          "arrival_ns": 400000000,
+          "deadline_ns": 480000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_affine_01",
+          "phase": "train",
+          "arrival_ns": 700000000,
+          "deadline_ns": 780000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_piles_01",
+          "phase": "train",
+          "arrival_ns": 800000000,
+          "deadline_ns": 880000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_frob_01",
+          "phase": "train",
+          "arrival_ns": 1100000000,
+          "deadline_ns": 1180000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_affine_03",
+          "phase": "train",
+          "arrival_ns": 1400000000,
+          "deadline_ns": 1480000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_ring_01",
+          "phase": "train",
+          "arrival_ns": 1800000000,
+          "deadline_ns": 1880000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_frob_02",
+          "phase": "train",
+          "arrival_ns": 1900000000,
+          "deadline_ns": 1980000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_frob_03",
+          "phase": "train",
+          "arrival_ns": 2100000000,
+          "deadline_ns": 2180000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_affine_02",
+          "phase": "train",
+          "arrival_ns": 2200000000,
+          "deadline_ns": 2280000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "tr_ring_02",
+          "phase": "train",
+          "arrival_ns": 2300000000,
+          "deadline_ns": 2380000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_frob_consec_01",
+          "phase": "eval",
+          "arrival_ns": 4300000000,
+          "deadline_ns": 4380000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_affine_02",
+          "phase": "eval",
+          "arrival_ns": 4600000000,
+          "deadline_ns": 4680000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "ho_orbit_01",
+          "phase": "eval",
+          "arrival_ns": 4800000000,
+          "deadline_ns": 4880000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_sq_cube_02",
+          "phase": "eval",
+          "arrival_ns": 5100000000,
+          "deadline_ns": 5180000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_piles_zmod_02",
+          "phase": "eval",
+          "arrival_ns": 5300000000,
+          "deadline_ns": 5380000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_sq_cube_01",
+          "phase": "eval",
+          "arrival_ns": 5600000000,
+          "deadline_ns": 5680000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "ho_norm_01",
+          "phase": "eval",
+          "arrival_ns": 5700000000,
+          "deadline_ns": 5780000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "ho_det_02",
+          "phase": "eval",
+          "arrival_ns": 6100000000,
+          "deadline_ns": 6180000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "ho_orbit_02",
+          "phase": "eval",
+          "arrival_ns": 6400000000,
+          "deadline_ns": 6480000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_frob_consec_02",
+          "phase": "eval",
+          "arrival_ns": 6600000000,
+          "deadline_ns": 6680000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_piles_02",
+          "phase": "eval",
+          "arrival_ns": 6900000000,
+          "deadline_ns": 6980000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_piles_zmod_01",
+          "phase": "eval",
+          "arrival_ns": 7200000000,
+          "deadline_ns": 7280000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_affine_01",
+          "phase": "eval",
+          "arrival_ns": 7400000000,
+          "deadline_ns": 7480000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_piles_01",
+          "phase": "eval",
+          "arrival_ns": 7600000000,
+          "deadline_ns": 7680000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "ho_det_01",
+          "phase": "eval",
+          "arrival_ns": 8000000000,
+          "deadline_ns": 8080000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "ho_norm_02",
+          "phase": "eval",
+          "arrival_ns": 8400000000,
+          "deadline_ns": 8480000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_ring_diffsq_01",
+          "phase": "eval",
+          "arrival_ns": 8700000000,
+          "deadline_ns": 8780000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_frob_units_02",
+          "phase": "eval",
+          "arrival_ns": 8800000000,
+          "deadline_ns": 8880000000
+        },
+        {
+          "seq_id": "seq_01",
+          "task_id": "diag_frob_units_01",
+          "phase": "eval",
+          "arrival_ns": 8900000000,
+          "deadline_ns": 8980000000
+        }
+      ]
+    },
+    {
+      "seq_id": "seq_02",
+      "arrivals": [
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_piles_02",
+          "phase": "train",
+          "arrival_ns": 0,
+          "deadline_ns": 80000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_frob_01",
+          "phase": "train",
+          "arrival_ns": 400000000,
+          "deadline_ns": 480000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_affine_01",
+          "phase": "train",
+          "arrival_ns": 800000000,
+          "deadline_ns": 880000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_ring_01",
+          "phase": "train",
+          "arrival_ns": 1200000000,
+          "deadline_ns": 1280000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_affine_03",
+          "phase": "train",
+          "arrival_ns": 1600000000,
+          "deadline_ns": 1680000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_piles_03",
+          "phase": "train",
+          "arrival_ns": 1900000000,
+          "deadline_ns": 1980000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_piles_01",
+          "phase": "train",
+          "arrival_ns": 2000000000,
+          "deadline_ns": 2080000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_ring_02",
+          "phase": "train",
+          "arrival_ns": 2100000000,
+          "deadline_ns": 2180000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_affine_02",
+          "phase": "train",
+          "arrival_ns": 2400000000,
+          "deadline_ns": 2480000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_frob_02",
+          "phase": "train",
+          "arrival_ns": 2500000000,
+          "deadline_ns": 2580000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "tr_frob_03",
+          "phase": "train",
+          "arrival_ns": 2600000000,
+          "deadline_ns": 2680000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_sq_cube_01",
+          "phase": "eval",
+          "arrival_ns": 4600000000,
+          "deadline_ns": 4680000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "ho_orbit_02",
+          "phase": "eval",
+          "arrival_ns": 4700000000,
+          "deadline_ns": 4780000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "ho_orbit_01",
+          "phase": "eval",
+          "arrival_ns": 5100000000,
+          "deadline_ns": 5180000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_frob_units_01",
+          "phase": "eval",
+          "arrival_ns": 5500000000,
+          "deadline_ns": 5580000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "ho_det_01",
+          "phase": "eval",
+          "arrival_ns": 5800000000,
+          "deadline_ns": 5880000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_sq_cube_02",
+          "phase": "eval",
+          "arrival_ns": 5900000000,
+          "deadline_ns": 5980000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "ho_norm_02",
+          "phase": "eval",
+          "arrival_ns": 6000000000,
+          "deadline_ns": 6080000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_frob_consec_01",
+          "phase": "eval",
+          "arrival_ns": 6100000000,
+          "deadline_ns": 6180000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_piles_01",
+          "phase": "eval",
+          "arrival_ns": 6300000000,
+          "deadline_ns": 6380000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_frob_consec_02",
+          "phase": "eval",
+          "arrival_ns": 6600000000,
+          "deadline_ns": 6680000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "ho_det_02",
+          "phase": "eval",
+          "arrival_ns": 6700000000,
+          "deadline_ns": 6780000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_affine_02",
+          "phase": "eval",
+          "arrival_ns": 6900000000,
+          "deadline_ns": 6980000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_piles_zmod_02",
+          "phase": "eval",
+          "arrival_ns": 7100000000,
+          "deadline_ns": 7180000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "ho_norm_01",
+          "phase": "eval",
+          "arrival_ns": 7300000000,
+          "deadline_ns": 7380000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_ring_diffsq_01",
+          "phase": "eval",
+          "arrival_ns": 7700000000,
+          "deadline_ns": 7780000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_frob_units_02",
+          "phase": "eval",
+          "arrival_ns": 7800000000,
+          "deadline_ns": 7880000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_piles_zmod_01",
+          "phase": "eval",
+          "arrival_ns": 8100000000,
+          "deadline_ns": 8180000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_affine_01",
+          "phase": "eval",
+          "arrival_ns": 8500000000,
+          "deadline_ns": 8580000000
+        },
+        {
+          "seq_id": "seq_02",
+          "task_id": "diag_piles_02",
+          "phase": "eval",
+          "arrival_ns": 8800000000,
+          "deadline_ns": 8880000000
+        }
+      ]
+    },
+    {
+      "seq_id": "seq_03",
+      "arrivals": [
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_frob_02",
+          "phase": "train",
+          "arrival_ns": 0,
+          "deadline_ns": 80000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_frob_01",
+          "phase": "train",
+          "arrival_ns": 400000000,
+          "deadline_ns": 480000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_piles_02",
+          "phase": "train",
+          "arrival_ns": 800000000,
+          "deadline_ns": 880000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_affine_02",
+          "phase": "train",
+          "arrival_ns": 900000000,
+          "deadline_ns": 980000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_affine_01",
+          "phase": "train",
+          "arrival_ns": 1200000000,
+          "deadline_ns": 1280000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_affine_03",
+          "phase": "train",
+          "arrival_ns": 1300000000,
+          "deadline_ns": 1380000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_ring_02",
+          "phase": "train",
+          "arrival_ns": 1400000000,
+          "deadline_ns": 1480000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_frob_03",
+          "phase": "train",
+          "arrival_ns": 1500000000,
+          "deadline_ns": 1580000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_piles_03",
+          "phase": "train",
+          "arrival_ns": 1600000000,
+          "deadline_ns": 1680000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_piles_01",
+          "phase": "train",
+          "arrival_ns": 1800000000,
+          "deadline_ns": 1880000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "tr_ring_01",
+          "phase": "train",
+          "arrival_ns": 2100000000,
+          "deadline_ns": 2180000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_ring_diffsq_01",
+          "phase": "eval",
+          "arrival_ns": 4100000000,
+          "deadline_ns": 4180000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_affine_02",
+          "phase": "eval",
+          "arrival_ns": 4200000000,
+          "deadline_ns": 4280000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_frob_units_01",
+          "phase": "eval",
+          "arrival_ns": 4600000000,
+          "deadline_ns": 4680000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_piles_zmod_01",
+          "phase": "eval",
+          "arrival_ns": 5000000000,
+          "deadline_ns": 5080000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "ho_norm_02",
+          "phase": "eval",
+          "arrival_ns": 5400000000,
+          "deadline_ns": 5480000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "ho_det_02",
+          "phase": "eval",
+          "arrival_ns": 5600000000,
+          "deadline_ns": 5680000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_affine_01",
+          "phase": "eval",
+          "arrival_ns": 5800000000,
+          "deadline_ns": 5880000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "ho_orbit_02",
+          "phase": "eval",
+          "arrival_ns": 6200000000,
+          "deadline_ns": 6280000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_frob_consec_02",
+          "phase": "eval",
+          "arrival_ns": 6600000000,
+          "deadline_ns": 6680000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_frob_units_02",
+          "phase": "eval",
+          "arrival_ns": 6800000000,
+          "deadline_ns": 6880000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_piles_01",
+          "phase": "eval",
+          "arrival_ns": 6900000000,
+          "deadline_ns": 6980000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_piles_02",
+          "phase": "eval",
+          "arrival_ns": 7200000000,
+          "deadline_ns": 7280000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_piles_zmod_02",
+          "phase": "eval",
+          "arrival_ns": 7600000000,
+          "deadline_ns": 7680000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_frob_consec_01",
+          "phase": "eval",
+          "arrival_ns": 7900000000,
+          "deadline_ns": 7980000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "ho_orbit_01",
+          "phase": "eval",
+          "arrival_ns": 8100000000,
+          "deadline_ns": 8180000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "ho_norm_01",
+          "phase": "eval",
+          "arrival_ns": 8400000000,
+          "deadline_ns": 8480000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_sq_cube_02",
+          "phase": "eval",
+          "arrival_ns": 8800000000,
+          "deadline_ns": 8880000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "diag_sq_cube_01",
+          "phase": "eval",
+          "arrival_ns": 9100000000,
+          "deadline_ns": 9180000000
+        },
+        {
+          "seq_id": "seq_03",
+          "task_id": "ho_det_01",
+          "phase": "eval",
+          "arrival_ns": 9200000000,
+          "deadline_ns": 9280000000
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "task_id": "diag_affine_01",
+  "semantics_version": "sim-goal-graph/0.1.0",
+  "label": "simulated",
+  "start": "g0",
+  "states": {
+    "g0": {
+      "kind": "open"
+    },
+    "g1": {
+      "kind": "open_inv"
+    },
+    "g2": {
+      "kind": "open_step"
+    },
+    "gc": {
+      "kind": "closed"
+    },
+    "gs": {
+      "kind": "stuck"
+    }
+  },
+  "inapplicable_cost_ns": 3000000,
+  "edges": [
+    {
+      "from": "g0",
+      "action_id": "inv_intro",
+      "match": {
+        "q": "mod",
+        "Q": "fun y : ℕ => y % 7",
+        "T": "ℕ",
+        "f": "fun y : ℕ => y + 14"
+      },
+      "to": "g1",
+      "cost_ns": 8000000,
+      "lean_basis": "reference"
+    },
+    {
+      "from": "g1",
+      "action_id": "inv_step",
+      "match": {
+        "unfold": "dsimp only",
+        "tac": "omega"
+      },
+      "to": "g2",
+      "cost_ns": 8000000,
+      "lean_basis": "reference"
+    },
+    {
+      "from": "g2",
+      "action_id": "inv_conclude",
+      "match": {
+        "f": "fun y : ℕ => y + 14",
+        "Q": "fun y : ℕ => y % 7",
+        "x": "x"
+      },
+      "to": "gc",
+      "cost_ns": 6000000,
+      "lean_basis": "reference"
+    },
+    {
+      "from": "g0",
+      "action_id": "simp_close",
+      "match": {},
+      "to": "gs",
+      "cost_ns": 25000000,
+      "lean_basis": "modeled"
+    },
+    {
+      "from": "g0",
+      "action_id": "induction_simp",
+      "match": {},
+      "to": "gs",
+      "cost_ns": 30000000,
+      "lean_basis": "modeled"
+    }
+  ],
+  "reference_path": [
+    0,
+    1,
+    2
+  ],
+  "reference_reachable": true,
+  "cost_basis": "modeled",
+  "note": "Hidden fixture ground truth for the fake-clock simulator. 'reference' edges mirror Solution.lean; 'modeled' edges are unchecked claims about Lean."
+}

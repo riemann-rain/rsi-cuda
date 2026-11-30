@@ -1,0 +1,18 @@
+runs/
+__pycache__/
+# build outputs and local virtual environments
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+# the build directory of a local Lake project
+.lake/
+# editor settings and operating-system files
+.idea/
+.vscode/
+Thumbs.db
+desktop.ini
+.DS_Store
+# local configs, such as the stage-2 toolchain config (absolute paths; never commit)
+configs/*.local.json

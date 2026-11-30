@@ -1,0 +1,866 @@
+# Architecture: requirements to code
+
+This page restates the requirements that stage `fixture_fake_clock`
+implements and maps each one to the code and tests that implement it. The
+requirements come in three groups:
+
+- five core requirements (section 1): a frozen manifest and append-only
+  logs; an independent verifier and a deterministic fake clock whose results
+  never share an evidence label, with event deduplication and distinct
+  attempt states; Lean fixtures with separate splits, hidden references and
+  no reusable answers; the entry points with paired statistics, cost and
+  timeout reporting, tests T01-T18 and reproduction checks; and the
+  documentation of the commands, the status and the known gaps;
+- the modules, data objects, verification and learning rules, arms,
+  statistics, entry points, tests and milestones that carry them
+  (sections 2-10);
+- the experiment contract, [docs/experiment_contract.json](experiment_contract.json)
+  (section 11).
+
+Every requirement is restated on this page, so no other document is needed
+to read it. The choices this repository makes where a requirement leaves
+room, or where it does not meet a requirement as stated, are listed with
+their reasons in section 12. What is not implemented is listed in
+section 13, and the known risks for the first Lean run in section 14. The
+status words below have these meanings:
+
+- **done**: implemented and covered by tests.
+- **written, not run**: code exists, but this stage does not run its target
+  (Lean): stage `fixture_fake_clock` uses no Lean toolchain, so the code is
+  unverified against Lean.
+- **not implemented**: only an extension point exists, or nothing at all.
+
+Every outcome in this repository is simulated (stage `fixture_fake_clock`).
+Outcome counts quoted on this page are simulated fixture outcomes copied from
+the summaries that the README commands write (`runs/summary-fixed`,
+`runs/summary-alt`, `runs/summary-tight`); they are pipeline checks, not
+results.
+
+## 1. Requirements
+
+| # | requirement | where | status |
+|---|---|---|---|
+| 1 | Frozen manifest: input SHA, environment, seed, budget, action set, model sampling parameters | `rsi/manifest.py` (`build_manifest`, `write_manifest`, `validate_manifest_file`), `schema.RunManifest`. Digests cover the code, fixtures, config, arrivals and family split. Stage 1 has no model: `model.kind = "none"`, `sampling = null`. | done |
+| 1 | Append-only JSONL | `rsi/events.py`: `JsonlWriter`, `EventLog` and `RecordStore`. Lines are canonical JSON with LF; floats are rejected; a torn tail is recovered by truncation. | done |
+| 2 | Independent verifier and deterministic fake clock whose results never share an evidence label | `verifier.SimVerifier` (`sim_check` / `sim_recheck`) and `verifier.LeanVerifier` (`lean_kernel` / `lean_recheck`). The simulator's own claims carry `sim_attempt`. Macro admission certificates also come from the verifier (section 4). `replay.FakeClock` uses clock domain `fake`, which is not a label. `schema.Certificate.validate` and `assert_single_evidence_family` refuse mixtures. | done (Lean side: written, not run) |
+| 2 | Event deduplication and time versions | Covered by four mechanisms: <ul><li>`EventLog` dedups on `event_id`, and different content raises `ReplayDivergence`;</li><li>`FeedbackLedger` dedups on (consumer, feedback event id);</li><li>`EvidenceIndex` and the per-sequence index versions handle visibility, and replay invariant I3 checks in runs that every id an index version adds was committed no later than it became visible;</li><li>`schema.assert_visible` enforces `visible_ns <= decision_ns`.</li></ul> | done |
+| 2 | Pending / not_attempted / stopped (cancelled, timed_out) / rejected kept distinct | `schema.ATTEMPT_UNOBSERVED`, `ATTEMPT_STOPPED`, `ATTEMPT_TERMINAL`, `ATTEMPT_TRANSITIONS`, `TASK_OUTCOMES`; transitions in `replay.Simulator`. Censored outcomes are zero for Y_t and unknown for correctness (`metrics.label_at`). | done |
+| 3 | Lean fixtures for local rewriting and invariants | `fixtures/`: 34 tasks over iterated maps with a conserved quantity, finite fields and residue rings `ZMod n`, a rotation action, norm forms preserved by units, products of consecutive integers, 2 x 2 determinant identities and ring identities. They come from `fixtures/_gen/generate.py`. | done (Lean text unchecked) |
+| 3 | Same-source variants listed separately | Split `diag_same_source` (13 tasks, `same_source_of` set), in two kinds (section 12, items 3 and 11): template variants of train families with new constants or a new carrier (`diag_affine_01..02`, `diag_piles_01..02`, and `diag_piles_zmod_01..02`, which were labelled held-out before), and variants of `dev_sq`, `tr_frob` and `tr_ring` in mathematical substance (`diag_sq_cube_01..02`, `diag_frob_units_01..02`, `diag_frob_consec_01..02` and `diag_ring_diffsq_01`, which were held-out tasks before). Each of them has an entry in the hand-maintained same-source registry `fixtures/expected/same_source_registry.json`. These tasks have their own table in every summary and are never pooled into an outcome row, a paired contrast or a bootstrap interval. `all_arrived` counts them, and the run-level resource totals, the macro counts and the infeasible-task list include them. They share the eval-phase prover and verifier queues with the held-out tasks, so held-out timing, and with the committed fixtures one held-out outcome, can depend on them (section 12, item 38). | done |
+| 3 | Training and held-out sets differ in source and template | `theorem.check_split` compares the author-assigned labels. `theorem.contamination_report` compares the statements and proofs themselves, and each of its structural checks is a failure: `near_neighbors` (a held-out statement whose `structure_skeleton` equals a train or dev one), `sign_only_near_neighbors` (equal once a unary minus on an atom is ignored too), `normalized_near_neighbors` (equal after `normalized_structure_skeleton`, which drops the signs of numeral operands, sorts the terms of sums and the factors of products, writes `¬ (a = b)` as `a ≠ b`, sorts the two operands of `=`, `≠` and `↔`, flattens and sorts chains of `∧` and of `∨`, writes `>` and `≥` as `<` and `≤`, and folds every numeral-only subexpression into one numeral; each statement has a key with and a key without that folding, and either may match), `same_source_near_neighbors` (a held-out statement that matches a `diag_same_source` statement or a statement in the same-source registry under the plain, the signed-constants or the normalised key; each entry names the matching comparisons in its `keys` field) and `proof_structure_overlap` (a held-out reference path of two or more steps equal to a train or dev one). Tests: `tests/test_fixture_data.py`, `tests/test_theorem.py`, T07. Roles of the held-out families: `fam_ho_det` is the control family, which closes only through the generic base action `ring_close`, the reference action of `tr_ring`; `fam_ho_norm` and `fam_ho_orbit` have reference paths that no arm can reproduce with the stage-1 binder (`binder_cannot_resolve`). In this stage no held-out family is a transfer probe: no held-out task can take a macro, because the stand-in term proposer covers only train and dev statement shapes and the base menu holds no step that only a held-out reference uses. | done; no transfer probe (section 13) |
+| 3 | Held-out reference proofs hidden | `fixtures/hidden/` is readable only through `theorem.HiddenAccess` tokens, whose purposes are allowlisted per module (`tests/test_boundaries.py`). This hides the proofs from routers and proposers inside a run. They are not hidden from readers of the repository. The reference proofs of `diag_same_source` tasks are hidden in the same way. No base action reproduces an eval-phase (held-out or diag) reference body other than a bare generic tactic (`decide`, `ring`, listed as `generic_bodies`): `contamination_report` renders every slotted action template on each eval-phase task's view and also matches each template with its slots as wildcards (`proof_leaks`), and it fails an eval-phase reference that is a single base action no train or dev reference uses (`single_unused_base_action`). | done |
+| 3 | Original answers not reusable | Three checks: <ul><li>certificates bind the theorem fingerprint and the environment;</li><li>goal-graph edges match on the binding derived from the target (`binding_mismatch`);</li><li>`theorem.check_answer_reuse`, called by the verifier, rejects a reused concrete answer (`answer_reuse`). Runs supply the map of accepted texts, so the rule is active in runs (section 4).</li></ul> | done |
+| 4 | `run-arm` (A0-A3) and `summarize` | `rsi/cli.py`; `replay.run_arm` / `run_pair`; `metrics.summarize`. | done |
+| 4 | Paired gains and losses, by family and over all arrivals | `metrics.paired` (pairs keyed by (seq_id, task_id)) on held-out, train and all independent arrivals (train + held-out), each also by family. `diag_same_source` has its own outcome table and no contrast. The required metric `all_arrived` counts every arrival, diag included. | done |
+| 4 | Cold and hot cost | `resource.ColdHotCache`, `CostModel`; `metrics.cold_hot_costs`. | done |
+| 4 | Timeout negatives | `metrics.timeout_negatives` on train + held-out, per arm and family: `late_checked` (deadline miss, checked late: Y_t = 0, correctness positive) in its own column, and the censored kinds `timed_out`, `cancelled`, `not_attempted` and `pending` kept separate. With `configs/stage1.json` every censored kind is 0 for every arm, with each seed set (simulated); `configs/stage1_tight.json` produces `timed_out` and `cancelled` on real fixtures. | done |
+| 4 | T01-T18 | `tests/test_acceptance.py`, one method per ID (section 9). | done |
+| 4 | Two fixed-seed reproductions with identical decision/event hashes, host metadata excluded | `run-arm --repeat 2` for seed sets `fixed` and `alt`, and for `configs/stage1_tight.json`; `replay.run_hashes`; AC1. The CI also compares the record files byte for byte. | done |
+| 5 | Documentation: file tree, rerun commands, success and failure logs, what is written and what is verified, known gaps | `README.md` (commands, run times, status, known gaps, reference values) and this page (gaps). Run logs are not committed: `runs/` is ignored. | done for docs; logs are produced by rerunning |
+
+Constraints that hold throughout:
+
+| constraint | where |
+|---|---|
+| No external services, no network, no arbitrary shell | `tests/test_boundaries.py`: `subprocess`, and any import of `ctypes`, only in `rsi/verifier.py`; no `shell=True`, `os.system`, `os.popen`, `eval`, `exec`, `pickle`, sockets, URL clients, `importlib`, `__import__` or numpy in `rsi/`. |
+| Clean repository text | `tests/test_boundaries.py`: every text file (`.yml`, `.yaml` and `.cff` files included) outside `runs/`, `__pycache__/`, `.git/`, the build outputs `build/`, `dist/` and `*.egg-info/`, and a `.venv/` virtual environment (skipped at any depth and not entered) is UTF-8 without BOM, with LF line endings and a final newline, and holds no absolute local path and no build-process note. The note patterns ignore case, except in the two label words and the abbreviation: one of the document words design, report, spec, specification, plan or brief (optionally plural) followed on the same line, within 40 characters, by section or `§` and then a digit; the word design followed by a number; `§` and a number followed by of the and a document word; the word review or fix followed by round, or security followed by review; the label word Owner or Spec with a colon, at the start of a line (after optional spaces and an optional run of `#`, `>`, `*`, `-` or `//`) or after `#` or `//` on it; the capital letters P and R written together as a whole word, with or without a plural s (capitals only); and the word pull, then whitespace (line breaks included), then request or requests (the workflow trigger name, which joins the two words with an underscore, does not match). The build-note check skips `tests/test_boundaries.py`, which holds the patterns; `SECURITY.md` gives each pattern in full. An optional check, which runs only when `RSI_LEAN_DENY_FILE` names a word file kept outside the repository and is skipped otherwise, fails when one of its words occurs in a text file or a file path outside the skipped directories: a word of letters, digits, `_` and `-` must equal a whole token or a part of one, split at `_` and `-`, between a lower-case and an upper-case letter, before the capital that starts a capitalised word after a run of capitals (`HTTPServer` gives `HTTP` and `Server`), and between a letter and a digit, never a substring; any other word matches as a substring, ignoring case; a failure names the file, the line and the deny-file line number, never the word (`SECURITY.md`). |
+| No claim of verified recursive improvement | Three mechanisms: <ul><li>`schema.SIMULATED_BANNER` is the first line of `summary.md`;</li><li>the summary has a `not_claimed` list;</li><li>`metrics.lint_summary_text` is run by the tests.</li></ul> |
+| Simulated outcomes never presented as results | The labels `sim_*` and `simulated: true`; the banner on every command that prints outcomes. |
+
+## 2. Modules
+
+| module | role | file | status |
+|---|---|---|---|
+| manifest | freeze toolchain, base library, budget, inputs, randomisation | `rsi/manifest.py` | done |
+| schema | strict data contract and event versions | `rsi/schema.py` | done |
+| events | append-only, batch commit, idempotency keys, retrieval visibility | `rsi/events.py` | done |
+| theorem | target normalisation, hidden certificates, splits, contamination checks | `rsi/theorem.py` | done |
+| proposer | restricted macro candidates from training traces | `rsi/proposer.py` | done |
+| verifier | fixed local Lean sandbox with allowlist only | `rsi/verifier.py` | `SimVerifier` done; `LeanVerifier` written, not run (fixed argv, fixed-menu text and process limits; the process is not sandboxed, see `SECURITY.md`) |
+| router | FixedLive / OnlineFixedMenu / GrowLibrary | `rsi/router.py` | A0-A3 done; A4 not implemented |
+| resource | queues, memory, data movement, GPU/CPU metering | `rsi/resource.py` | done on the fake clock; GPU, device and peak-memory metrics not measured |
+| replay | controllable clock, event replay, offline diagnosis | `rsi/replay.py` | done |
+| metrics | intent-to-treat, paired, by-family, frontier | `rsi/metrics.py` | done; `frontier` rows only, no plot |
+| (command line) | the five entry points | `rsi/cli.py`, `rsi/__main__.py` | done |
+
+## 3. Data objects
+
+All objects are dataclasses in `rsi/schema.py`. JSON is `to_dict()`, hashes
+are SHA-256 of canonical JSON, and identifiers are `stable_id(prefix, ...)`.
+No floats appear in any hashed record: probabilities are exact `"n/d"`
+strings, and times are integer nanoseconds.
+
+| object | class | stored in | notes |
+|---|---|---|---|
+| RunManifest | `RunManifest` | `manifest.json` | All contract `manifest_keys` are present. Paired manifests differ only in factor fields (`non_factor_diff`). |
+| Task | `Task` | `fixtures/catalog.json` | Split, source/template/family/operation/variant groups, hashes, `references_hidden`, `lean_status`. |
+| Candidate | `Candidate` | `library.jsonl` (`candidate`) | Entry (I), transform (T), exit (O), contract (C), scope (S), slots, parent traces, rule version. |
+| Certificate | `Certificate` | `certificates.jsonl` | Verdict, labels, `simulated`, dependency ids; macro provenance (`used_macro_id`, `macro_certificate_id`, `origin_trace_ids`). A macro admission certificate is the verifier's aggregate of its own accepted gate checks: subject `macro_gate`, no task, diagnostic kind `aggregate_of_gate_checks`. |
+| Decision | `Decision` | `decisions.jsonl` | Menu, exclusions with reasons, full probability table, chosen action and binding, visible evidence ids, budget (`budget_remaining_ns`: the time left to the grace horizon), planning time. |
+| Feedback | `Feedback` | `feedback.jsonl` | One per attempt outcome. Generated / checked / effective times; reward 1, 0 or null (censored); `writeback`. |
+| PublishedMacro | `PublishedMacro` | `library.jsonl` (`macro`) | Admission certificate, origin traces, gate summary, index version, persist and visible times, revoked version. |
+| supporting | `Step`, `Artifact`, `TaskArrival`, `TaskView`, `AttemptRecord`, `MetricValue` | `artifacts.jsonl`, `attempts.jsonl`, `configs/arrivals/stage1_sequences.json`, summaries | `TaskView` carries no split, family, source, template or reference. |
+
+## 4. Attempt state machine and verification gate
+
+| rule | where |
+|---|---|
+| created -> queued -> running -> one terminal state; not_attempted and pending kept apart | `schema.ATTEMPT_TRANSITIONS`, `check_attempt_transition`; replay invariant I5 |
+| A task-level deadline miss is separate from attempt-level censoring | `task_deadline` and `task_closed` events; `metrics.label_at`; T05 |
+| Old evidence holds only for its own (environment, goal) | the certificate binds `env_fingerprint` and `theorem_fingerprint`; `Certificate.is_valid_in`; T01. On the Lean path the executable digest, the `.olean` tree digest and `Common.lean` are checked again before every launch (`infra_error` with `toolchain_missing` or `env_changed`). |
+| The target is rebuilt from the fixture, never imported from the candidate | `SimVerifier` and `LeanVerifier.precheck` rebuild from `TaskSpec` (`wrong_goal`); `LeanVerifier.build_check_file` copies the statement; `LeanVerifier.precheck` also requires the fixed-menu rendering with target-derived bindings (`artifact_inconsistent`) and refuses macro steps (`not_allowlisted`) |
+| Unfinished goals, `sorry`, `admit` and extra axioms are rejected | `verifier.lexical_trust_check` (`forbidden_token`, `not_allowlisted`); `ALLOWED_AXIOMS`; the `#print axioms` parse (`forbidden_axiom`); T12, AC2; the axiom list is read only from the information message at the `#print axioms` line (`lean_error` otherwise) |
+| Results only from the trusted verifier | `proved` and `kernel_reject` are reachable only from `pending` through a verifier verdict. The macro admission certificate is produced by the verifier too (`SimVerifier.admission_certificate`, `LeanVerifier.admission_certificate`) as the aggregate of its own accepted gate certificates; the simulator checks it and never builds or edits it; replay invariant I9 |
+| Re-check in a process that took no part in generation | Lean: a second process in a fresh directory (written, not run). Stage 1: a fresh `SimVerifier` instance. |
+| New evidence enters the index only after a durable commit | `evidence_committed` is the ACK; `EvidenceIndex.publish` refuses uncommitted ids; T04. In runs, replay invariant I3 checks that every id an `index_version_visible` event adds (for a macro, its admission certificate) has an `evidence_committed` event in the same sequence with `commit_ns <= visible_ns`. |
+| Feedback dedup by event identity, not proof text | `FeedbackLedger.consume`; T03, AC3 |
+| A concrete answer accepted for another statement is not reused | `theorem.check_answer_reuse` in `SimVerifier.check` and `LeanVerifier.verify` (`answer_reuse`, unless every binding is re-derived from the target). The simulator keeps, per sequence, the first accepted task-proof certificate for each tactic text and passes a copy of that map to every check (`accepted=`). `RealRunChecks` copies train answers onto their diag variants and gets rejections. |
+
+## 5. Learner and macro extraction
+
+| rule | where |
+|---|---|
+| Interpretable bucketed Beta-Bernoulli over an explicit finite menu | `router.OnlineFixedMenuRouter` (A2). Buckets come from `configs/stage1.json` `routers.bucket_features`. |
+| Common-deadline binary reward | `Feedback.reward`: 1 proved and timely; 0 rejected, inapplicable, timed out or late; null censored. Only applied steps earn credit: with reward 1, A2 and A3 count a decision whose step(s) entered the accepted artifact as a success and a decision whose step was tried and failed as a failure; with reward 0 every decision of the attempt is a failure; null updates nothing. A macro decision is applied only when every step of its expansion entered the artifact. A1's history holds only the applied decisions of visible successes, matching the applied-only credit of A2, so A1 and A2 credit the same steps. |
+| Preset exploration rate, tie-break and safe fallback | epsilon `1/10` (exact); ties by prior rank, then action id; STOP as `safe_fallback_stop` / `no_eligible`. The A1-A3 cost filter compares an action's visible estimate with the time left to the grace horizon, `max(0, deadline_ns + late_grace_ns - now_ns)`, not with the time left to the deadline (section 12). |
+| Keep the attempted set and the selection probabilities | `Decision.menu`, `excluded`, `probabilities` |
+| Offline comparison only with support | `metrics.offline_value` raises `NotIdentifiable` when `router.support_gaps` is non-empty; T11 |
+| Macros from two different training sources, with slots and preconditions | `proposer.MacroProposer` (`normalize_trace`, `find_fragments`, `min_sources = 2`) |
+| A final training proof is never a candidate | Every binding value is normalised to `?<slot>`; candidates with concrete values are rejected (`concrete_value`). |
+| Gate on training replay and dev, never held-out | `proposer.MacroGate.plan_jobs` raises `HeldoutLeak` on eval-phase views; invariant I8; AC4 |
+| `used_macro_id` on held-out use, with ordered events | `Decision.used_macro_id`, the certificate's macro provenance; invariant I9; AC5. With the committed fixtures no held-out task can instantiate a macro: A3's accepted macro uses are 0 cross-task, 35 same-source and 0 in-split in both seed sets, and 0, 10 and 0 with `configs/stage1_tight.json` (simulated). |
+| Cross-task learning counts only held-out uses from new source groups | `proposer.macro_use_kind` and `macro_use_summary(catalog=)`; `metrics.macro_stats`, `cross_task_learning_flag`; T16 |
+| Masking replay (same task, budget and candidate, macro cut) | not implemented (arm A4) |
+| Fixture operations: finite fields, group actions, elementary algebra | `fixtures/` (see its README) |
+
+## 6. Arms
+
+| arm | class | status |
+|---|---|---|
+| A0 reset between tasks | `router.ResetRouter` | done |
+| A1 fixed live-state selector, same history visible | `router.FixedLiveRouter` | done |
+| A2 online update, fixed actions | `router.OnlineFixedMenuRouter` | done |
+| A3 verified new macro admissions | `router.GrowLibraryRouter` | done |
+| A4 macro use masked or selection frozen | `router.MaskedMacroRouter` raises `NotImplementedError` | not implemented |
+| B0/B1 physical layout | `schema.RESERVED_ARMS`; `resource.PhysicalLayout` exists only for T08 | not implemented |
+| M0/M1 updater comparison | `schema.RESERVED_ARMS`; manifest `factors` is the declaration point | not implemented |
+
+The arms share the initial material (fixtures, menu, costs, arrivals,
+seeds), never writes. In one comparison they all run from the same config
+(`configs/stage1.json`, or `configs/stage1_tight.json`); the arm is a factor
+chosen on the command line.
+
+## 7. Statistics
+
+| rule | where |
+|---|---|
+| Intent-to-treat denominators (all arrivals of the split) | `metrics.task_outcomes`, `itt_rate`; T09 |
+| Unresolved interval and no false dominance | `metrics.unresolved_interval`, `dominates`; T10 |
+| Paired differences per (seq_id, task_id); gains, losses, ties, exact mean | `metrics.paired` |
+| Cluster bootstrap by source group and by sequence, cluster counts printed, no p-values | `metrics.cluster_bootstrap` (`n_boot = 2000`, exact order statistics) |
+| Primary contrast A3 - A2 on held-out | `metrics.PRIMARY_CONTRAST`; first table in `summary.md` |
+| Pooling: separate tables for held-out, train and `diag_same_source`; a secondary row over all independent arrivals (train + held-out); diag never pooled into an outcome row, a paired contrast or a bootstrap interval | `metrics.REPORT_SPLITS`, `CONTRAST_SPLITS`, `INDEPENDENT_ARRIVALS`; `metrics.paired` refuses a pooled split that contains diag; the `pooling` block of `summary.json`. Run-level resource totals (resource vector, cold and hot cost, `verifier_cpu_ms`, `queued_ms`, `planning_ms`, `frontier`), the macro counts (which have a per-split column) and the infeasible-task list include diag tasks as well. `summary.md` also states (`metrics.SHARED_QUEUE_NOTE`) that diag and held-out tasks share the eval-phase prover and verifier queues, so held-out timing can depend on diag arrivals (section 12, item 38). |
+| `all_arrived` counts every arrival | `metrics.required_metrics`: one count per split, `independent_arrivals` (train + held-out) and `all_arrivals` (every arrival, diag included) |
+| Timeout negatives kept apart from deadline misses | `metrics.timeout_negatives`: `late_checked` column (`metrics.LATE_LABEL`) and the censored kinds (`metrics.TIMEOUT_KINDS`), on train + held-out |
+| Two seed sets × four sequences | `configs/stage1.json` `seed_sets`, `sequences` |
+| Pre-registered budget, metric, inclusion, failure handling | frozen config and arrival manifest, hashed into every manifest |
+| Required metrics with a status per metric | `metrics.required_metrics` (`measured` / `simulated` / `not_measured`) |
+| Contrast fixtures: one positive and one negative fixture per contrast | `fixtures/expected/contrast_fixtures.json` (pipeline controls, simulated, status `gap`; section 12); `tests/test_acceptance.py` `ContrastFixtures` |
+
+## 8. Entry points
+
+| entry point | implementation |
+|---|---|
+| `validate-manifest` | `cli.cmd_validate_manifest` -> `manifest.validate_manifest_file` |
+| `verify` | `cli.cmd_verify` -> `SimVerifier.verify`, or `LeanVerifier.verify` (exit 3 without a toolchain) |
+| `replay` | `cli.cmd_replay` -> `replay.replay_log` (invariants I1-I12, hash comparison; I3 includes commit before visibility, I9 requires the aggregate admission certificate) |
+| `run-arm` | `cli.cmd_run_arm` -> `replay.run_arm` / `run_pair`, `pair_mismatches`, `first_difference` |
+| `summarize` | `cli.cmd_summarize` -> `metrics.summarize` |
+
+Exit codes and arguments are listed in `README.md`.
+
+## 9. Tests T01-T18
+
+All of these live in `tests/test_acceptance.py`.
+
+| ID | method | checks |
+|---|---|---|
+| T01 | `test_T01_environment_change` | A changed environment gives `env_mismatch`; the old certificate is invalid in the new environment; the Lean precheck rejects too |
+| T02 | `test_T02_two_subscriptions` | One subscriber leaving does not cancel a shared verifier job; cancellation happens only when the last subscriber leaves and the policy says so |
+| T03 | `test_T03_dedup` | Event and feedback dedup is by identity; a reopened log appends nothing |
+| T04 | `test_T04_crash_before_ack` | A crash after `validation_finished`, before the ACK, followed by resume, equals the uninterrupted run (real fixtures); the resumed run's `host.json` has status `resumed` |
+| T05 | `test_T05_cancel` | A cancel at 50 ms on an 80 ms task: `cancelled`, y = 0, label unknown at 500 ms, reward null, posterior unchanged |
+| T06 | `test_T06_complementarity` | Single-step recall versus a two-step combination versus a macro, reported separately |
+| T07 | `test_T07_split` | A relabelled catalog crosses train/held-out; the committed catalog passes and flags its thirteen diag tasks |
+| T08 | `test_T08_layout_only` | Prefetch layout changes timing only; logical projections are identical (real fixtures) |
+| T09 | `test_T09_itt` | Intent-to-treat rates, not rates over admitted tasks |
+| T10 | `test_T10_unresolved` | Unresolved interval; no dominance from pending outcomes |
+| T11 | `test_T11_support` | Off-policy value refused without support (real fixtures for the logging side) |
+| T12 | `test_T12_trust_gate` | Wrong goal, the `native_decide` trap, an added axiom line and a wrong environment are never accepted |
+| T13 | `test_T13_visibility` | A macro is invisible before its index version; witness feedback is never available. Checked on the unit-level `EvidenceIndex`; in runs, the simulator's per-sequence index is checked by replay invariants I3 and I4 |
+| T14 | `test_T14_index_delay` | Index delay is reported separately and not charged to the deadline |
+| T15 | `test_T15_cold_path` | The cold dependency cost is always charged and never replaced by the local step cost |
+| T16 | `test_T16_one_shot_extraction` | A published but unused macro gives `not_reportable`; so does a macro used only by a diag variant and a same-source train task; a synthetic held-out use from a new source group gives `reportable_simulated`. On the real A3 run, cross-task uses are 0 and the flag is `not_reportable` |
+| T17 | `test_T17_fixed_policy_reproduces` | A fixed rule matching the learner gives `learner_gain = not_reported` |
+| T18 | `test_T18_infeasible` | Infeasible tasks are listed and stay in every denominator; no relaxed check exists |
+
+Contract acceptance, in the same file:
+
+| ID | check |
+|---|---|
+| AC1 | Eight `run_pair`s (A0-A3 × `fixed`/`alt`) with identical hashes |
+| AC2 | The verifier rejects a wrong goal, a missing proof, a changed environment and a forbidden axiom. This is checked on the stage-1 checker and on the Lean pure paths. |
+| AC3 | A duplicate-ACK replay leaves the feedback count unchanged |
+| AC4 | Held-out tasks never enter proposal or tuning |
+| AC5 | Every macro invocation is tied to an accepted certificate and to its origin traces, and its admission certificate is the verifier's aggregate of accepted train or dev gate checks, with a positive control |
+
+Further classes in the same file run on real fixture runs (simulated):
+
+| class | checks |
+|---|---|
+| `RealRunChecks` | Every accepted train artifact is copied onto each diag variant of its variant group and checked with the run's own answer-reuse map: a copy whose bindings are not all re-derived from the diag task is rejected (`answer_reuse` or `inapplicable_step`), and a copy that is exactly the binder's derivation on the diag task (a generic tactic such as `decide` with the target's own `N`) is not rejected for answer reuse; both kinds must occur. `task_closed` labels follow the checker verdict (`sim_check` for accepts, `kernel_reject` and `infra_error`; null otherwise) |
+| `ContrastFixtures` | Header and scope of `fixtures/expected/contrast_fixtures.json`; every row re-derived from fresh fixed-seed runs that read train and dev outcomes only; directions and the recorded gap |
+| `TightConfig` | `configs/stage1_tight.json` differs from `configs/stage1.json` only in `late_grace_ns` and `cancel_after_ns`, with the cancel after the grace horizon |
+| `SummaryAcceptance` | Summaries of real runs (banner, lint, pooling, `all_arrived`, timeout negatives, flags, repeat agreement), refusal of duplicate or unpaired runs, replay invariants on real runs |
+
+Other test files:
+
+- per-module tests: `test_schema`, `test_manifest`, `test_events`,
+  `test_theorem`, `test_verifier`, `test_fixture_data`, `test_resource`,
+  `test_replay`, `test_proposer`, `test_router`;
+- `test_replay_timeouts`: the verifier time limit on the fake clock
+  (section 12, item 29);
+- `test_cli`, and `test_cli_messages` (an unreadable artifact is named by
+  its path relative to the repository root, or as given when it lies
+  outside the repository; a missing config by its base name; the file of an
+  operating-system error by its path relative to the root, or by its base
+  name outside the repository; and every such message gives the system's
+  reason only, not its full message, which holds the absolute path);
+- `test_boundaries`: process, import and hidden-material boundaries, text
+  hygiene and build-process notes in every text file outside the skipped
+  directories (`runs/`, `__pycache__/`, `.git/`, `build/`, `dist/`,
+  `*.egg-info/`, `.venv/`), and the optional deny-list check
+  (`SECURITY.md`).
+
+## 10. Milestones
+
+| milestone | state |
+|---|---|
+| M1 evidence chain replayable | reached on the fake clock: replay, invariants, crash/resume, reproduction |
+| M2 fixed-library contrast fair | prepared: paired manifests, shared arrivals and common random numbers. The contrast fixtures are recorded with a gap (A2-A1 and A3-A2 have no positive train task), and real verification is missing. |
+| M3 new macro used on held-out and independently verified | not reached: no held-out task can instantiate a macro with the committed fixtures, and no Lean process runs in this stage |
+| M4 physical A/B of the same logic | not implemented |
+| M5 attribution between two updater rounds | not implemented |
+
+## 11. Experiment contract
+
+The contract is [docs/experiment_contract.json](experiment_contract.json)
+(`contract_version` `0.1.0-draft`).
+
+| contract item | where |
+|---|---|
+| `stages` | `schema.STAGES`; `IMPLEMENTED_STAGES = ("fixture_fake_clock",)` |
+| `events.required`, `events.kinds` | `schema.REQUIRED_EVENT_FIELDS`, `EVENT_KINDS`, `validate_event` |
+| ordering: no consumption of evidence with `visible_ns > decision_ns` | `schema.assert_visible` (called by `FeedbackLedger` and `EvidenceIndex`); invariant I3; T13 |
+| ordering: deduplicate feedback consumption by stable feedback event id | `FeedbackLedger.consume`; T03, AC3 |
+| ordering: no cross-host total order without calibrated clocks | times compared only within (run_id, seq_id); `clock_domain`; invariant I10 per sequence |
+| `attempt_terminal`, `attempt_unobserved` | `schema.ATTEMPT_TERMINAL`, `ATTEMPT_UNOBSERVED` |
+| `manifest_keys` | `schema.MANIFEST_KEYS`, `RunManifest.validate` |
+| `required_metrics` (20) | `metrics.required_metrics`. `gpu_ms`, `bytes_h2d`, `bytes_d2h`, `peak_hbm_bytes` and `peak_host_bytes` are `not_measured`. |
+| `arms` | section 6 |
+| `primary_contrast` | `metrics.PRIMARY_CONTRAST` |
+| `disallowed_claims` | `metrics.DISALLOWED_CLAIMS`, printed as "not claimed" lines; `lint_summary_text` |
+| `initial_acceptance` (5) | AC1-AC5 |
+
+## 12. Design choices and deviations
+
+Each entry states a choice and the reason for it. Where a choice means that
+a requirement of sections 1-11 is not met as stated, the entry says so.
+
+Fixtures and checkers:
+
+1. Contrast fixtures. `fixtures/expected/contrast_fixtures.json` lists, for
+   each contrast A1-A0, A2-A1 and A3-A2, positive and negative fixture tasks.
+   They are pipeline controls labelled simulated, not results.
+   - Selection reads train and dev outcomes only (held-out and diag outcomes
+     are skipped before they are read), so that the controls cannot be
+     chosen on eval-phase outcomes. Dev tasks never arrive, so every row is
+     a train task. A task is positive for x - y when x is timely and y is
+     not in at least 3 of the 4 sequences, and negative when the two arms'
+     outcome labels agree in all 4.
+   - Settings, declared before the first rerun and tried in this order (the
+     first one giving every contrast a positive and a negative would be
+     used); only fixture cost constants of `fixtures/_gen/generate.py`
+     change (`DECIDE_CARD2_NS` and `INAPPLICABLE_COST_NS` are mirrored in the
+     config costs), never routers, verifier, deadlines or budgets:
+     - S0, the baseline: `DECIDE_CARD2_NS` 1.2 ms, `INAPPLICABLE_COST_NS`
+       3 ms, `SIMP_STUCK_NS` 25 ms, `INDUCTION_STUCK_NS` 30 ms;
+     - S1: `DECIDE_CARD2_NS` 3 ms;
+     - S2: S1 plus `SIMP_STUCK_NS` 50 ms and `INDUCTION_STUCK_NS` 60 ms;
+     - S3: S1 plus `INAPPLICABLE_COST_NS` 10 ms;
+     - S4: S3 plus the stuck costs of S2.
+   - No setting gave every contrast both a positive and a negative, so the
+     requirement of one positive and one negative per contrast is not met:
+     the fixtures keep the S0 constants and the file records `status: gap`,
+     with A2-A1 and A3-A2 lacking a positive. The file records each trial
+     and the reason (`gap_reason`). `ContrastFixtures` re-derives every row
+     from fresh runs.
+2. Goal-graph edges match on the full binding derived from the task's own
+   statement, not only on the quantity slot, so a concrete proof copied from
+   another statement fails with `binding_mismatch` (`inapplicable_step`).
+3. The cube-residue tasks are same-source variants of the dev family
+   `dev_sq`: `diag_sq_cube_01..02` (cubes in `ZMod 9` and `ZMod 7`), with
+   `dev_sq`'s family, source, template and variant group `vg_dev_sq`.
+   `check_split` accepts a diag task that varies a train or a dev variant
+   group, because dev is on the tuning side as well. Their template writes
+   the residues as `0, 1, -1`, because `8` / `6` would collide with a dev
+   skeleton, so the statement differs from `dev_sq_02`'s shape by one unary
+   minus. As held-out tasks they would fail `sign_only_near_neighbors` and
+   `normalized_near_neighbors` against `dev_sq_02`, and
+   `same_source_near_neighbors` through their registry entries; a test
+   checks this on a relabelled catalog.
+4. Check order in `SimVerifier`: step resolution and render consistency come
+   first, then the forbidden-action axiom check, then the lexical check.
+   This makes T12(b) give `forbidden_axiom` on the stage-1 side.
+5. Check order in `LeanVerifier.precheck`: `wrong_goal`, `env_mismatch`,
+   `missing_proof`, the lexical filter, then the fixed-menu binding. The
+   filter runs first, so T12(b) (the `native_decide` trap) and T12(c) (an
+   added axiom line) give `forbidden_token` on the Lean side.
+6. Answer reuse rule: an artifact whose text was accepted for another
+   fingerprint is rejected unless every step's binding equals the
+   target-derived binding. Generic tactics such as `ring` are therefore not
+   answers. Runs supply the map per sequence: the first accepted task-proof
+   certificate for each tactic text (SHA-256 of the text -> theorem
+   fingerprint, certificate id).
+7. The lexical check (`verifier.lexical_finding`) is a second layer behind
+   the fixed-menu binding of `LeanVerifier.precheck` and is not complete on
+   its own: it is not a parser, and it cannot judge, for example, what
+   `exact foo bar` refers to. `SECURITY.md` lists every entry. Its lists,
+   with the reasons for the entries that are not obvious:
+   - `ALLOWED_TACTICS` includes `dsimp`, `dsimp only` and `simp_all`,
+     because the fixed menu renders them (`inv_step`'s `dsimp only`,
+     `induction_simp`'s `simp_all`);
+   - `FORBIDDEN_TOKENS` holds `sorry`, `sorryAx`, `admit`, `axiom`,
+     `native_decide`, `decide +native`, `ofReduceBool`, `implemented_by`,
+     `extern`, `unsafe`, `opaque`, `#eval`, `#exit`, `#print`, `#check`,
+     `#reduce`, `run_cmd`, `run_tac`, `elab`, `macro`, `syntax`,
+     `set_option`, `import`, `open private`, `attribute`, `@[`, `IO.`,
+     `System.`, `Lean.Elab`, `Lean.Meta`, `debug.`, `decreasing_by` and
+     `termination_by`. It also holds the symbols and words that never occur
+     in fixed-menu text: `#` (every hash command), `/-` (block and doc
+     comments), `"`, `` ` ``, `«`, `»` and `$`, and `open` and `in` (they
+     would bring names into scope that the substring entries look for, such
+     as `IO.`); `native` as a word (native evaluation in any spelling, such
+     as `decide +native` with any spacing or
+     `(config := { native := true })`) and `ofReduceNat`; `by_elab` (runs
+     elaborator code), `polyrith` (sends the goal to a network service),
+     `bv_decide` (starts an external SAT solver) and `bv_check` (reads a
+     certificate file); and the tactic-option words `config` (it can switch
+     on native evaluation, also positionally) and `disch`, also spelled
+     `discharger` (it runs an arbitrary tactic as a side-goal discharger).
+     Word entries match on identifier boundaries, the other entries as
+     substrings;
+   - `COMMAND_KEYWORDS` (`def`, `theorem`, `lemma`, `instance`, `example`,
+     `namespace`, `section`, `end`, `variable`, `notation`, `initialize`,
+     `macro_rules` and the other command words not already in
+     `FORBIDDEN_TOKENS`) are refused anywhere in the text, because a command
+     keyword ends the tactic block and starts a new command, also in the
+     middle of a line or after an unclosed bracket;
+   - `FORBIDDEN_IDENT_PREFIXES`: an identifier, or a component of a dotted
+     name, that starts with `unsafe`, `run_`, `simproc` or `dsimproc` (after
+     any leading underscores) is rejected, and so are char literals;
+   - tactic heads are checked in every tactic block at any bracket depth:
+     the whole text; every `by`, up to the bracket that closes around it or
+     the end of the text; and every `(` or `{` that starts a segment. Each
+     block is split into segments at `;`, `<;>`, `<|>` and line breaks at
+     its own depth, and before every `|` at that depth that is not part of
+     `<|>`, `<|`, `|>` or `||`. Such a `|` starts a case arm, which must
+     have its `=>` at the block's depth (`case arm without =>` otherwise);
+     the text after the `=>` is checked as a segment. In every other
+     segment, after `·` or `.` bullets, the first token must start an
+     `ALLOWED_TACTICS` entry. The arm rule is conservative: an alternative
+     pattern such as `rcases h with h | h` and an absolute-value bar at
+     block depth are refused, and the text after the `=>` of a term-level
+     match arm must also start with an allowlisted word;
+   - not checked: the first token of a line that starts inside a bracket
+     holding no open tactic block (a term continuation), and every token
+     after the first in a segment or after the first token that follows an
+     arm's `=>` (terms, lemma lists, `at`, `with` and `using` clauses, and
+     option names and values other than `config`, `disch`, `discharger` and
+     the word `native`). Only the token, keyword, identifier-prefix and
+     char-literal checks apply to those tokens.
+8. `schema.REJECT_REASONS` includes `recheck_disagrees` (the fresh re-check
+   disagrees with the first check) and `env_changed` (before a launch, the
+   `.olean` tree digest or the SHA-256 of `Common.lean` differs from the
+   toolchain config), so that each of these cases has a reason code of its
+   own.
+9. The base menu (`actions-0.2.0`) has no `fermat_close`. Its template is the
+   hidden reference proof of the Fermat units tasks `diag_frob_units_01..02`
+   (held-out tasks before, item 11), and no train or dev task uses it, so as
+   a base action it would hand those tasks their answer. `diag_frob_units`
+   can still be closed by the generic `decide_close`.
+10. The binder and the feature vocabulary cover only the shapes of train and
+    dev statements, so that the stand-in term proposer is motivated by them
+    alone. In particular, they have no branch and no feature for these
+    shapes:
+    - in the binder (`theorem.visible_slots` and its helpers): the
+      conserved-quantity shapes `sum3` and `sum4` and their lambdas
+      (`QUANTITY_TEMPLATES` is `mod`, `sum2`, `diff2`); the unfolding slot
+      value `simp only [<def>]` (the value is always `dsimp only`); a step
+      map named by an identifier, and its type taken from a `def`
+      parameter;
+    - in `theorem.FEATURE_VOCAB`: `goal_sum3`, `goal_sum4`, `has_ne` and
+      `has_def_step`, so `has_def_step` is not among the
+      `routers.bucket_features` of `configs/stage1.json` either.
+
+    Every feature in the vocabulary occurs in some train or dev statement
+    (`tests/test_theorem.py`). Without these branches, `fam_ho_orbit` is
+    out of the binder's reach (`binder_cannot_resolve`), like
+    `fam_ho_norm`.
+11. Tasks once labelled held-out that restate a train or dev family are
+    listed in `diag_same_source`, with their mother's family, source,
+    template and variant group, because as held-out tasks they would count
+    same-source reuse as transfer:
+    - `ho_field_01..02`, the training template `tpl_transfer_sum` with the
+      carrier changed to `ZMod p` and a symbolic start point, are
+      `diag_piles_zmod_01..02` (variant group `vg_tr_piles`);
+    - four families that are variants in mathematical substance, with
+      statements and hidden proofs unchanged apart from the theorem name:
+      `ho_cube_01..02` (cubes in `ZMod 9` and `ZMod 7`, the residue table
+      of `dev_sq` with the exponent changed) are `diag_sq_cube_01..02`;
+      `ho_frob_01..02` (Fermat's little theorem in its units form, which
+      `tr_frob` states as `x ^ p = x`) are `diag_frob_units_01..02`;
+      `ho_ring_01` (the difference of squares, a special-product identity
+      like those of `tr_ring`) is `diag_ring_diffsq_01`; and
+      `ho_consec_01..02` are `diag_frob_consec_01..02`. With y = x + 1 the
+      product x (x + 1) (x + 2) is y ^ 3 - y, so
+      `∀ x : ZMod 6, x * (x + 1) * (x + 2) = 0` says y ^ 3 = y on `ZMod 6`,
+      Fermat's little theorem for 3 and for 2 combined, which is the source
+      of `tr_frob`. Since x (x + 1) (x + 2) (x + 3) + 1 = (x^2 + 3x + 1)^2
+      and x ↦ x^2 + 3x + 1 maps `ZMod 24` onto its 8 units,
+      `∀ x : ZMod 24, x * (x + 1) * (x + 2) * (x + 3) = 0` says that every
+      unit of `ZMod 24` squares to 1: Fermat's little theorem for 3 in its
+      units form and the odd rows of `dev_sq_02`'s table, combined by the
+      Chinese remainder theorem.
+
+    The held-out families `fam_ho_norm` (a norm form `x^2 - d·y^2` kept by
+    multiplication with a unit of norm 1) and `fam_ho_det` (2 x 2
+    determinant identities) were fixed from their structure alone, before
+    any simulated run with them, and so was the former control family
+    `fam_ho_consec` (a product of k consecutive integers vanishes in
+    `ZMod k!`). Listing both of its tasks as `diag_frob_consec_01..02` was
+    decided from their statements alone, not from outcomes, and the
+    held-out set is not adjusted after seeing outcomes. The held-out set is
+    `ho_det_01..02`, `ho_norm_01..02` and `ho_orbit_01..02`: 3 families
+    with 6 tasks. `fixtures/README.md` ("Relations between families")
+    documents both moves and the other relations between families.
+12. `contamination_report` compares statement structure as well as labels,
+    because labels alone cannot show that a held-out statement restates a
+    train or dev one. `theorem.structure_skeleton` abstracts carrier types,
+    numerals and the theorem's own variables, drops the binder list and
+    type ascriptions, turns hypotheses into premises and inlines
+    one-parameter defs. `theorem.normalized_structure_skeleton` parses that
+    key with Lean's operator precedences and makes eight rewrites,
+    bottom-up: a numeral loses its sign (a unary minus on a numeral is
+    dropped, and a numeral that is a whole operand of binary `+` or `-`
+    counts as added); every chain of `+` and `-` becomes one signed sum with
+    sorted terms; every chain of `*` becomes one product with sorted
+    factors; `¬ (a = b)`, also written `¬ a = b`, becomes `a ≠ b`; the two
+    operands of the symmetric relations `=`, `≠` and `↔` are sorted; every
+    chain of `∧`, and every chain of `∨`, becomes one conjunction or
+    disjunction with sorted operands, whatever the grouping (duplicates are
+    kept); `a > b` is written `b < a`, `a ≥ b` as `b ≤ a`; and numeral
+    folding, the default: every subexpression built only from numerals and
+    `+`, `-`, `*`, `/`, `%`, `^` and unary minus becomes one numeral, and
+    the numeral terms of a sum, or the numeral factors of a product, merge
+    into one numeral (`x ^ (11 - 1)` and `x ^ 10` get one key, and so do
+    `x + 2 + 3` and `x + 5`). Nothing else is rewritten: `^`, `/`, `%`,
+    `<`, `≤`, `∣`, `∈`, `∉`, `⊆`, `→`, `×`, `¬` (except over `=`) and
+    application keep their operand order, and no other logical rewrite is
+    made (`¬` over `<`, `≤` or `≠` stays, and so does a double negation). A
+    key that does not parse falls back to the plain key.
+
+    Folding breaks the rule that a numeral and a variable have one shape:
+    `7 - 1` folds but `p - 1` does not, and the constant sum `(5 : ℤ) + 7`
+    folds but `x + y` does not. So every normalised comparison compares the
+    keys with and without folding (`fold_numerals=False`), and two
+    statements match when either key is equal. A held-out statement whose
+    key equals a train or dev key is a failure in each form:
+    `near_neighbors` (the plain key), `sign_only_near_neighbors` (a unary
+    minus on an atom ignored as well) and `normalized_near_neighbors`. A
+    held-out reference path of two or more steps equal to a train or dev
+    one is a failure too (`proof_structure_overlap`).
+
+    The failure list `same_source_near_neighbors` compares each held-out
+    statement with the `diag_same_source` statements and with the
+    statements in the hand-maintained registry
+    `fixtures/expected/same_source_registry.json` under the three
+    comparisons of `theorem.SAME_SOURCE_KEYS`, made exactly as for the
+    train and dev lists: `plain` (the key of `near_neighbors`),
+    `signed_constants` (the key of `sign_only_near_neighbors`) and
+    `normalized` (the folded and unfolded keys of
+    `normalized_near_neighbors`). A match under any of them is a failure.
+    Each entry lists `heldout`, `diag`, `registry` and `keys`, which names
+    the matching comparisons in the order `plain`, `signed_constants`,
+    `normalized`. The registry has one entry per `diag_same_source` task:
+    the exact statement, its declaration prefix and its variant group. It
+    stores statements, not keys, so the current normaliser re-derives every
+    key. A missing or malformed registry stops the report (`FixtureError`);
+    the generator never writes the file, and `fixtures_digest` leaves it
+    out. The registry is there so that a same-source task cannot drift back
+    into held-out unnoticed: an entry stays when its task leaves
+    `diag_same_source`, so a held-out task that matches it fails until every
+    registry entry it matches is deliberately deleted and no diag task
+    matches it.
+
+    On the committed fixtures every failure list is empty. The tests build
+    catalogs that fail: the statements of `diag_piles_zmod_01..02`
+    relabelled as held-out; the same statement with a constant's sign
+    flipped or an addition commuted; the cube statements of
+    `diag_sq_cube_01..02` relabelled as held-out (item 3); train and dev
+    statements in a held-out slot with the sides of an equation swapped or
+    a disjunction reordered; `tr_ring_02`'s statement with b := 3
+    (`near_neighbors`); `diag_frob_units_01` moved back into held-out alone
+    or together with `diag_frob_units_02`; `diag_ring_diffsq_01` moved
+    back, and its identity with b := 3 in a held-out slot (`plain` and
+    `signed_constants`); `diag_frob_consec_01` and `diag_frob_consec_02`
+    moved back, each alone (through its own registry entry); a held-out
+    statement in the units shape on `ZMod 11`; and that shape written three
+    other ways, which only numeral folding and the `¬ (a = b)` rewrite bring
+    back to it (the exponent `11 - 1` written as `10`, the hypothesis
+    written as `¬ (x = 0)`, and both in binder form with the exponent
+    `2 * 5`; caught by `normalized` alone). A unit test shows that folding
+    loses no match: a symbolic units statement with the exponent `p - 1`
+    still matches `diag_frob_units_01` through the unfolded key.
+    `fixtures/README.md` ("Split rules") says which list catches each.
+
+    The checks compare shapes only. They do not catch a statement rewritten
+    in substance, such as a semantic rewrite (`x * x` for `x ^ 2`) or a
+    bijective change of variables combined with factoring, as in the two
+    former `ho_consec` tasks; the tests put such rewrites of `tr_frob_01`
+    and `dev_sq_01` into a held-out slot and get a clean report. Nor do they
+    catch a numeral expression in one statement against a variable
+    expression in the other (`x ^ (p - 1)` against `x ^ 10`: no key
+    matches, because folding folds only numeral-only expressions and the
+    plain key keeps `p - 1` as a difference), numerals combined by anything
+    other than the arithmetic operators above (a tuple such as `(2, 3)`, or
+    a function application), or a logical rewrite other than `¬` over `=`
+    (`¬ (a < b)` against `b ≤ a`, or `a = b → False` against `a ≠ b`). A
+    registry entry catches a statement only in its own shape, under one of
+    the three comparisons; catching rewrites in substance needs a semantic
+    comparison, which this stage does not have.
+13. Reference paths that no arm can reproduce are marked in the hidden goal
+    graph (`fixtures/sim/<task>.json`: `reference_reachable: false` and
+    `unreachable.reason`), never in `schema.Task` or `TaskView`, so that no
+    router or proposer can see the mark: `ho_norm_01..02` and
+    `ho_orbit_01..02` (`binder_cannot_resolve`) and
+    `diag_frob_units_01..02` (`outside_base_menu`). Only held-out and diag
+    tasks may carry the mark. `theorem.check_lean_consistency` checks each
+    mark against the menu and the binder.
+
+Event layer and run files:
+
+14. Certificates are keyed by `cert_key` (validation id, or `adm-...` for
+    admissions) together with `seq_id`, because a `certificate_id` repeats
+    across sequences. `events.STORE_KEYS["certificates"] = "cert_key"`.
+15. Library lines are
+    `{record_type, key = "<seq>:<type>:<id>", seq_id, record}`. The record
+    types are `candidate`, `gate_decision`, `macro` and `index_version`.
+16. In runs, the simulator keeps one index per sequence and emits
+    `evidence_committed` and `index_version_visible` itself;
+    `events.EvidenceIndex`, the unit-level index, is implemented and tested
+    (T04, T13), but runs do not use it. Replay invariant I3 checks in runs
+    that every id an index version adds was committed no later than it
+    became visible (section 4).
+17. Delivery semantics of `FeedbackLedger.consume()`: a fresh process that
+    re-executes after a crash gets `True` once per pair again and appends
+    nothing. That is how resume rebuilds learner state.
+18. Run directories also hold `config.json`, a frozen copy of the
+    configuration, and `simulation.json`, the resource totals and cache
+    statistics. Neither enters the record hashes, and `events.RUN_FILES`
+    does not list them: the record hashes cover the records, and the
+    manifest's config digest covers the configuration.
+19. Replay invariants:
+    - I7 counts only accepts delivered to an attempt;
+    - I11 searches the hidden reference bodies of held-out and diag tasks
+      (`theorem.heldout_reference_bodies`). It skips bare generic bodies
+      (`decide`, `ring`), but a reference step outside the base menu, such
+      as the `fermat_close` bodies of `diag_frob_units_01..02`, counts as an
+      answer;
+    - I8 and I11 read `fixtures/` under the repository root, not the
+      configured `fixtures_root`.
+20. The macro admission certificate is produced by the verifier
+    (`admission_certificate`) as the aggregate of its own accepted gate
+    certificates: subject `macro_gate`, no task, `service_ns` 0, dependency
+    ids = origin traces + gate certificates, diagnostic kind
+    `aggregate_of_gate_checks`. It is refused unless the candidate's contract
+    names this verifier and every gate certificate is an accepted
+    `macro_gate` check with this verifier's labels and environment.
+21. `task_closed.evidence_label` is the accepting label for timely and late
+    accepts, the label of the last delivered checker verdict for
+    `kernel_reject` and `infra_error`, and null otherwise.
+    `metrics.TaskOutcome.evidence_label` keeps the null; it is never replaced
+    by `sim_attempt`.
+
+Manifest and digests:
+
+22. `load_config` rejects floats anywhere in the config, not only in costs,
+    budget and seeds, because the config digest is a canonical hash;
+    fractions are written as `"n/d"` strings.
+23. The config digest is taken over the parsed config, so file formatting
+    does not change it.
+24. `fixtures_digest` leaves out `fixtures/expected/`, the README and the
+    generator, and skips `.gitkeep` files. `expected/` is left out because
+    `contrast_fixtures.json` records the fixtures digest itself; it also
+    holds the hand-maintained same-source registry.
+25. In stage 1, `toolchain_digest` digests a simulated toolchain record and
+    deliberately differs from `env_fingerprint`.
+26. `verifier.load_toolchain` requires every key of
+    `configs/lean_toolchain.example.json`, including `common_lean_sha256`,
+    and refuses placeholders and malformed values (64-hex digests, a 40-hex
+    `mathlib_rev`, a non-empty `lean_path`, positive integers).
+    `LEAN_VERIFIER_VERSION` is `lean-verifier/0.2.0`; it enters the Lean
+    environment fingerprint.
+
+Simulator semantics:
+
+27. A STOP at decision 0 gives `not_attempted`, since there is no transition
+    from running to not_attempted. A STOP after at least one decision gives
+    `inapplicable`.
+28. Rewards: `timed_out` gives 0; `cancelled`, `infra_error` and `pending`
+    give null; `not_attempted` writes no feedback.
+29. Pending verifier jobs are never stopped at the grace horizon.
+    Unsubscription is used only by `cancel_after_ns`. The verifier time
+    limit (`verifier_timeout_ns` in the manifest's `resource_budget`; in
+    stage 1 the declared verifier limit of 60 s) is decided by the fake
+    clock: when a check's modeled service time exceeds it, the verifier is
+    not called and no certificate is written. Because the verifier did not
+    decide the outcome, the `validation_finished` event carries the
+    simulator's label `sim_attempt`, with verdict `infra_error`, reason
+    `timeout` and `certificate_id` null, on the task path and on the
+    macro-gate path alike; `schema.validate_event` admits `sim_attempt` on
+    that event only in this form. Each attempt still waiting on the check ends
+    `timed_out` with feedback labelled `sim_attempt`, evidence id null and
+    reward 0, and no evidence is committed. Modeled stage-1 checks
+    (`costs.verify_base_ns` plus `verify_per_step_ns` per step) are far
+    shorter, so no committed run reaches the limit;
+    `tests/test_replay_timeouts.py` reaches it with a small limit.
+30. A1 history holds only visible writeback feedback with status `proved`
+    and reward 1, and of those attempts only the applied decisions. This is
+    deliberate: it matches the applied-only credit of A2 and A3 (item 31),
+    so A1 and A2 credit the same steps.
+31. Credit assignment (A2, A3): with reward 1, `alpha += 1` for each applied
+    decision and `beta += 1` for each decision whose step was tried and
+    failed; with reward 0, `beta += 1` for every decision; null changes
+    nothing. A reward-0 attempt still counts its applied steps as failures.
+    With seed set `fixed`, A2 ends 8 train and 8 `diag_same_source` arrivals
+    as `inapplicable`, while A0 ends none of them as `inapplicable`
+    (simulated).
+32. Router budget: `Decision.budget_remaining_ns` and
+    `DecisionContext.budget_remaining_ns` are
+    `max(0, deadline_ns + late_grace_ns - now_ns)`, the time left to the
+    grace horizon h_t, not to the deadline: an action that misses the
+    deadline but finishes inside the grace window stays eligible, and at
+    best it is checked late (y = 0). With `configs/stage1.json` the
+    admission decision records 280 ms at arrival (80 ms deadline + 200 ms
+    grace). A1-A3 exclude an action as `over_budget` when its visible
+    estimate (for a macro, including the cold path) exceeds this value; A0
+    ignores it. STOP is `safe_fallback_stop` if any exclusion was
+    `over_budget`, else `no_eligible`.
+
+Routers and proposer:
+
+33. A0 and A1 log `{chosen: "1/1"}` only. A2 and A3 log the full
+    distribution.
+34. Menu order: macros first (by id), then base actions in prior order.
+35. The proposer emits only fragments that close the goal, and drops
+    sub-windows subsumed by a longer fragment. A candidate records
+    `start_state_kind`, and A3 offers it only at that state kind.
+36. Further exclusion reasons: `precondition_failed` and `macro_not_usable`.
+37. Kinds of accepted macro use (`proposer.macro_use_kind`), from the
+    fixture catalog joined after the run: `cross_task` (a held-out task
+    whose source group differs from the source groups of all the macro's
+    origin tasks), `same_source` (a `diag_same_source` variant, or a task of
+    an origin source group), `in_split` (a train or dev task of another
+    source group), `origin_task` and `unlabelled`. Origin tasks are found
+    through the origin certificates' task ids. Only `cross_task` uses set
+    `cross_task_learning` to `reportable_simulated`.
+
+Metrics:
+
+38. The primary split is held-out (intent to treat over held-out arrivals).
+    Every contrast is also reported over all independent arrivals
+    (train + held-out) as a secondary row. `diag_same_source` has its own
+    outcome table and is never pooled into an outcome row, a paired contrast
+    or a bootstrap interval; `all_arrived` still counts every arrival.
+    `summary.json` records this in its `pooling` block. Run-level resource
+    totals (resource vector, cold and hot cost, `verifier_cpu_ms`,
+    `queued_ms`, `planning_ms`, `frontier`), the macro counts (which have a
+    per-split column) and the infeasible-task list include diag tasks as
+    well. Diag and held-out tasks arrive in the same eval phase and share
+    the prover and verifier queues, so a diag task can delay a held-out
+    check: held-out timing (queued time, and the held-out span behind
+    deliveries per simulated second) can depend on diag arrivals, and so can
+    a held-out outcome; `summary.md` prints a paragraph on these shared
+    queues (`metrics.SHARED_QUEUE_NOTE`). With the committed fixtures and
+    configurations, a rerun of every arm without the diag arrivals changes
+    one held-out outcome under `configs/stage1.json`, with each seed set
+    (A0, `seq_02`, `ho_det_02`: `late_checked` becomes `timely_checked`;
+    A0's attempt on `diag_frob_consec_02` holds the prover until that task's
+    grace horizon), and none under `configs/stage1_tight.json` (simulated).
+39. Timeout negatives are counted on train + held-out. `late_checked` has
+    its own column and is never merged with the censored kinds. Deliveries
+    per simulated second count held-out arrivals only; index delay covers
+    train + held-out.
+40. `learner_gain_flag` decides on the A2-A1 contrast: it reports
+    `not_reported` when gains <= losses or either interval contains 0.
+41. `label_at` treats `admission_reject` and `infra_error` as `unknown`,
+    never negative.
+42. `offline_value` refuses censored rewards rather than imputing them.
+43. `infeasible_under_budget` is a lower bound: the cheapest closing path
+    plus checking, without planning, queueing or cold loads.
+44. The bootstrap seed includes the split, so each split's interval has its
+    own stream.
+
+Command line and configuration:
+
+45. There are no per-arm config files. `run-arm --arm` selects the arm, so
+    `non_factor_diff` stays empty.
+46. A second frozen configuration, `configs/stage1_tight.json`, differs from
+    `configs/stage1.json` only in `budget.late_grace_ns` (10 ms instead of
+    200 ms) and `budget.cancel_after_ns` (91 ms after arrival instead of
+    null), so that `timed_out` and `cancelled` occur on real fixtures. The
+    cancel fires 1 ms after the grace horizon: a cancel at or before the
+    horizon would stop every running attempt first, and `timed_out` could
+    not occur. With it, A1-A3 see a live budget of 90 ms at arrival. In the
+    fixed-seed runs, `cancelled` occurs only on `diag_same_source` tasks.
+    No arm ends a held-out arrival as `kernel_reject`; A1, A2 and A3 end 21,
+    20 and 20 `diag_same_source` arrivals that way, and A0 none
+    (simulated).
+47. `verify --verifier lean` also exits 3 when `lean.enabled` is false,
+    which is always the case in stage 1.
+48. Options beyond the basic arguments: `--repo-root` (run from another
+    directory); `verify --config/--seed-set/--attempt-no` (check under
+    another configuration, seed set or attempt number) and
+    `verify --snapshot/--seq/--at` (check against the library of one
+    sequence of a run at a given time; a run directory without
+    `library.jsonl`, or an unknown `--seq` that no library record names, is
+    a usage error, exit 2); `run-arm --layout` (the physical layout toggle
+    that T08 uses).
+
+Documentation and CI:
+
+49. `examples/artifacts/` holds five artifacts for `verify`, written by
+    `examples/make_artifacts.py` from training tasks only, so that no
+    held-out or diag reference proof appears in them.
+50. `.github/scripts/lean_fixture_check.py` is a CI helper for the optional
+    Lean job. It exists because the config loader rejects stage
+    `pinned_lean`, so the command line cannot run Lean. It sends only the
+    reference artifacts of the tasks whose reference an arm can reproduce,
+    plus the `native_decide` trap, and lists the other tasks under
+    `not_sent` (with the committed fixtures, the six tasks with an
+    unreachable reference).
+51. `configs/*.local.json`, such as `configs/lean_toolchain.local.json`, is
+    ignored by `.gitignore`, because such files hold local paths.
+52. `docs/experiment_contract.json` holds the experiment contract. The code
+    does not read it; section 11 maps each of its items to the code.
+53. The CI also runs the tight configuration (run-arm with two repeats,
+    byte comparison, replay, validate-manifest, summarize and a banner
+    check) and uploads its `hashes.json` files, so that the censored
+    outcomes are exercised on every platform of the matrix.
+
+## 13. Not implemented
+
+- Stage `pinned_lean`. `LeanVerifier` is written but not run in this stage
+  (stage `fixture_fake_clock` uses no Lean toolchain). The config loader
+  rejects the stage.
+  The fixture lakefile and `lean-toolchain` are placeholders for the pins.
+  Every Lean statement and reference proof is unchecked. The optional CI job
+  would send only the reference paths that an arm can reproduce, plus the
+  `native_decide` trap, not the `modeled` goal-graph
+  edges; it lists the other tasks, the six with an unreachable reference,
+  under `not_sent`. Their hidden `Solution.lean` files are checked by no
+  path in this stage, because `LeanVerifier` admits only fixed-menu text.
+- `LeanVerifier` checks no macro steps: it refuses them (`not_allowlisted`)
+  and records no macro provenance. AC5 is shown only with the stage-1
+  checker.
+- A held-out transfer probe. No held-out family is one in this stage. With
+  the stand-in term proposer covering only train and dev statement shapes,
+  and no step in the base menu that only a held-out reference uses, no
+  held-out task can take a macro. Every held-out family is either the
+  control family, which closes only through a generic base action
+  (`fam_ho_det`, through `ring_close`), or an invariant family with a
+  reference path no arm can reproduce (`fam_ho_norm`, `fam_ho_orbit`), so
+  by construction the primary contrast cannot register a held-out macro
+  use. A3 - A2 on held-out is 24 pairs with 0 gains and 0 losses (8 ties
+  with both arms timely, 16 with neither) in every summary (both seed sets
+  and the tight configuration), and `cross_task_learning` is
+  `not_reportable` (simulated).
+- A semantic comparison of statements. The structural checks compare
+  shapes only, so a statement rewritten in substance passes them; the
+  labels and the same-source registry record the known cases (section 12,
+  item 12). `fixtures/README.md` ("Relations between families") documents
+  the relations that the labels do not show: `dev_walk`, `tr_piles` and
+  `tr_affine` share one reason, so A3's macro meets the two-source and
+  dev-gate conditions by labels only; `ho_norm` rests on `ho_det_01`'s
+  determinant identity, while the source-group bootstrap treats their
+  source groups as separate clusters, and its invariance is the
+  multiplicative analogue of the reason that `dev_walk`, `tr_piles` and
+  `tr_affine` share; `ho_orbit` conserves `tr_piles`' quantity; and the two
+  former `ho_consec` tasks restate the mathematics of `tr_frob`, which is
+  why both are `diag_same_source` tasks. The first three relations change
+  no number in this stage; `fixtures/README.md` says what each would change
+  later.
+- Contrast fixtures with a positive train task for A2-A1 and A3-A2. No
+  declared cost setting gave every contrast both kinds at once: the settings
+  with an A2-A1 positive (S1, S2) have no A1-A0 positive, and those with an
+  A1-A0 positive (S0, S3, S4) have no A2-A1 positive (`gap_reason` in the
+  file). Closing the gap needs a change other than fixture cost tuning, such
+  as new train families or letting dev tasks arrive.
+- Stages `fixed_library_online` and `verified_library_growth` with real
+  verification. A2 and A3 exist only on the fake clock.
+- Stage `physical_factorial`: arms B0/B1, and real GPU or device
+  measurement. `gpu_ms`, `bytes_h2d`, `bytes_d2h`, `peak_hbm_bytes` and
+  `peak_host_bytes` are reported as `not_measured`.
+- Stage `meta_rule_comparison`: arms M0/M1.
+- Arm A4: macro masking and frozen-selection replay.
+- The online held-out-feedback layer (`eval_feedback = "online"`).
+- A language model of any kind: `model.kind` other than `none` is rejected.
+- The resource-versus-delivery figure: `summary.json` carries `frontier`
+  rows only.
+- Later verifier options: `lean4checker` environment replay, a
+  comparator-style challenge/solution check, and warm environments.
+- No CI result is part of this repository: until the workflow has passed
+  on Linux and macOS, its tight-configuration step and the POSIX behaviour,
+  including the POSIX-only process-limit test, are unverified there. Each
+  of its actions is pinned to the commit of its release tag. The optional
+  Lean job runs only when the workflow is dispatched by hand;
+  `ELAN_INIT_SHA256` is empty, so the job fails closed at its install step,
+  and its elan, Lean toolchain and Mathlib pins are unverified.
+
+## 14. Known risks for the first Lean run
+
+These are the spots most likely to need repair:
+
+- `dsimp only` must make progress in the invariant step.
+- The successor case of `RsiLean.inv_iterate` relies on definitional
+  unfolding of `f^[k+1] x`.
+- The `ho_norm` reference step `intro y; dsimp only; ring` must close the
+  norm-form invariant.
+- `decide` on `ZMod 9`, `ZMod 13` and `ZMod 24` may be slow.
+- `fixtures/lean/lakefile.lean` sets ``roots := #[`RsiLean.Common]``
+  for `lean_lib RsiLean`, so `lake build RsiLean` should build
+  `RsiLean/Common.lean`; whether it does is unverified.
+- The default memory limit of 4 GiB (`RLIMIT_AS`) may be too small for
+  `import Mathlib`. The optional CI job passes 16 GiB.
+- `RLIMIT_NPROC` 64 counts every process and thread of the user account on
+  Linux. On a busy account, the CI runner account included, Lean may fail to
+  start its worker threads.
+- `RLIMIT_CPU` counts CPU time across Lean's threads, so a parallel check
+  can hit it before the wall timeout. It is reported as `timeout`.
+- The `.olean` digest is recomputed before every launch (two per
+  verification) without a cache, which reads the whole Mathlib build each
+  time.
+- The elan (`v3.1.1`), Lean toolchain (`v4.15.0`) and Mathlib (tag
+  `v4.15.0`) pins of the optional CI job are unverified, and
+  `ELAN_INIT_SHA256` must be filled in before the Lean job can run.

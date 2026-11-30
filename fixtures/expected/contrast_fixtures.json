@@ -1,0 +1,1017 @@
+{
+  "label": "simulated",
+  "kind": "pipeline_controls",
+  "note": "Pipeline controls, not results: per-task outcomes of the fake-clock simulator with the stage-1 checker (label sim_check). Lean never ran. They show that the logging and summary pipeline can register a difference and its absence; they say nothing about any arm's ability.",
+  "seed_set": "fixed",
+  "repeat_index": 0,
+  "config": "configs/stage1.json",
+  "config_digest": "77365ff40b4fc5de9acf8e86e6a6b7c967077e19f9d773a8beed0a852aea3da3",
+  "fixtures_digest": "5530a7e69ea5c244b788c6ed46f86c9951a77659de9788b9270a8bd9d5d8fe3a",
+  "splits_used": [
+    "train",
+    "dev"
+  ],
+  "splits_note": "Selection and every tuning step read only train and dev outcomes. Dev tasks never arrive (the macro gate uses them), so every row is a train task. Held-out and diag_same_source outcomes were not read while choosing settings.",
+  "rule": {
+    "positive": "x timely_checked and y not timely_checked in at least 3 of the 4 sequences",
+    "negative": "the task outcome labels of x and y agree in all 4 sequences",
+    "contrasts": [
+      "A1-A0",
+      "A2-A1",
+      "A3-A2"
+    ],
+    "sequences": [
+      "seq_00",
+      "seq_01",
+      "seq_02",
+      "seq_03"
+    ]
+  },
+  "procedure": "Settings were declared in this order before the first rerun and tried in order; the first setting giving every contrast at least one positive and one negative would be used. Only fixture cost constants in fixtures/_gen/generate.py change (DECIDE_CARD2_NS and INAPPLICABLE_COST_NS are mirrored in configs/stage1.json costs); routers, verifier, deadlines and budgets never change.",
+  "declared_settings": [
+    {
+      "setting": "S0",
+      "change": {},
+      "note": "baseline constants of fixtures/_gen/generate.py: DECIDE_CARD2_NS 1200000, INAPPLICABLE_COST_NS 3000000, SIMP_STUCK_NS 25000000, INDUCTION_STUCK_NS 30000000"
+    },
+    {
+      "setting": "S1",
+      "change": {
+        "DECIDE_CARD2_NS": 3000000
+      },
+      "mechanism": "decide is late on every train frob task even as the first choice (p = 5: 77 ms + 6 ms check); A2 counts that late result (reward 0) and moves to frob_close; A1 counts only timely successes and keeps decide (target A2-A1)"
+    },
+    {
+      "setting": "S2",
+      "change": {
+        "DECIDE_CARD2_NS": 3000000,
+        "SIMP_STUCK_NS": 50000000,
+        "INDUCTION_STUCK_NS": 60000000
+      },
+      "mechanism": "S1, plus the prior-order route on invariant tasks becomes late (3 x 3 + 50 + 22 + 10 ms check > 80 ms) for A0-A2, while the admitted macro path (about 33-45 ms) stays timely (target A3-A2)"
+    },
+    {
+      "setting": "S3",
+      "change": {
+        "DECIDE_CARD2_NS": 3000000,
+        "INAPPLICABLE_COST_NS": 10000000
+      },
+      "mechanism": "S1, plus after four inapplicable steps (about 40 ms) the time left to the grace horizon (about 240 ms) is below the visible decide estimate on p = 11 (244 ms), so A1's live-budget filter drops decide and A1 closes with frob_close; A0 has no filter and runs decide (target A1-A0)"
+    },
+    {
+      "setting": "S4",
+      "change": {
+        "DECIDE_CARD2_NS": 3000000,
+        "INAPPLICABLE_COST_NS": 10000000,
+        "SIMP_STUCK_NS": 50000000,
+        "INDUCTION_STUCK_NS": 60000000
+      },
+      "mechanism": "S3 and S2 together (all three contrasts)"
+    }
+  ],
+  "trials": [
+    {
+      "setting": "S0",
+      "every_row_ok": false,
+      "counts": {
+        "A1-A0": {
+          "positive": 1,
+          "negative": 10,
+          "neither": 0
+        },
+        "A2-A1": {
+          "positive": 0,
+          "negative": 4,
+          "neither": 7
+        },
+        "A3-A2": {
+          "positive": 0,
+          "negative": 8,
+          "neither": 3
+        }
+      },
+      "positives": {
+        "A1-A0": [
+          {
+            "task_id": "tr_frob_02",
+            "sequences_positive": 3
+          }
+        ]
+      }
+    },
+    {
+      "setting": "S1",
+      "every_row_ok": false,
+      "counts": {
+        "A1-A0": {
+          "positive": 0,
+          "negative": 9,
+          "neither": 2
+        },
+        "A2-A1": {
+          "positive": 2,
+          "negative": 2,
+          "neither": 7
+        },
+        "A3-A2": {
+          "positive": 0,
+          "negative": 8,
+          "neither": 3
+        }
+      },
+      "positives": {
+        "A2-A1": [
+          {
+            "task_id": "tr_frob_02",
+            "sequences_positive": 3
+          },
+          {
+            "task_id": "tr_frob_03",
+            "sequences_positive": 4
+          }
+        ]
+      }
+    },
+    {
+      "setting": "S2",
+      "every_row_ok": false,
+      "counts": {
+        "A1-A0": {
+          "positive": 0,
+          "negative": 10,
+          "neither": 1
+        },
+        "A2-A1": {
+          "positive": 2,
+          "negative": 2,
+          "neither": 7
+        },
+        "A3-A2": {
+          "positive": 1,
+          "negative": 6,
+          "neither": 4
+        }
+      },
+      "positives": {
+        "A2-A1": [
+          {
+            "task_id": "tr_frob_02",
+            "sequences_positive": 3
+          },
+          {
+            "task_id": "tr_frob_03",
+            "sequences_positive": 3
+          }
+        ],
+        "A3-A2": [
+          {
+            "task_id": "tr_piles_01",
+            "sequences_positive": 3
+          }
+        ]
+      }
+    },
+    {
+      "setting": "S3",
+      "every_row_ok": false,
+      "counts": {
+        "A1-A0": {
+          "positive": 1,
+          "negative": 7,
+          "neither": 3
+        },
+        "A2-A1": {
+          "positive": 0,
+          "negative": 2,
+          "neither": 9
+        },
+        "A3-A2": {
+          "positive": 2,
+          "negative": 5,
+          "neither": 4
+        }
+      },
+      "positives": {
+        "A1-A0": [
+          {
+            "task_id": "tr_frob_03",
+            "sequences_positive": 3
+          }
+        ],
+        "A3-A2": [
+          {
+            "task_id": "tr_affine_03",
+            "sequences_positive": 3
+          },
+          {
+            "task_id": "tr_piles_01",
+            "sequences_positive": 3
+          }
+        ]
+      }
+    },
+    {
+      "setting": "S4",
+      "every_row_ok": false,
+      "counts": {
+        "A1-A0": {
+          "positive": 1,
+          "negative": 6,
+          "neither": 4
+        },
+        "A2-A1": {
+          "positive": 0,
+          "negative": 1,
+          "neither": 10
+        },
+        "A3-A2": {
+          "positive": 0,
+          "negative": 5,
+          "neither": 6
+        }
+      },
+      "positives": {
+        "A1-A0": [
+          {
+            "task_id": "tr_frob_03",
+            "sequences_positive": 3
+          }
+        ]
+      }
+    }
+  ],
+  "setting_used": "S0",
+  "status": "gap",
+  "gap": [
+    {
+      "contrast": "A2-A1",
+      "missing": "positive"
+    },
+    {
+      "contrast": "A3-A2",
+      "missing": "positive"
+    }
+  ],
+  "gap_reason": "No declared setting passes every row, so the fixtures keep the S0 constants. On train tasks the A2-A1 positive needs a late decide result that A2 counts and A1 ignores (S1, S2: tr_frob_02, tr_frob_03). The A1-A0 positive needs a timely close that A1 reaches and A0 misses: a decide success that A1 repeats on tr_frob_02 (S0), or the live-budget filter dropping decide on tr_frob_03 (S3, S4). After a timely decide success A2 makes the same choices as A1; with the filter A1 closes tr_frob_03 with frob_close and repeats it, so A2 is ahead in at most 2 of 4 sequences. The A3-A2 positive appears only when the prior-order route on invariant tasks is late (S2: tr_piles_01; S3: tr_affine_03, tr_piles_01).",
+  "rows": [
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_affine_01",
+      "split": "train",
+      "family_id": "fam_tr_affine",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A0": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_affine_02",
+      "split": "train",
+      "family_id": "fam_tr_affine",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A1": [
+          "timely_checked",
+          "late_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A0": [
+          "timely_checked",
+          "late_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_affine_03",
+      "split": "train",
+      "family_id": "fam_tr_affine",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A0": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_frob_01",
+      "split": "train",
+      "family_id": "fam_tr_frob",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A0": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_frob_02",
+      "split": "train",
+      "family_id": "fam_tr_frob",
+      "kind": "positive",
+      "sequences_positive": 3,
+      "sequences_agree": 1,
+      "outcomes": {
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "late_checked"
+        ],
+        "A0": [
+          "late_checked",
+          "late_checked",
+          "late_checked",
+          "late_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_frob_03",
+      "split": "train",
+      "family_id": "fam_tr_frob",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A1": [
+          "late_checked",
+          "late_checked",
+          "late_checked",
+          "late_checked"
+        ],
+        "A0": [
+          "late_checked",
+          "late_checked",
+          "late_checked",
+          "late_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_piles_01",
+      "split": "train",
+      "family_id": "fam_tr_piles",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A0": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_piles_02",
+      "split": "train",
+      "family_id": "fam_tr_piles",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A1": [
+          "timely_checked",
+          "late_checked",
+          "late_checked",
+          "timely_checked"
+        ],
+        "A0": [
+          "timely_checked",
+          "late_checked",
+          "late_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_piles_03",
+      "split": "train",
+      "family_id": "fam_tr_piles",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A1": [
+          "late_checked",
+          "timely_checked",
+          "timely_checked",
+          "late_checked"
+        ],
+        "A0": [
+          "late_checked",
+          "timely_checked",
+          "timely_checked",
+          "late_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_ring_01",
+      "split": "train",
+      "family_id": "fam_tr_ring",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A0": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A1-A0",
+      "task_id": "tr_ring_02",
+      "split": "train",
+      "family_id": "fam_tr_ring",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A0": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_affine_01",
+      "split": "train",
+      "family_id": "fam_tr_affine",
+      "kind": "neither",
+      "sequences_positive": 0,
+      "sequences_agree": 3,
+      "outcomes": {
+        "A2": [
+          "timely_checked",
+          "inapplicable",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_affine_02",
+      "split": "train",
+      "family_id": "fam_tr_affine",
+      "kind": "neither",
+      "sequences_positive": 0,
+      "sequences_agree": 3,
+      "outcomes": {
+        "A2": [
+          "timely_checked",
+          "inapplicable",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A1": [
+          "timely_checked",
+          "late_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_affine_03",
+      "split": "train",
+      "family_id": "fam_tr_affine",
+      "kind": "neither",
+      "sequences_positive": 0,
+      "sequences_agree": 3,
+      "outcomes": {
+        "A2": [
+          "timely_checked",
+          "late_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_frob_01",
+      "split": "train",
+      "family_id": "fam_tr_frob",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A2": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_frob_02",
+      "split": "train",
+      "family_id": "fam_tr_frob",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A2": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "late_checked"
+        ],
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "late_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_frob_03",
+      "split": "train",
+      "family_id": "fam_tr_frob",
+      "kind": "neither",
+      "sequences_positive": 1,
+      "sequences_agree": 3,
+      "outcomes": {
+        "A2": [
+          "late_checked",
+          "late_checked",
+          "late_checked",
+          "timely_checked"
+        ],
+        "A1": [
+          "late_checked",
+          "late_checked",
+          "late_checked",
+          "late_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_piles_01",
+      "split": "train",
+      "family_id": "fam_tr_piles",
+      "kind": "neither",
+      "sequences_positive": 0,
+      "sequences_agree": 1,
+      "outcomes": {
+        "A2": [
+          "inapplicable",
+          "inapplicable",
+          "inapplicable",
+          "timely_checked"
+        ],
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_piles_02",
+      "split": "train",
+      "family_id": "fam_tr_piles",
+      "kind": "neither",
+      "sequences_positive": 0,
+      "sequences_agree": 3,
+      "outcomes": {
+        "A2": [
+          "late_checked",
+          "late_checked",
+          "late_checked",
+          "timely_checked"
+        ],
+        "A1": [
+          "timely_checked",
+          "late_checked",
+          "late_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_piles_03",
+      "split": "train",
+      "family_id": "fam_tr_piles",
+      "kind": "neither",
+      "sequences_positive": 1,
+      "sequences_agree": 0,
+      "outcomes": {
+        "A2": [
+          "inapplicable",
+          "inapplicable",
+          "inapplicable",
+          "timely_checked"
+        ],
+        "A1": [
+          "late_checked",
+          "timely_checked",
+          "timely_checked",
+          "late_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_ring_01",
+      "split": "train",
+      "family_id": "fam_tr_ring",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A2": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A2-A1",
+      "task_id": "tr_ring_02",
+      "split": "train",
+      "family_id": "fam_tr_ring",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A2": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A1": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_affine_01",
+      "split": "train",
+      "family_id": "fam_tr_affine",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A3": [
+          "timely_checked",
+          "inapplicable",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A2": [
+          "timely_checked",
+          "inapplicable",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_affine_02",
+      "split": "train",
+      "family_id": "fam_tr_affine",
+      "kind": "neither",
+      "sequences_positive": 0,
+      "sequences_agree": 3,
+      "outcomes": {
+        "A3": [
+          "timely_checked",
+          "late_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A2": [
+          "timely_checked",
+          "inapplicable",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_affine_03",
+      "split": "train",
+      "family_id": "fam_tr_affine",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A3": [
+          "timely_checked",
+          "late_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A2": [
+          "timely_checked",
+          "late_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_frob_01",
+      "split": "train",
+      "family_id": "fam_tr_frob",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A3": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A2": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_frob_02",
+      "split": "train",
+      "family_id": "fam_tr_frob",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A3": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "late_checked"
+        ],
+        "A2": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "late_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_frob_03",
+      "split": "train",
+      "family_id": "fam_tr_frob",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A3": [
+          "late_checked",
+          "late_checked",
+          "late_checked",
+          "timely_checked"
+        ],
+        "A2": [
+          "late_checked",
+          "late_checked",
+          "late_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_piles_01",
+      "split": "train",
+      "family_id": "fam_tr_piles",
+      "kind": "neither",
+      "sequences_positive": 2,
+      "sequences_agree": 2,
+      "outcomes": {
+        "A3": [
+          "timely_checked",
+          "inapplicable",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A2": [
+          "inapplicable",
+          "inapplicable",
+          "inapplicable",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_piles_02",
+      "split": "train",
+      "family_id": "fam_tr_piles",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A3": [
+          "late_checked",
+          "late_checked",
+          "late_checked",
+          "timely_checked"
+        ],
+        "A2": [
+          "late_checked",
+          "late_checked",
+          "late_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_piles_03",
+      "split": "train",
+      "family_id": "fam_tr_piles",
+      "kind": "neither",
+      "sequences_positive": 1,
+      "sequences_agree": 3,
+      "outcomes": {
+        "A3": [
+          "inapplicable",
+          "inapplicable",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A2": [
+          "inapplicable",
+          "inapplicable",
+          "inapplicable",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_ring_01",
+      "split": "train",
+      "family_id": "fam_tr_ring",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A3": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A2": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    },
+    {
+      "contrast": "A3-A2",
+      "task_id": "tr_ring_02",
+      "split": "train",
+      "family_id": "fam_tr_ring",
+      "kind": "negative",
+      "sequences_positive": 0,
+      "sequences_agree": 4,
+      "outcomes": {
+        "A3": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ],
+        "A2": [
+          "timely_checked",
+          "timely_checked",
+          "timely_checked",
+          "timely_checked"
+        ]
+      }
+    }
+  ]
+}

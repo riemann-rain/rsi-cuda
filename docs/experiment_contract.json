@@ -1,0 +1,132 @@
+{
+  "contract_version": "0.1.0-draft",
+  "purpose": "Implementation contract, not empirical data",
+  "experiment": "frozen-model verified operation library",
+  "stages": [
+    "fixture_fake_clock",
+    "pinned_lean",
+    "fixed_library_online",
+    "verified_library_growth",
+    "physical_factorial",
+    "meta_rule_comparison"
+  ],
+  "events": {
+    "required": [
+      "schema_version",
+      "event_id",
+      "run_id",
+      "seq_id",
+      "event_seq",
+      "type",
+      "recorded_ns",
+      "task_id"
+    ],
+    "kinds": [
+      "task_arrived",
+      "admission_decision",
+      "attempt_started",
+      "attempt_ended",
+      "validation_started",
+      "validation_finished",
+      "evidence_committed",
+      "index_version_visible",
+      "feedback_consumed",
+      "task_deadline",
+      "task_closed"
+    ],
+    "ordering": [
+      "no action may consume evidence whose visible_ns exceeds decision_ns",
+      "deduplicate feedback consumption by stable feedback event id",
+      "do not impose a total timestamp ordering across hosts unless clocks calibrated"
+    ],
+    "attempt_terminal": [
+      "proved",
+      "kernel_reject",
+      "inapplicable",
+      "timed_out",
+      "cancelled",
+      "infra_error"
+    ],
+    "attempt_unobserved": [
+      "not_attempted",
+      "pending"
+    ]
+  },
+  "manifest_keys": [
+    "schema_version",
+    "arm",
+    "sequence_ids",
+    "seeds",
+    "arrival_manifest_hash",
+    "family_split_hash",
+    "toolchain_digest",
+    "library_snapshot_hash",
+    "verification_scope",
+    "device_inventory",
+    "resource_budget",
+    "rule_digests"
+  ],
+  "required_metrics": [
+    "all_arrived",
+    "timely_independently_checked",
+    "late_independently_checked",
+    "admission_reject",
+    "cancelled",
+    "infra_error",
+    "kernel_reject",
+    "by_family",
+    "paired_gains",
+    "paired_losses",
+    "gpu_ms",
+    "verifier_cpu_ms",
+    "queued_ms",
+    "bytes_h2d",
+    "bytes_d2h",
+    "storage_read_bytes",
+    "storage_write_bytes",
+    "peak_hbm_bytes",
+    "peak_host_bytes",
+    "planning_ms"
+  ],
+  "arms": [
+    {
+      "name": "A0",
+      "change": "reset between tasks",
+      "shares": "same model/toolchain/arrival sequence"
+    },
+    {
+      "name": "A1",
+      "change": "fixed live-state selector",
+      "shares": "same history visible for fixed-history diagnosis"
+    },
+    {
+      "name": "A2",
+      "change": "online update, fixed actions",
+      "shares": "same initial library, costs and visible data policy"
+    },
+    {
+      "name": "A3",
+      "change": "verified new macro admissions",
+      "shares": "A2 selector family and initial state"
+    },
+    {
+      "name": "A4",
+      "change": "macro-use masked or selection frozen",
+      "shares": "same initial state and held-out instance pairs"
+    }
+  ],
+  "primary_contrast": "A3 minus A2, timely independently verified / intended arrivals; family or sequence clustered uncertainty",
+  "disallowed_claims": [
+    "benchmark variants from the same source are cross-family transfer",
+    "successful historical endpoint establishes recursive rollout gains",
+    "latency improvements imply increased reasoning ability",
+    "unattempted/censored labels are negative outcomes beyond their deadlines"
+  ],
+  "initial_acceptance": [
+    "run_pair twice with fixed seed and fake clock -> identical decision/event hash excluding host metadata",
+    "independent verifier rejects wrong goal, missing proof, changed environment and forbidden axiom",
+    "dupe ACK replay preserves feedback count",
+    "held-out tasks never enter proposal or tuning",
+    "actual macro invocation is tied to accepted certificate and origin trace"
+  ]
+}

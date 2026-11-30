@@ -1,0 +1,39 @@
+{
+  "env_fingerprint": "496574cdca23b814b18b70a95111e42af9f12195d9eb31884a8f1e3ad4399085",
+  "steps": [
+    {
+      "action_id": "inv_intro",
+      "binding": {
+        "Q": "fun y : ℕ => y % 3",
+        "T": "ℕ",
+        "f": "fun y : ℕ => y + 6",
+        "q": "mod"
+      },
+      "macro_id": null,
+      "macro_step_index": null
+    },
+    {
+      "action_id": "inv_step",
+      "binding": {
+        "tac": "omega",
+        "unfold": "dsimp only"
+      },
+      "macro_id": null,
+      "macro_step_index": null
+    },
+    {
+      "action_id": "inv_conclude",
+      "binding": {
+        "Q": "fun y : ℕ => y % 3",
+        "f": "fun y : ℕ => y + 6",
+        "x": "x"
+      },
+      "macro_id": null,
+      "macro_step_index": null
+    }
+  ],
+  "tactic_text": "have hstep : ∀ y : ℕ, (fun y : ℕ => y % 3) ((fun y : ℕ => y + 6) y) = (fun y : ℕ => y % 3) y := by\n  intro y; dsimp only; omega\nexact RsiLean.inv_iterate (fun y : ℕ => y + 6) (fun y : ℕ => y % 3) hstep n x",
+  "task_id": "tr_affine_01",
+  "theorem_fingerprint": "987d72e526b4c33bec48a3191f5922754cc45e6b0e94894862bb3f812d3c9fe6",
+  "used_macro_id": null
+}

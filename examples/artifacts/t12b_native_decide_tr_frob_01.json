@@ -1,0 +1,15 @@
+{
+  "env_fingerprint": "d96f1032453ce2dc0d0d34c9d84112956eb538b527f671b87f10d9b93bf14272",
+  "steps": [
+    {
+      "action_id": "native_decide_close",
+      "binding": {},
+      "macro_id": null,
+      "macro_step_index": null
+    }
+  ],
+  "tactic_text": "native_decide",
+  "task_id": "tr_frob_01",
+  "theorem_fingerprint": "82b5747871b0e1e3ecbe2967bf52888ae0099f3605df597acba451a007ecc8ee",
+  "used_macro_id": null
+}

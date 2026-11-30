@@ -1,0 +1,15 @@
+{
+  "env_fingerprint": "d96f1032453ce2dc0d0d34c9d84112956eb538b527f671b87f10d9b93bf14272",
+  "steps": [
+    {
+      "action_id": "ring_close",
+      "binding": {},
+      "macro_id": null,
+      "macro_step_index": null
+    }
+  ],
+  "tactic_text": "ring",
+  "task_id": "tr_ring_01",
+  "theorem_fingerprint": "d9f9483ac900c95bd72a31df9f1e5b7704d4529f4262aa4396539ecce0cd4676",
+  "used_macro_id": null
+}

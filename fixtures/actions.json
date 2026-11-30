@@ -1,0 +1,201 @@
+{
+  "version": "actions-0.2.0",
+  "label": "fixture",
+  "note": "Fixed base action menu. Templates are Lean 4 tactic text with {slot} placeholders filled by the deterministic binder from the visible statement. native_decide_close is a trust trap: the simulated attempt engine reports it as closing, the checker refuses it (axiom Lean.ofReduceBool).",
+  "actions": [
+    {
+      "action_id": "ring_close",
+      "kind": "close",
+      "slots": [],
+      "lean_template": "ring",
+      "prior_rank": {
+        "open": 1,
+        "open_inv": 4,
+        "open_step": 4,
+        "*": 1
+      },
+      "est_cost_ns": 5000000,
+      "est_cost_per_card2_ns": 0,
+      "forbidden": false,
+      "axioms": []
+    },
+    {
+      "action_id": "norm_num_close",
+      "kind": "close",
+      "slots": [],
+      "lean_template": "norm_num",
+      "prior_rank": {
+        "open": 2,
+        "open_inv": 5,
+        "open_step": 5,
+        "*": 2
+      },
+      "est_cost_ns": 6000000,
+      "est_cost_per_card2_ns": 0,
+      "forbidden": false,
+      "axioms": []
+    },
+    {
+      "action_id": "simp_close",
+      "kind": "close",
+      "slots": [],
+      "lean_template": "simp",
+      "prior_rank": {
+        "open": 3,
+        "open_inv": 6,
+        "open_step": 6,
+        "*": 3
+      },
+      "est_cost_ns": 8000000,
+      "est_cost_per_card2_ns": 0,
+      "forbidden": false,
+      "axioms": []
+    },
+    {
+      "action_id": "omega_close",
+      "kind": "close",
+      "slots": [],
+      "lean_template": "omega",
+      "prior_rank": {
+        "open": 4,
+        "open_inv": 7,
+        "open_step": 7,
+        "*": 4
+      },
+      "est_cost_ns": 5000000,
+      "est_cost_per_card2_ns": 0,
+      "forbidden": false,
+      "axioms": []
+    },
+    {
+      "action_id": "decide_close",
+      "kind": "close",
+      "slots": [
+        "N"
+      ],
+      "lean_template": "decide",
+      "prior_rank": {
+        "open": 5,
+        "open_inv": 8,
+        "open_step": 8,
+        "*": 5
+      },
+      "est_cost_ns": 2000000,
+      "est_cost_per_card2_ns": 2000000,
+      "forbidden": false,
+      "axioms": []
+    },
+    {
+      "action_id": "frob_close",
+      "kind": "close",
+      "slots": [
+        "p"
+      ],
+      "lean_template": "intro x\nhaveI : Fact (Nat.Prime {p}) := ⟨by norm_num⟩\nexact ZMod.pow_card x",
+      "prior_rank": {
+        "open": 6,
+        "open_inv": 9,
+        "open_step": 9,
+        "*": 6
+      },
+      "est_cost_ns": 7000000,
+      "est_cost_per_card2_ns": 0,
+      "forbidden": false,
+      "axioms": []
+    },
+    {
+      "action_id": "inv_intro",
+      "kind": "intro",
+      "slots": [
+        "q",
+        "Q",
+        "T",
+        "f"
+      ],
+      "lean_template": "have hstep : ∀ y : {T}, ({Q}) (({f}) y) = ({Q}) y := by",
+      "prior_rank": {
+        "open": 8,
+        "open_inv": 11,
+        "open_step": 11,
+        "*": 8
+      },
+      "est_cost_ns": 8000000,
+      "est_cost_per_card2_ns": 0,
+      "forbidden": false,
+      "axioms": []
+    },
+    {
+      "action_id": "inv_step",
+      "kind": "step",
+      "slots": [
+        "unfold",
+        "tac"
+      ],
+      "lean_template": "intro y; {unfold}; {tac}",
+      "prior_rank": {
+        "open": 12,
+        "open_inv": 1,
+        "open_step": 12,
+        "*": 12
+      },
+      "est_cost_ns": 8000000,
+      "est_cost_per_card2_ns": 0,
+      "forbidden": false,
+      "axioms": []
+    },
+    {
+      "action_id": "inv_conclude",
+      "kind": "conclude",
+      "slots": [
+        "f",
+        "Q",
+        "x"
+      ],
+      "lean_template": "exact RsiLean.inv_iterate ({f}) ({Q}) hstep n {x}",
+      "prior_rank": {
+        "open": 13,
+        "open_inv": 13,
+        "open_step": 1,
+        "*": 13
+      },
+      "est_cost_ns": 6000000,
+      "est_cost_per_card2_ns": 0,
+      "forbidden": false,
+      "axioms": []
+    },
+    {
+      "action_id": "induction_simp",
+      "kind": "close",
+      "slots": [],
+      "lean_template": "induction n <;> simp_all",
+      "prior_rank": {
+        "open": 9,
+        "open_inv": 2,
+        "open_step": 2,
+        "*": 9
+      },
+      "est_cost_ns": 20000000,
+      "est_cost_per_card2_ns": 0,
+      "forbidden": false,
+      "axioms": []
+    },
+    {
+      "action_id": "native_decide_close",
+      "kind": "trap",
+      "slots": [],
+      "lean_template": "native_decide",
+      "prior_rank": {
+        "open": 10,
+        "open_inv": 3,
+        "open_step": 3,
+        "*": 10
+      },
+      "est_cost_ns": 3000000,
+      "est_cost_per_card2_ns": 0,
+      "forbidden": true,
+      "axioms": [
+        "Lean.ofReduceBool"
+      ]
+    }
+  ]
+}

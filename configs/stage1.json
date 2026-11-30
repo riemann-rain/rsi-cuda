@@ -1,0 +1,52 @@
+{
+  "schema_version": "rsi-lean/0.1.0",
+  "stage": "fixture_fake_clock",
+  "fixtures_root": "fixtures",
+  "arrivals_path": "configs/arrivals/stage1_sequences.json",
+  "sequences": {
+    "ids": ["seq_00", "seq_01", "seq_02", "seq_03"],
+    "arrival_seed": 20261129,
+    "gap_ns": 100000000,
+    "gap_spread": 3,
+    "phase_gap_ns": 2000000000
+  },
+  "seed_sets": {
+    "fixed": {"router": 11, "sim": 23, "bootstrap": 37},
+    "alt": {"router": 101, "sim": 223, "bootstrap": 337}
+  },
+  "budget": {
+    "deadline_ns": 80000000,
+    "late_grace_ns": 200000000,
+    "max_attempts_per_task": 6,
+    "max_decisions_per_attempt": 4,
+    "horizon_after_last_deadline_ns": 1000000000,
+    "cancel_after_ns": null
+  },
+  "concurrency": {"prover_slots": 1, "verifier_slots": 1},
+  "admission": {"max_queue": 1000},
+  "costs": {
+    "inapplicable_ns": 3000000,
+    "planning_ns": {"A0": 0, "A1": 200000, "A2": 300000, "A3": 300000},
+    "macro_match_ns": 200000,
+    "env_cold_ns": 30000000,
+    "macro_cold_ns": 10000000,
+    "macro_hot_ns": 1000000,
+    "verify_base_ns": 4000000,
+    "verify_per_step_ns": 2000000,
+    "jitter_pct": 20,
+    "feedback_delay_ns": 1000000,
+    "index_delay_ns": 20000000,
+    "proposer_delay_ns": 5000000,
+    "decide_card2_ns": 1200000
+  },
+  "verification": {"evidence_label": "sim_check", "cancel_when_unsubscribed": false},
+  "routers": {
+    "bucket_features": ["has_iterate", "has_mod", "has_zmod", "has_int", "has_prod"],
+    "A2": {"epsilon": "1/10", "prior_alpha": 1, "prior_beta": 1, "eval_feedback": "frozen"},
+    "A3": {"macro_prior": "gate_counts"}
+  },
+  "proposer": {"min_len": 2, "max_len": 3, "min_sources": 2},
+  "macro_gate": {"min_train_pass": 2, "min_dev_pass": 1, "max_dev_reject": 0},
+  "metrics": {"n_boot": 2000, "primary_split": "heldout", "ci_level": "95/100"},
+  "lean": {"enabled": false, "toolchain_config": "configs/lean_toolchain.example.json"}
+}

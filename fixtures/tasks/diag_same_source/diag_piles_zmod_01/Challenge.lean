@@ -1,0 +1,12 @@
+-- lean_status: unchecked (no toolchain in stage fixture_fake_clock)
+import Mathlib
+import RsiLean.Common
+
+namespace RsiLean.Fixture
+
+theorem diag_piles_zmod_01 (n : ℕ) (x y : ZMod 5) :
+    ((fun p : ZMod 5 × ZMod 5 => (p.1 + 2, p.2 - 2))^[n] (x, y)).1 +
+      ((fun p : ZMod 5 × ZMod 5 => (p.1 + 2, p.2 - 2))^[n] (x, y)).2 = x + y := by
+  sorry
+
+end RsiLean.Fixture
