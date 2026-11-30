@@ -982,4 +982,451 @@ def records_hash(records: Iterable[Mapping[str, Any]]) -> str:
     return h.hexdigest()
 
 
+# ---------------------------------------------------------------- physical layer
+# Stage ``physical_factorial``: one frozen scoring workload executed under
+# several layouts. Every number of that stage is either simulated (toy
+# backend, fake clock) or measured (one machine, one session). Each record
+# says which, and the two are never combined.
+PHYSICAL_STAGE = "physical_factorial"
+PHYSICAL_SCHEMA = "rsi-lean-physical/0.1.0"
+BACKEND_KINDS: Tuple[str, ...] = ("toy", "torch_cpu", "torch_cuda")
+DEVICE_CLASSES: Tuple[str, ...] = ("toy", "cpu", "cuda")
+PHYSICAL_REGIMES: Tuple[str, ...] = ("soak", "asap", "paced")
+CHUNK_KINDS: Tuple[str, ...] = ("decision", "prefetch", "sentinel")
+PHYSICAL_CLOCKS: Tuple[str, ...] = ("fake", "perf_counter_ns")
+DEPENDENCY_EVENTS: Tuple[str, ...] = ("sequence_start", "library_change")
+IDENTITY_LABELS: Tuple[str, ...] = ("physical", "logical_difference",
+                                    "nondeterministic_device")
+CONTRAST_LABELS: Tuple[str, ...] = ("outside_noise", "within_noise", "not_classified")
+# Vocabularies of record fields.
+NUMBER_STATUSES: Tuple[str, ...] = ("simulated", "measured")
+DEPENDENCY_KINDS: Tuple[str, ...] = ("env", "lib")
+DEPENDENCY_LOADS: Tuple[str, ...] = ("cold", "hot", "prefetch")
+OPTION_KINDS: Tuple[str, ...] = ("base", "macro")
+CELL_ROLES: Tuple[str, ...] = ("primary", "twin")
+SIMULATED_PHYSICAL_BANNER = (
+    "SIMULATED PHYSICAL: toy backend on a fake clock; no model and no device ran; "
+    "every cost is simulated; only byte counts of files and arrival counts are measured; "
+    "not a project result."
+)
+MEASURED_BANNER = (
+    "MEASURED on one machine in one session: physical quantities of a frozen scoring "
+    "workload; logic held fixed; no verdict produced; not reference values and not a "
+    "project result."
+)
+
+_EXACT_FRACTION = re.compile(r"(-?)(0|[1-9][0-9]*)/([1-9][0-9]*)")
+_CANDIDATE_KEYS: Tuple[str, ...] = ("option_id", "kind", "steps", "text", "text_sha256",
+                                    "check_input_hash")
+_CHUNK_PARTITION: Tuple[str, ...] = ("pre_sync_ns", "prep_ns", "launch_ns", "wait_ns",
+                                     "select_ns")
+
+
+# The checks below never repeat a number in their message: a number of this
+# stage is printed only together with its label.
+def _exact_fraction(value: Any, name: str) -> Fraction:
+    """Parse a signed exact fraction in its one canonical form: 'n/d' or
+    '-n/d', reduced, zero written as '0/1'."""
+    m = _EXACT_FRACTION.fullmatch(value) if isinstance(value, str) else None
+    if not m:
+        raise SchemaError(f"{name} must be an exact fraction written 'n/d'")
+    frac = Fraction(int(m.group(1) + m.group(2)), int(m.group(3)))
+    if f"{frac.numerator}/{frac.denominator}" != value:
+        raise SchemaError(f"{name} must be a reduced fraction")
+    return frac
+
+
+def _check_nonneg_fields(rec: Any, names: Iterable[str], allow_none: bool = False) -> None:
+    """Nanoseconds, bytes and counts: integers (never bool or float) from zero up."""
+    for n in names:
+        v = getattr(rec, n)
+        if v is None and allow_none:
+            continue
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            raise SchemaError(f"{type(rec).__name__}.{n} must be a non-negative integer")
+
+
+def _check_segment(text: Any, digest: Any, name: str) -> None:
+    """A prompt segment or a candidate rendering: text that ends with a line
+    feed, with the SHA-256 of its UTF-8 bytes."""
+    if not isinstance(text, str) or not text.endswith("\n"):
+        raise SchemaError(f"{name}: the text must be a string that ends with a line feed")
+    if check_hex64(digest, f"{name} sha256") != sha256_text(text):
+        raise SchemaError(f"{name}: the sha256 does not match the text")
+
+
+def _check_number_label(rec: Any) -> None:
+    """A number read on the fake clock is simulated and a number read on the
+    host clock is measured; no other pairing exists."""
+    check_in(rec.status, NUMBER_STATUSES, "status")
+    check_in(rec.clock, PHYSICAL_CLOCKS, "clock")
+    if (rec.status == "simulated") != (rec.clock == "fake"):
+        raise SchemaError(f"status {rec.status} does not go with clock {rec.clock}")
+
+
+@dataclass(frozen=True)
+class ScoreRequest(Record):
+    """One request of the scoring workload: a logged router decision with a
+    non-empty menu, as the task segment of its prompt and the fixed-menu
+    renderings of its eligible options (the candidates, in menu order).
+
+    Each candidate is ``{option_id, kind, steps, text, text_sha256,
+    check_input_hash}``: a base option has one step of the action it names, a
+    macro option the steps of its expansion. ``source_decision_id`` and
+    ``logic_choice`` name the logged decision and its logged choice; both are
+    null for a request that replays no logged decision (a warm-up request).
+    ``event_before`` is the dependency event that directly precedes the
+    request and ``event_logical_ns`` the logical time of that event."""
+
+    request_id: str
+    seq_id: str
+    ordinal: int
+    task_id: str
+    attempt_no: int
+    step_index: int
+    state_kind: str
+    source_decision_id: Optional[str]
+    library_key: int
+    theorem_fingerprint: str
+    task_text: str
+    task_sha256: str
+    candidates: Tuple[Dict[str, Any], ...]
+    logic_choice: Optional[str]
+    logical_ns: int
+    event_before: Optional[str]
+    event_logical_ns: Optional[int]
+    _tuple_fields = ("candidates",)
+
+    def validate(self) -> None:
+        for n in ("request_id", "seq_id", "task_id", "state_kind"):
+            check_id(getattr(self, n), n)
+        _check_nonneg_fields(self, ("ordinal", "attempt_no", "step_index", "library_key",
+                                    "logical_ns"))
+        check_hex64(self.theorem_fingerprint, "theorem_fingerprint")
+        _check_segment(self.task_text, self.task_sha256, "task")
+        if not isinstance(self.candidates, tuple) or not self.candidates:
+            raise SchemaError("a request needs at least one candidate")
+        option_ids = []
+        for i, cand in enumerate(self.candidates):
+            where = f"candidates[{i}]"
+            if not isinstance(cand, Mapping) or set(cand) != set(_CANDIDATE_KEYS):
+                raise SchemaError(f"{where} must have exactly the keys {list(_CANDIDATE_KEYS)}")
+            option_id = check_id(cand["option_id"], f"{where}.option_id")
+            check_in(cand["kind"], OPTION_KINDS, f"{where}.kind")
+            if not isinstance(cand["steps"], (list, tuple)):
+                raise SchemaError(f"{where}.steps must be a list of steps")
+            steps = [Step.from_dict(s) for s in cand["steps"]]
+            if cand["kind"] == "base":
+                fits = len(steps) == 1 and steps[0].action_id == option_id \
+                    and steps[0].macro_id is None
+            else:
+                fits = len(steps) >= 2 and all(s.macro_id == option_id for s in steps)
+            if not fits:
+                raise SchemaError(f"{where}: the steps do not fit a {cand['kind']} option")
+            _check_segment(cand["text"], cand["text_sha256"], where)
+            check_hex64(cand["check_input_hash"], f"{where}.check_input_hash")
+            option_ids.append(option_id)
+        if len(set(option_ids)) != len(option_ids):
+            raise SchemaError("candidate option ids must be unique within a request")
+        if (self.source_decision_id is None) != (self.logic_choice is None):
+            raise SchemaError("source_decision_id and logic_choice are set or null together")
+        if self.logic_choice is not None:
+            check_id(self.source_decision_id, "source_decision_id")
+            if self.logic_choice not in option_ids:
+                raise SchemaError("logic_choice must be one of the candidate option ids")
+        if self.event_before is None:
+            if self.event_logical_ns is not None:
+                raise SchemaError("event_logical_ns needs event_before")
+        else:
+            check_in(self.event_before, DEPENDENCY_EVENTS, "event_before")
+            _check_nonneg_fields(self, ("event_logical_ns",))
+        _reject_floats(self.to_dict())
+
+
+@dataclass(frozen=True)
+class ChoiceRecord(Record):
+    """The logical output of one request: the exact sum of the per-token
+    values of every candidate, the chosen position and the ranking.
+
+    ``score_sum`` and ``margin`` are exact fractions written 'n/d'.
+    ``ranking`` lists the candidate positions from the chosen one downwards.
+    ``margin`` is the distance between the first two of the ranking, null for
+    a request with one candidate. The record names no arm, layout, cell or
+    pass, so the rows of every cell of a session compare equal."""
+
+    request_id: str
+    seq_id: str
+    ordinal: int
+    task_id: str
+    attempt_no: int
+    step_index: int
+    option_ids: Tuple[str, ...]
+    n_tokens: Tuple[int, ...]
+    score_sum: Tuple[str, ...]
+    choice_index: int
+    choice_id: str
+    ranking: Tuple[int, ...]
+    margin: Optional[str]
+    logprob_bits_sha256: str
+    check_input_hash: str
+    _tuple_fields = ("option_ids", "n_tokens", "score_sum", "ranking")
+
+    def validate(self) -> None:
+        for n in ("request_id", "seq_id", "task_id", "choice_id"):
+            check_id(getattr(self, n), n)
+        _check_nonneg_fields(self, ("ordinal", "attempt_no", "step_index", "choice_index"))
+        _check_str_tuple(self.option_ids, "option_ids")
+        n = len(self.option_ids)
+        if n == 0 or len(set(self.option_ids)) != n:
+            raise SchemaError("option_ids must be non-empty and unique")
+        for name in ("n_tokens", "score_sum", "ranking"):
+            value = getattr(self, name)
+            if not isinstance(value, tuple) or len(value) != n:
+                raise SchemaError(f"{name} must have one entry per option")
+        for i, count in enumerate(self.n_tokens):
+            if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+                raise SchemaError(f"n_tokens[{i}] must be a positive integer")
+        for i, text in enumerate(self.score_sum):
+            _exact_fraction(text, f"score_sum[{i}]")
+        if any(isinstance(r, bool) or not isinstance(r, int) for r in self.ranking) \
+                or sorted(self.ranking) != list(range(n)):
+            raise SchemaError("ranking must be a permutation of the candidate positions")
+        if self.ranking[0] != self.choice_index:
+            raise SchemaError("ranking must start with choice_index")
+        if self.choice_id != self.option_ids[self.choice_index]:
+            raise SchemaError("choice_id must be the option at choice_index")
+        if (self.margin is None) != (n == 1):
+            raise SchemaError("margin is null exactly for a request with one candidate")
+        if self.margin is not None and _exact_fraction(self.margin, "margin") < 0:
+            raise SchemaError("margin must not be negative")
+        check_hex64(self.logprob_bits_sha256, "logprob_bits_sha256")
+        check_hex64(self.check_input_hash, "check_input_hash")
+        _reject_floats(self.to_dict())
+
+
+@dataclass(frozen=True)
+class ChunkRecord(Record):
+    """The physical record of one chunk: a decision, a prefetch or a sentinel.
+
+    ``start_ns`` to ``end_ns`` is the whole chunk, the selection of a
+    decision included: ``service_ns`` is their difference, and ``pre_sync_ns``,
+    ``prep_ns``, ``launch_ns``, ``wait_ns`` and ``select_ns`` partition it
+    exactly. The three release fields exist only in the paced regime, where
+    ``queue_wait_ns`` is ``start_ns`` minus ``release_ns``. ``deps`` lists
+    [kind, load] pairs: how the chunk obtained each dependency."""
+
+    block_no: int
+    chunk_no: int
+    regime: str
+    cell: str
+    layout: str
+    seq_id: str
+    kind: str
+    request_id: Optional[str]
+    event: Optional[str]
+    event_position: bool
+    clock: str
+    status: str
+    release_ns: Optional[int]
+    queue_wait_ns: Optional[int]
+    release_lag_ns: Optional[int]
+    start_ns: int
+    end_ns: int
+    pre_sync_ns: int
+    prep_ns: int
+    launch_ns: int
+    wait_ns: int
+    select_ns: int
+    service_ns: int
+    device_span_ns: Optional[int]
+    dep_span_ns: Optional[int]
+    h2d_bytes: int
+    d2h_bytes: int
+    h2d_calls: int
+    d2h_calls: int
+    forward_calls: int
+    positions: int
+    deps: Tuple[Tuple[str, str], ...]
+    state_bytes: int
+    _tuple_fields = ("deps",)
+
+    def validate(self) -> None:
+        _check_nonneg_fields(self, (
+            "block_no", "chunk_no", "start_ns", "end_ns", "service_ns", "h2d_bytes",
+            "d2h_bytes", "h2d_calls", "d2h_calls", "forward_calls", "positions",
+            "state_bytes") + _CHUNK_PARTITION)
+        _check_nonneg_fields(self, ("release_ns", "queue_wait_ns", "release_lag_ns",
+                                    "device_span_ns", "dep_span_ns"), allow_none=True)
+        check_in(self.regime, PHYSICAL_REGIMES, "regime")
+        check_in(self.kind, CHUNK_KINDS, "kind")
+        for n in ("cell", "layout", "seq_id"):
+            check_id(getattr(self, n), n)
+        _check_number_label(self)
+        if (self.request_id is not None) != (self.kind == "decision"):
+            raise SchemaError("request_id is set exactly for a decision chunk")
+        check_id(self.request_id, "request_id", allow_none=True)
+        if self.event is not None:
+            check_in(self.event, DEPENDENCY_EVENTS, "event")
+        if not isinstance(self.event_position, bool):
+            raise SchemaError("event_position must be a boolean")
+        if self.kind == "prefetch" and self.event is None:
+            raise SchemaError("a prefetch chunk names the dependency event it follows")
+        if self.kind == "sentinel" and (self.event is not None or self.event_position):
+            raise SchemaError("a sentinel chunk has no event and is no event position")
+        if self.kind == "decision" and self.event is not None and not self.event_position:
+            raise SchemaError("a decision that names an event is an event position")
+        released = (self.release_ns, self.queue_wait_ns, self.release_lag_ns)
+        if self.regime != "paced" and any(v is not None for v in released):
+            raise SchemaError("release_ns, queue_wait_ns and release_lag_ns are null outside "
+                              "the paced regime")
+        if self.release_ns is None and any(v is not None for v in released):
+            raise SchemaError("queue_wait_ns and release_lag_ns need release_ns")
+        if self.queue_wait_ns is not None \
+                and self.start_ns - self.release_ns != self.queue_wait_ns:
+            raise SchemaError("queue_wait_ns must be start_ns minus release_ns")
+        if self.regime == "paced" and self.kind == "decision" and self.queue_wait_ns is None:
+            raise SchemaError("a paced decision needs release_ns and queue_wait_ns")
+        if self.end_ns - self.start_ns != self.service_ns:
+            raise SchemaError("service_ns must be end_ns minus start_ns")
+        if sum(getattr(self, n) for n in _CHUNK_PARTITION) != self.service_ns:
+            raise SchemaError(f"{', '.join(_CHUNK_PARTITION)} must add up to service_ns")
+        if not isinstance(self.deps, tuple):
+            raise SchemaError("deps must be a list of [kind, load] pairs")
+        for pair in self.deps:
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                raise SchemaError("deps must be a list of [kind, load] pairs")
+            check_in(pair[0], DEPENDENCY_KINDS, "deps kind")
+            check_in(pair[1], DEPENDENCY_LOADS, "deps load")
+        if len({pair[0] for pair in self.deps}) != len(self.deps):
+            raise SchemaError("deps names a dependency kind at most once")
+        _reject_floats(self.to_dict())
+
+
+@dataclass(frozen=True)
+class BlockRecord(Record):
+    """The physical record of one block: one pass over the items of one
+    sequence in one cell.
+
+    ``wall_ns`` is ``end_ns`` minus ``start_ns``. ``path_ns`` (decisions) is
+    ``event_path_ns`` plus ``steady_path_ns``; with ``off_path_ns``
+    (prefetches) it never exceeds ``wall_ns``. ``latency_ns``,
+    ``event_latency_ns``, ``queue_wait_ns``, ``load`` (an exact fraction
+    'n/d'), ``prefetch_timely`` and ``prefetch_late`` exist only in the paced
+    regime. Maxima and states that a backend cannot read are null.
+    ``logical_hash`` is the hash of the logical rows of this pass."""
+
+    block_no: int
+    regime: str
+    cycle: int
+    unit: int
+    row: int
+    position: int
+    seq_id: str
+    cell: str
+    layout: str
+    role: str
+    clock: str
+    status: str
+    n_requests: int
+    n_events: int
+    n_prefetch: int
+    start_ns: int
+    end_ns: int
+    wall_ns: int
+    path_ns: int
+    off_path_ns: int
+    event_path_ns: int
+    steady_path_ns: int
+    device_span_ns: Optional[int]
+    latency_ns: Optional[int]
+    event_latency_ns: Optional[int]
+    queue_wait_ns: Optional[int]
+    load: Optional[str]
+    sentinel_ns: int
+    host_sentinel_ns: Optional[int]
+    gap_overrun_ns: int
+    cold_loads: int
+    hot_loads: int
+    prefetch_loads: int
+    prefetch_used: int
+    prefetch_wasted: int
+    prefetch_stale: int
+    prefetch_timely: Optional[int]
+    prefetch_late: Optional[int]
+    evictions: int
+    h2d_bytes: int
+    d2h_bytes: int
+    h2d_calls: int
+    d2h_calls: int
+    forward_calls: int
+    positions: int
+    hbm_allocated_peak_bytes: Optional[int]
+    hbm_allocated_start_bytes: Optional[int]
+    hbm_reserved_bytes: Optional[int]
+    state_bytes_peak: int
+    device_free_start_bytes: Optional[int]
+    device_free_end_bytes: Optional[int]
+    device_total_bytes: Optional[int]
+    allocator_events: Optional[Dict[str, Optional[int]]]
+    host_working_set_bytes: Optional[int]
+    host_cpu_ns: Optional[int]
+    sensors: Optional[Dict[str, Optional[int]]]
+    logical_hash: Optional[str]
+    complete: bool
+
+    def validate(self) -> None:
+        _check_nonneg_fields(self, (
+            "block_no", "cycle", "unit", "row", "position", "n_requests", "n_events",
+            "n_prefetch", "start_ns", "end_ns", "wall_ns", "path_ns", "off_path_ns",
+            "event_path_ns", "steady_path_ns", "sentinel_ns", "gap_overrun_ns", "cold_loads",
+            "hot_loads", "prefetch_loads", "prefetch_used", "prefetch_wasted", "prefetch_stale",
+            "evictions", "h2d_bytes", "d2h_bytes", "h2d_calls", "d2h_calls", "forward_calls",
+            "positions", "state_bytes_peak"))
+        _check_nonneg_fields(self, (
+            "device_span_ns", "latency_ns", "event_latency_ns", "queue_wait_ns",
+            "host_sentinel_ns", "prefetch_timely", "prefetch_late", "hbm_allocated_peak_bytes",
+            "hbm_allocated_start_bytes", "hbm_reserved_bytes", "device_free_start_bytes",
+            "device_free_end_bytes", "device_total_bytes", "host_working_set_bytes",
+            "host_cpu_ns"), allow_none=True)
+        check_in(self.regime, PHYSICAL_REGIMES, "regime")
+        for n in ("seq_id", "cell", "layout"):
+            check_id(getattr(self, n), n)
+        check_in(self.role, CELL_ROLES, "role")
+        _check_number_label(self)
+        if self.end_ns - self.start_ns != self.wall_ns:
+            raise SchemaError("wall_ns must be end_ns minus start_ns")
+        if self.event_path_ns + self.steady_path_ns != self.path_ns:
+            raise SchemaError("event_path_ns and steady_path_ns must add up to path_ns")
+        if self.path_ns + self.off_path_ns > self.wall_ns:
+            raise SchemaError("path_ns and off_path_ns together must not exceed wall_ns")
+        if self.n_requests == 0 and self.path_ns:
+            raise SchemaError("a block without requests has no path_ns")
+        if self.n_prefetch == 0 and (self.off_path_ns or self.prefetch_loads):
+            raise SchemaError("a block without prefetch chunks has no off_path_ns and no "
+                              "prefetch_loads")
+        paced = {n: getattr(self, n) for n in ("latency_ns", "event_latency_ns", "queue_wait_ns",
+                                               "load", "prefetch_timely", "prefetch_late")}
+        if self.regime == "paced":
+            if any(v is None for v in paced.values()):
+                raise SchemaError(f"a paced block needs {', '.join(paced)}")
+            if _exact_fraction(self.load, "load") < 0:
+                raise SchemaError("load must not be negative")
+        elif any(v is not None for v in paced.values()):
+            raise SchemaError(f"{', '.join(paced)} are null outside the paced regime")
+        for name, counts in (("allocator_events", True), ("sensors", False)):
+            value = getattr(self, name)
+            if value is None:
+                continue
+            if not isinstance(value, Mapping) or not all(isinstance(k, str) for k in value):
+                raise SchemaError(f"{name} must be an object or null")
+            for k, v in value.items():
+                if v is not None and (isinstance(v, bool) or not isinstance(v, int)
+                                      or (counts and v < 0)):
+                    raise SchemaError(f"{name}.{k} must be an integer or null")
+        if not isinstance(self.complete, bool):
+            raise SchemaError("complete must be a boolean")
+        check_hex64(self.logical_hash, "logical_hash", allow_none=not self.complete)
+        _reject_floats(self.to_dict())
+
+
 __all__ = [n for n in dir() if not n.startswith("_")]

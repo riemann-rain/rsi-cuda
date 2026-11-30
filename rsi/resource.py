@@ -37,8 +37,10 @@ def derive_seed(base: int, *labels: Any) -> int:
 class PhysicalLayout(enum.Enum):
     """Physical execution layout. Only changes timing, never logical content.
 
-    Stage 1 uses ON_DEMAND. PREFETCH_DEPS exists only for T08; the B0/B1 arms
-    are an extension point for a later stage."""
+    Stage 1 uses ON_DEMAND; PREFETCH_DEPS is the simulated T08 layout. On a
+    device the physical command runs the same names as layouts with the
+    labels B0 and B1 (LAYOUT_TABLE, LAYOUT_ARM_LABELS); they are not values
+    of ``run-arm --arm``."""
 
     ON_DEMAND = "on_demand"
     PREFETCH_DEPS = "prefetch_deps"
@@ -453,3 +455,181 @@ class ResourceMeter:
 
     def by_task(self) -> Dict[Tuple[str, str], Dict[str, int]]:
         return {k: self.vector(*k) for k in sorted(self._by_task)}
+
+
+# ---------------------------------------------------------------- physical layouts
+# A layout is a point of two switches. It decides when the dependency passes
+# of a request run and whether their device state is kept; the passes, their
+# shapes and their order are the same under every layout. The names
+# on_demand and prefetch_deps mean on a device what PhysicalLayout means on
+# the fake clock: the first use of a dependency in a sequence is cold on the
+# task path, or that cold work is moved off the task path.
+LAYOUT_SWITCHES: Dict[str, Tuple[str, ...]] = {"retain": ("none", "sequence"),
+                                               "prefetch": ("off", "events")}
+# Values with a defined meaning and no implementation: NotImplementedError.
+RESERVED_SWITCH_VALUES: Dict[str, Tuple[str, ...]] = {"retain": ("task",),
+                                                      "prefetch": ("arrival", "speculative")}
+# Neighbours differ in exactly one switch. The pair (none, events) is no layout.
+LAYOUT_TABLE: Dict[str, Dict[str, str]] = {
+    "recompute": {"retain": "none", "prefetch": "off"},
+    "on_demand": {"retain": "sequence", "prefetch": "off"},
+    "prefetch_deps": {"retain": "sequence", "prefetch": "events"}}
+# Arm labels of the layouts that carry one. They label layouts of the
+# physical command and are not values of ``run-arm --arm``.
+LAYOUT_ARM_LABELS: Dict[str, str] = {"on_demand": "B0", "prefetch_deps": "B1"}
+# A cell is a layout name, or "on_demand" with this suffix: the same layout
+# run a second time under another name (role "twin"), as a same-layout control.
+TWIN_SUFFIX = "-twin"
+_TWIN_LAYOUT = "on_demand"
+
+
+@dataclass(frozen=True)
+class LayoutSpec:
+    """A named layout with its switch values; always a row of LAYOUT_TABLE."""
+
+    name: str
+    retain: str
+    prefetch: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or LAYOUT_TABLE.get(self.name) != self.switches():
+            raise SchemaError(f"layout {self.name!r} with retain={self.retain!r} and "
+                              f"prefetch={self.prefetch!r} is not a row of the layout table")
+
+    def switches(self) -> Dict[str, str]:
+        return {switch: getattr(self, switch) for switch in LAYOUT_SWITCHES}
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"name": self.name, "retain": self.retain, "prefetch": self.prefetch}
+
+    def digest(self) -> str:
+        """SHA-256 of the canonical JSON of ``to_dict()`` (schema.sha256_hex)."""
+        return hashlib.sha256(canonical_json(self.to_dict()).encode("utf-8")).hexdigest()
+
+    def physical_arm(self) -> Optional[str]:
+        """'B0', 'B1', or None for a layout without an arm label."""
+        return LAYOUT_ARM_LABELS.get(self.name)
+
+    def enum(self) -> Optional[PhysicalLayout]:
+        """The simulator's layout of the same name, or None."""
+        for member in PhysicalLayout:
+            if member.value == self.name:
+                return member
+        return None
+
+
+def layout_named(name: str) -> LayoutSpec:
+    """The layout of LAYOUT_TABLE with this name; SchemaError for any other name."""
+    if not isinstance(name, str) or name not in LAYOUT_TABLE:
+        raise SchemaError(f"unknown layout {name!r}; the layouts are {list(LAYOUT_TABLE)}")
+    return LayoutSpec(name=name, **LAYOUT_TABLE[name])
+
+
+def layout_from_switches(switches: Mapping[str, str]) -> LayoutSpec:
+    """The layout with these switch values.
+
+    SchemaError when the keys are not exactly those of LAYOUT_SWITCHES, when
+    a value is neither implemented nor reserved, or when no layout has the
+    pair; NotImplementedError for a reserved value (checked after the first
+    two)."""
+    if not isinstance(switches, Mapping) or set(switches) != set(LAYOUT_SWITCHES):
+        raise SchemaError(f"layout switches must be exactly {list(LAYOUT_SWITCHES)}")
+    for switch, implemented in LAYOUT_SWITCHES.items():
+        if switches[switch] not in implemented + RESERVED_SWITCH_VALUES[switch]:
+            raise SchemaError(f"layout switch {switch}={switches[switch]!r} is not one of "
+                              f"{implemented + RESERVED_SWITCH_VALUES[switch]}")
+    for switch in LAYOUT_SWITCHES:
+        if switches[switch] in RESERVED_SWITCH_VALUES[switch]:
+            raise NotImplementedError(f"layout switch {switch}={switches[switch]} is an "
+                                      "extension point reserved for a later stage")
+    for name, row in LAYOUT_TABLE.items():
+        if all(row[switch] == switches[switch] for switch in LAYOUT_SWITCHES):
+            return LayoutSpec(name=name, **row)
+    raise SchemaError("no layout has " + " with ".join(f"{switch}={switches[switch]}"
+                                                       for switch in LAYOUT_SWITCHES))
+
+
+def layout_for_arm(label: str) -> LayoutSpec:
+    """The layout that carries the arm label 'B0' or 'B1'."""
+    for name, arm in LAYOUT_ARM_LABELS.items():
+        if arm == label:
+            return layout_named(name)
+    raise SchemaError(f"no layout carries the arm label {label!r}")
+
+
+def cell_layout(cell: str) -> Tuple[LayoutSpec, str]:
+    """(layout, role) of a cell name: a layout name has role 'primary';
+    'on_demand-twin' is (on_demand, 'twin'). No other layout has a twin."""
+    if isinstance(cell, str) and cell.endswith(TWIN_SUFFIX):
+        if cell != _TWIN_LAYOUT + TWIN_SUFFIX:
+            raise SchemaError(f"unknown cell {cell!r}; the only twin is "
+                              f"{_TWIN_LAYOUT + TWIN_SUFFIX!r}")
+        return layout_named(_TWIN_LAYOUT), "twin"
+    return layout_named(cell), "primary"
+
+
+def switch_distance(a: LayoutSpec, b: LayoutSpec) -> int:
+    """The number of switches in which two layouts differ."""
+    return sum(1 for switch in LAYOUT_SWITCHES if getattr(a, switch) != getattr(b, switch))
+
+
+# ---------------------------------------------------------------- physical quantities
+# Names and units only: the execution backends and the session driver read
+# these quantities (on the fake clock of the toy backend, or on a device and
+# the host clock); this module reads no clock and computes none of them.
+#
+# Component of one chunk (one unit of device work) -> unit. The five names of
+# PHYSICAL_PARTITION add up to service_ns exactly. Apart from that identity,
+# and the planning metric below, components are not added to each other.
+PHYSICAL_COMPONENTS: Dict[str, str] = {
+    "service_ns": "ns",               # start of processing to the end of the selection
+    "pre_sync_ns": "ns",              # idle guard on the device stream before the chunk
+    "prep_ns": "ns",                  # host: dependency lookup and the one id buffer
+    "launch_ns": "ns",                # the one transfer in and the launch of every pass
+    "wait_ns": "ns",                  # the one blocking transfer out (or the closing sync)
+    "select_ns": "ns",                # host: exact selection
+    "queue_wait_ns": "ns",            # start of processing minus scheduled release
+    "device_span_ns": "ns",           # device-timeline span of the chunk; a span, not busy time
+    "dep_span_ns": "ns",              # device-timeline span of its dependency passes
+    "h2d_bytes": "bytes",             # payload copied from host to device
+    "d2h_bytes": "bytes",             # payload copied from device to host
+    "h2d_calls": "count",
+    "d2h_calls": "count",
+    "forward_calls": "count",         # model passes
+    "positions": "count",             # token positions passed
+}
+PHYSICAL_PARTITION: Tuple[str, ...] = ("pre_sync_ns", "prep_ns", "launch_ns", "wait_ns",
+                                       "select_ns")
+# Maximum or state of one block -> unit; kept apart from the components (a
+# peak is not a sum). A name may be null where a backend cannot read it.
+PHYSICAL_BLOCK_STATES: Dict[str, str] = {
+    "hbm_allocated_peak_bytes": "bytes",     # allocator peak of tensor bytes within the block
+    "hbm_allocated_start_bytes": "bytes",    # tensor bytes at block start
+    "hbm_reserved_bytes": "bytes",           # held by the caching allocator at block end
+    "state_bytes_peak": "bytes",             # largest retained dependency state of the block
+    "device_free_start_bytes": "bytes",
+    "device_free_end_bytes": "bytes",
+    "device_total_bytes": "bytes",
+    "allocator_events": "count",             # per-block deltas of the allocator counters
+    "host_working_set_bytes": "bytes",       # process working set at block end
+    "host_cpu_ns": "ns",                     # process CPU use of the block
+    "sensors": "readings",                   # device sensor readings, each under its own key
+}
+# Keys of Engine.memory(); a value is null where the backend has no such figure.
+MEMORY_KEYS: Tuple[str, ...] = ("allocated_bytes", "allocated_peak_bytes", "reserved_bytes",
+                                "device_free_bytes", "device_total_bytes", "num_device_alloc",
+                                "num_alloc_retries", "num_ooms", "num_sync_all_streams")
+# Contract metric -> the names it is computed from: components, block states,
+# or, for peak_host_bytes, the peak working set of the process (a figure of
+# the whole process lifetime, not of a block). planning_ms is the sum of its
+# two host intervals; peak_hbm_bytes gives its two figures side by side and
+# never merges them.
+CONTRACT_METRIC_SOURCES: Dict[str, Tuple[str, ...]] = {
+    "gpu_ms": ("device_span_ns",),
+    "bytes_h2d": ("h2d_bytes",),
+    "bytes_d2h": ("d2h_bytes",),
+    "peak_hbm_bytes": ("hbm_allocated_peak_bytes", "hbm_reserved_bytes"),
+    "peak_host_bytes": ("peak_working_set_bytes",),
+    "planning_ms": ("prep_ns", "select_ns"),
+    "queued_ms": ("queue_wait_ns",),
+}

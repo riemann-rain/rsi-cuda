@@ -4,13 +4,19 @@
 #
 # Job "tests": on four platform/Python combinations it runs:
 #   - the unit tests (T01-T18 and the contract acceptance checks AC1-AC5);
-#   - the five entry points on the committed fixtures;
+#   - the five stage-1 entry points on the committed fixtures;
 #   - the fixed-seed reproduction check, for configs/stage1.json and for
 #     configs/stage1_tight.json (short grace, cancel after the grace horizon);
+#   - two sessions of the physical command with the toy backend (simulated,
+#     fake clock; no model and no device), compared byte for byte, then
+#     physical compare, and the exit codes of the torch backend without a
+#     model pin, of run-arm with the layout label B0, and of replay on a cell;
 #   - an unchanged-checkout check.
-# Everything it runs is offline and simulated (stage fixture_fake_clock): no
-# step installs or starts Lean, and the unit test that needs a pinned Lean
-# toolchain is skipped.
+# No step installs the optional libraries of the torch backend, so the tests
+# that need them are skipped.
+# Everything it runs is offline and simulated (stage fixture_fake_clock, and
+# the toy backend of stage physical_factorial): no step installs or starts
+# Lean, and the unit test that needs a pinned Lean toolchain is skipped.
 #
 # Each action is pinned to the full commit SHA of its release tag, which is
 # given in a trailing comment.
@@ -158,6 +164,46 @@ jobs:
           test "$n" -eq 4
           $PY -m rsi summarize runs/tight/A0-fixed-*-r0 runs/tight/A1-fixed-*-r0 runs/tight/A2-fixed-*-r0 runs/tight/A3-fixed-*-r0 --out runs/summary-tight > /dev/null
           head -n 1 runs/summary-tight/summary.md | grep -q '^SIMULATED'
+
+      - name: Physical layer, toy backend, two sessions (simulated, fake clock)
+        run: |
+          $PY -m rsi physical run --config configs/physical.json --backend toy --session 0 > "$RUNNER_TEMP/physical-s0.txt"
+          $PY -m rsi physical run --config configs/physical.json --backend toy --session 1 > "$RUNNER_TEMP/physical-s1.txt"
+          head -n 1 "$RUNNER_TEMP/physical-s0.txt" | grep -q '^SIMULATED PHYSICAL:'
+          grep -q '^identity: physical$' "$RUNNER_TEMP/physical-s0.txt"
+          s0="$(ls -d runs/physical/*-s0)"
+          s1="${s0%-s0}-s1"
+          for f in config.json schedule.json workload.json workload.text.jsonl tokens.json workload.tokens.jsonl chunks.jsonl blocks.jsonl summary.json summary.md; do
+            cmp "$s0/$f" "$s1/$f"
+          done
+          n=0
+          for cell in recompute on_demand on_demand-twin prefetch_deps; do
+            for f in manifest.json choices.jsonl hashes.json; do
+              cmp "$s0/$cell/$f" "$s1/$cell/$f"
+            done
+            cmp "$s0/on_demand/choices.jsonl" "$s0/$cell/choices.jsonl"
+            n=$((n + 1))
+          done
+          echo "$n cells identical across sessions and layouts"
+          test "$n" -eq 4
+          head -n 1 "$s0/summary.md" | grep -q '^SIMULATED PHYSICAL:'
+
+      - name: Physical compare, and the exit codes of the other paths
+        run: |
+          $PY -m rsi physical compare runs/physical/*-s0 runs/physical/*-s1
+          code() {  # expected_exit command...
+            want="$1"; shift
+            set +e
+            "$@"
+            rc=$?
+            set -e
+            echo "exit $rc"
+            test "$rc" -eq "$want"
+          }
+          code 3 $PY -m rsi physical run --config configs/physical.json --backend torch --session 9
+          code 3 $PY -m rsi run-arm --config configs/stage1.json --arm B0
+          code 2 $PY -m rsi replay "$(ls -d runs/physical/*-s0)/on_demand"
+          test -z "$(ls -d runs/physical/*-s9 2>/dev/null)"
 
       - name: Unchanged checkout (generators reproduce committed files; nothing new tracked)
         run: |

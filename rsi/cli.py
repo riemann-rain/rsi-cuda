@@ -1,4 +1,4 @@
-"""Command-line entry points: validate-manifest, verify, replay, run-arm, summarize.
+"""Command-line entry points: validate-manifest, verify, replay, run-arm, summarize, physical.
 See docs/architecture.md, section 8.
 
 Usage (from the repository root):
@@ -10,6 +10,12 @@ Usage (from the repository root):
                         [--seed-set fixed|alt] [--repeat 2] [--runs-root runs]
                         [--crash-after TYPE:N] [--layout on_demand|prefetch_deps]
   python -m rsi summarize runs/<run_id> [runs/<run_id> ...] --out runs/summary-<name>
+  python -m rsi physical pin --model-dir DIR [--out configs/model.local.json]
+                             [--dtype float16] [--prepend-token-ids 1,2]
+  python -m rsi physical run --config configs/physical.json --backend toy|torch
+                             [--device cuda|cpu] [--model-config FILE] [--session N]
+                             [--runs-root runs] [--layouts NAME,NAME] [--smoke]
+  python -m rsi physical compare SESSION_DIR [SESSION_DIR ...] [--out DIR] [--config FILE]
 
 Exit codes: 0 ok; 1 check failed (invalid manifest, rejected artifact,
 invariant violation, hash mismatch between repeats); 2 usage error;
@@ -23,6 +29,19 @@ anywhere on disk and is the switch for this path; without it the record named
 by the config's lean.toolchain_config is read, and lean.enabled must be true.
 A certificate from this path carries the label lean_kernel and is not
 simulated.
+
+The sixth entry point, ``physical`` (stage physical_factorial), executes one
+frozen scoring workload under several layouts and compares them. Its numbers
+are simulated on the toy backend and measured on the torch backend; the
+first line it prints says which. ``physical run`` exits 0 for a complete
+session whose logical records are identical under every layout (whatever the
+layouts cost), 1 for a logical difference or an incomplete session, 2 for a
+usage error (an existing session directory included), 3 when nothing can be
+measured. ``physical pin`` exits 1 for a refused model directory.
+``physical compare`` exits 1 for a mismatch, an incomplete session or a
+session without identical records. The other entry points answer a manifest
+of that stage with a pointer to ``physical compare`` (exit 2). This module
+times nothing for the physical command.
 """
 
 from __future__ import annotations
@@ -36,6 +55,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import schema as S
+from .backend import BackendUnavailable, ExecutionError
 
 EXIT_OK = 0
 EXIT_CHECK_FAILED = 1
@@ -104,6 +124,12 @@ def build_parser() -> argparse.ArgumentParser:
         description="rsi-lean entry points. Every outcome of stage fixture_fake_clock is "
                     "simulated; verify --verifier lean checks one artifact with a pinned "
                     "Lean toolchain.")
+    p.description = (
+        "rsi-lean entry points: validate-manifest, verify, replay, run-arm and summarize "
+        "(stage fixture_fake_clock: all outcomes simulated; verify --verifier lean checks "
+        "one artifact with a pinned Lean toolchain), and physical (stage "
+        "physical_factorial: one scoring workload under several layouts; numbers simulated "
+        "on the toy backend, measured on the torch backend).")
     p.add_argument("--repo-root", default=".", help="repository root (default: current directory)")
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -146,7 +172,47 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("run_dirs", nargs="+")
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_summarize)
+
+    ph = sub.add_parser("physical", help="one scoring workload under several layouts "
+                                         "(stage physical_factorial)")
+    act = ph.add_subparsers(dest="action", required=True)
+    pin = act.add_parser("pin", help="hash a local model directory into an untracked pin file")
+    pin.add_argument("--model-dir", required=True)
+    pin.add_argument("--out", default="configs/model.local.json")
+    pin.add_argument("--dtype", default="float16")
+    pin.add_argument("--prepend-token-ids", default="", help="comma-separated ids")
+    run = act.add_parser("run", help="run one session, then summarise it")
+    run.add_argument("--config", required=True)
+    run.add_argument("--backend", required=True, choices=("toy", "torch"))
+    run.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
+    run.add_argument("--model-config", default="configs/model.local.json")
+    run.add_argument("--session", type=int, default=0, help="session index (default 0)")
+    run.add_argument("--runs-root", default="runs")
+    run.add_argument("--layouts", default=None,
+                     help="comma-separated layout names; marks the session not preregistered")
+    run.add_argument("--smoke", action="store_true",
+                     help="first requests of every sequence, one cycle, no paced block; "
+                          "marks the session not preregistered")
+    cmp_ = act.add_parser("compare", help="re-derive verdict and summary of sessions")
+    cmp_.add_argument("session_dirs", nargs="+")
+    cmp_.add_argument("--out", default=None)
+    cmp_.add_argument("--config", default=None, help="config file (default: found by digest)")
+    ph.set_defaults(func=cmd_physical)
     return p
+
+
+def _physical_guard(manifest: Path, root: Path) -> None:
+    """A manifest of stage physical_factorial, or a session directory, is
+    answered by ``physical compare``: a usage error that says so."""
+    stage = None
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        stage = data.get("stage") if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        pass
+    if stage == S.PHYSICAL_STAGE or (manifest.parent / "session.json").is_file():
+        raise UsageError(f"{_rel(manifest.parent, root)} belongs to stage {S.PHYSICAL_STAGE}; "
+                         "use `python -m rsi physical compare <session directory>`")
 
 
 # ---------------------------------------------------------------- validate-manifest
@@ -156,6 +222,7 @@ def cmd_validate_manifest(args: argparse.Namespace) -> int:
     path = _under(root, args.manifest)
     if not path.is_file():
         raise UsageError(f"no manifest at {_rel(path, root)}")
+    _physical_guard(path, root)
     cfg = _under(root, args.config) if args.config else None
     problems = M.validate_manifest_file(path, repo_root=root, config_path=cfg)
     for prob in problems:
@@ -307,6 +374,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
     from . import replay as R
     root = _repo_root(args)
     run_dir = _under(root, args.run_dir)
+    _physical_guard(run_dir / "manifest.json", root)
     if not (run_dir / "manifest.json").is_file():
         raise UsageError(f"{_rel(run_dir, root)} is not a run directory")
     report = R.replay_log(run_dir, repo_root=root)
@@ -324,6 +392,10 @@ def cmd_run_arm(args: argparse.Namespace) -> int:
     root = _repo_root(args)
     if args.arm == "all":
         arms = list(S.IMPLEMENTED_ARMS)
+    elif args.arm in ("B0", "B1"):
+        _out(f"arm {args.arm} is the label of a layout of the physical command, not a value "
+             "of run-arm --arm; see `python -m rsi physical run`")
+        return EXIT_NOT_IMPLEMENTED
     elif args.arm in S.RESERVED_ARMS:
         _out(f"arm {args.arm} is an extension point reserved for a later stage")
         return EXIT_NOT_IMPLEMENTED
@@ -375,6 +447,7 @@ def cmd_summarize(args: argparse.Namespace) -> int:
     root = _repo_root(args)
     dirs = [_under(root, d) for d in args.run_dirs]
     for d in dirs:
+        _physical_guard(d / "manifest.json", root)
         if not (d / "manifest.json").is_file():
             raise UsageError(f"{_rel(d, root)} is not a run directory")
     out = _under(root, args.out)
@@ -382,6 +455,151 @@ def cmd_summarize(args: argparse.Namespace) -> int:
     _out((out / "summary.md").read_text(encoding="utf-8").rstrip("\n"))
     _out(f"wrote {_rel(out / 'summary.json', root)} and {_rel(out / 'summary.md', root)}")
     return EXIT_OK
+
+
+# ---------------------------------------------------------------- physical
+def _refusal_line(exc: BaseException, code: str) -> str:
+    """One line for a refusal: the reason code and, when the error carries a
+    detail without any path separator, that detail."""
+    detail = str(exc)
+    detail = detail[len(code) + 2:] if detail.startswith(code + ": ") else ""
+    if not detail or "/" in detail or "\\" in detail:
+        return f"not available: {code}"
+    return f"not available: {code} ({detail})"
+
+
+def physical_exit_code(status: str, label: Optional[str]) -> int:
+    """Exit code of ``physical run`` for a session status and identity label:
+    3 refused (nothing was measured), 1 incomplete or a label other than
+    'physical', 0 otherwise. A physical difference between the layouts, or
+    its absence, never changes the exit code."""
+    if status == "refused":
+        return EXIT_NOT_IMPLEMENTED
+    return EXIT_OK if status == "complete" and label == "physical" else EXIT_CHECK_FAILED
+
+
+def _physical_pin(args: argparse.Namespace, root: Path) -> int:
+    from . import modelpin
+    try:
+        ids = [int(part) for part in args.prepend_token_ids.split(",") if part.strip()]
+    except ValueError:
+        raise UsageError("--prepend-token-ids takes comma-separated integers") from None
+    out = _under(root, args.out).resolve()
+    inside = out == root or root in out.parents
+    if inside and not (out.parent == root / "configs" and out.name.endswith(".local.json")) \
+            and root / "runs" not in out.parents:
+        raise UsageError("inside the repository a pin file must be configs/<name>.local.json "
+                         "(git-ignored): it holds a local path")
+    if not out.parent.is_dir():
+        raise UsageError(f"the directory of {out.name} does not exist")
+    try:
+        pin = modelpin.make_pin(_under(root, args.model_dir), repo_root=root, dtype=args.dtype,
+                                prepend_token_ids=ids)
+        modelpin.write_pin(out, pin)
+    except modelpin.ModelPinError as exc:
+        _err("pin refused" + _refusal_line(exc, exc.code)[len("not available"):])
+        return EXIT_CHECK_FAILED
+    _out(f"wrote {_shown(out, root, out.name)} (a local path is in it; never commit it)")
+    return EXIT_OK
+
+
+def _physical_run(args: argparse.Namespace, root: Path) -> int:
+    from . import physical as P
+    from .backend import make_backend
+    from .resource import LAYOUT_TABLE
+    cfg = _under(root, args.config)
+    if not cfg.is_file():
+        raise UsageError(f"no config at {_shown(cfg, root, cfg.name)}")
+    if args.session < 0:
+        raise UsageError("--session must not be negative")
+    layouts = None
+    if args.layouts is not None:
+        layouts = [name.strip() for name in args.layouts.split(",") if name.strip()]
+        if not layouts:
+            raise UsageError("--layouts needs at least one layout name")
+        unknown = sorted(set(layouts) - set(LAYOUT_TABLE))
+        if unknown:
+            raise UsageError(f"unknown layout {unknown[0]!r}; the layouts are "
+                             f"{list(LAYOUT_TABLE)}")
+    try:
+        config = P.load_physical_config(cfg)
+        backend = make_backend(
+            args.backend, device=args.device, execution=config["execution"],
+            budget=config["budget"], toy=config["toy"], repo_root=root,
+            model_config=_under(root, args.model_config) if args.backend == "torch" else None)
+        result = P.run_session(cfg, backend, repo_root=root,
+                               runs_root=_under(root, args.runs_root),
+                               session_index=args.session, layouts=layouts, smoke=args.smoke,
+                               notify=_out)
+    except P.SessionDirError as exc:
+        raise UsageError(str(exc)) from None
+    except Exception as exc:
+        code = P.refusal_code(exc)
+        if code is None:
+            raise
+        _err(_refusal_line(exc, code))
+        return EXIT_NOT_IMPLEMENTED
+    rel = _shown(result.session_dir, root, result.session_dir.name)
+    if result.status == "refused":
+        _err(f"not available: {result.reason}")
+        return EXIT_NOT_IMPLEMENTED
+    _out(f"session {rel}")
+    if result.status != "complete":
+        _err(f"session incomplete: {result.reason}")
+        return EXIT_CHECK_FAILED
+    _out(f"identity: {result.label}")
+    summary = json.loads((result.session_dir / "summary.json").read_text(encoding="utf-8"))
+    for line in _primary_lines(config["analysis"]["primary"], summary["contrasts"]):
+        _out(line)
+    _out(f"wrote {rel}/summary.json and {rel}/summary.md")
+    return physical_exit_code(result.status, result.label)
+
+
+def _primary_lines(primary: Any, rows: Any) -> List[str]:
+    """One line per preregistered contrast: its name and its label only."""
+    lines = []
+    for name, regime, statistic in primary:
+        label = next((row["label"] for row in rows if (row["contrast"], row["regime"],
+                                                       row["statistic"]) == (name, regime,
+                                                                             statistic)),
+                     "not_available")
+        lines.append(f"contrast {name} {regime} {statistic}: {label}")
+    return lines
+
+
+def _physical_compare(args: argparse.Namespace, root: Path) -> int:
+    from . import physmetrics as PM
+    dirs = [_under(root, d) for d in args.session_dirs]
+    for d in dirs:
+        if not (d / "session.json").is_file():
+            raise UsageError(f"{_shown(d, root, d.name)} is not a session directory")
+    out = _under(root, args.out) if args.out else None
+    report = PM.compare_sessions(dirs, repo_root=root, out_dir=out,
+                                 config_path=_under(root, args.config) if args.config else None)
+    _out(report["banner"])
+    for d, entry in zip(dirs, report["sessions"]):
+        _out(f"session {_shown(d, root, d.name)}: status {entry['status']}, identity "
+             f"{entry['identity']}, summary "
+             + ("equal to its re-derivation" if entry["summary_equal"] else "not confirmed"))
+        for problem in entry["problems"]:
+            _out(f"  problem: {problem}")
+        for row in entry["contrasts"]:
+            if row["primary"]:
+                _out(f"  contrast {row['contrast']} {row['regime']} {row['statistic']}: "
+                     f"{row['label']}")
+    if out is not None:
+        rel = _shown(out, root, out.name)
+        _out(f"wrote {rel}/compare.json and {rel}/compare.md")
+    return EXIT_OK if report["ok"] else EXIT_CHECK_FAILED
+
+
+def cmd_physical(args: argparse.Namespace) -> int:
+    root = _repo_root(args)
+    if args.action == "pin":
+        return _physical_pin(args, root)
+    if args.action == "run":
+        return _physical_run(args, root)
+    return _physical_compare(args, root)
 
 
 # ---------------------------------------------------------------- main
@@ -396,6 +614,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     except UsageError as exc:
         _err(f"usage error: {exc}")
         return EXIT_USAGE
+    except BackendUnavailable as exc:          # nothing can be measured
+        _err(f"not available: {exc.code}")
+        return EXIT_NOT_IMPLEMENTED
+    except ExecutionError as exc:              # a failure after measurement began
+        _err(f"execution failed: {exc}")
+        return EXIT_CHECK_FAILED
     except NotImplementedError as exc:
         _err(f"not implemented: {exc}")
         return EXIT_NOT_IMPLEMENTED

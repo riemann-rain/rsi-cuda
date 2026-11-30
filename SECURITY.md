@@ -6,7 +6,8 @@
   pinned Lean executable, launched by `rsi.verifier.LeanVerifier._run_lean`.
   No run of an arm reaches it: `run-arm`, `replay`, `summarize`,
   `validate-manifest` and `verify` with the stage-1 checker start no
-  process. Lean is started in three places only, and each needs a toolchain
+  process, and neither does any code of the physical command (`physical
+  pin`, `run` and `compare`). Lean is started in three places only, and each needs a toolchain
   record:
   - `python -m rsi verify --verifier lean`, when the environment variable
     `RSI_LEAN_TOOLCHAIN_FILE` names a usable record;
@@ -176,10 +177,20 @@
   on a host or in a container without network access. The Lean workflow
   runs it on a hosted runner; the job's token can only read the
   repository's contents (`permissions: contents: read`).
-- **Inputs.** The code never executes model-generated shell, never loads
-  arbitrary libraries, and never evaluates fixture or log content.
-- **Network.** The package makes no network connections, and neither does
-  the helper `.github/scripts/lean_fixture_check.py`. The test workflow,
+- **Inputs.** The code never executes model-generated shell and never
+  evaluates fixture or log content. It loads no library beyond the
+  standard library, with one exception: `physical run --backend torch`
+  imports the optional libraries `torch`, `transformers`, `tokenizers`,
+  `safetensors` and `huggingface_hub` by fixed name, inside functions of
+  `rsi/torch_backend.py` only (see "The physical command and the local
+  model pin"). Nothing generates text: the model only scores a fixed menu.
+- **Network.** The code of the package makes no network connections, and
+  neither does the helper `.github/scripts/lean_fixture_check.py`. The
+  optional libraries of the torch backend contain network clients; the
+  backend sets their offline switches and refuses to start when the hub
+  library does not report offline mode, but these libraries are not
+  audited here, so only a host or container without network access gives a
+  hard guarantee. The test workflow,
   `.github/workflows/tests.yml`, installs and starts no Lean; it fetches
   only its pinned actions and the Python interpreter that
   `actions/setup-python` provides. The Lean workflow,
@@ -216,8 +227,13 @@
   `lean-report`. The files of the repository state no result of a workflow
   run; results are on the repository's Actions page.
 - **Enforcement.** On every test run, `tests/test_boundaries.py` checks:
-  - the process and import boundaries: `subprocess`, and any import of
-    `ctypes`, only in `rsi/verifier.py`; no `shell=True`, `os.system`,
+  - the process and import boundaries: `subprocess` only in
+    `rsi/verifier.py`; an import of `ctypes` (either form, `import ctypes`
+    or `from ctypes`) only in `rsi/verifier.py` (the Windows job object)
+    and `rsi/hostmem.py` (the memory counters of the own process), and
+    `rsi/hostmem.py` calls `GetCurrentProcess` and
+    `K32GetProcessMemoryInfo` and no other system function and names no
+    process-start or library-loading interface; no `shell=True`, `os.system`,
     `os.popen`, `eval`, `exec`, `pickle`, sockets, URL clients,
     `importlib`, `__import__` or numpy anywhere in `rsi/`;
   - the hidden-material boundary: routers and proposers never open hidden
@@ -321,6 +337,77 @@
   The check is skipped when the variable is unset or the file lists no
   words. It fails when the variable names a file that cannot be read as
   UTF-8, and that failure names only the error type, not the file's path.
+
+## The physical command and the local model pin
+
+Stage `physical_factorial` adds the entry point `python -m rsi physical`
+(`pin`, `run`, `compare`). Its toy backend is standard-library code on a
+fake clock and loads no model. Its torch backend runs a frozen local model,
+for scoring only.
+
+- **Core and optional libraries.** The core stays standard-library only
+  and imports without the optional libraries; `pyproject.toml` declares
+  them as the extra `torch` and keeps `dependencies` empty. Only
+  `rsi/torch_backend.py` may import them, and only inside function bodies
+  (a syntax-tree check in `tests/test_boundaries.py`); every module of
+  `rsi/` imports with them blocked. A major version other than the ones
+  the adapter supports (torch 2, transformers 5, tokenizers 0,
+  safetensors 0) is refused with `stack_unsupported`. These libraries are
+  third-party code and are not audited here.
+- **The pin.** `physical pin --model-dir DIR` writes a local pin file
+  (default `configs/model.local.json`, which `.gitignore` ignores; a pin
+  can also live outside the tree). It holds the absolute model directory,
+  the expected model type, the dtype `float16`, the prepend token ids, and
+  the size and SHA-256 of every file of the directory, plus optionally the
+  exact library versions. `configs/model.example.json` is a template with
+  placeholders; text in angle brackets refuses with `model_placeholder`.
+  No committed file names a model.
+- **Checks before any optional import**, standard library only: the model
+  directory is absolute, an existing plain directory outside the
+  repository and holds no symbolic link; it holds exactly the pinned files;
+  every file name ends in `.json`, `.safetensors`, `.txt` or `.md`, or is
+  exactly `LICENSE` or `NOTICE` (those two are hashed like every other file
+  and never opened by the loader); at least one `.safetensors` file,
+  `config.json` and `tokenizer.json` are present; size and SHA-256 of
+  every file equal the pin; the model type equals the pinned value and the
+  config has no `auto_map` key (`model_remote_code`). Any failure refuses
+  with a reason code and exit 3 before anything is imported. These are
+  consistency checks of the disk against a local file you wrote, not a
+  trust anchor. After the session the files are compared again
+  (`model_changed`).
+- **Loading.** Weights are read from safetensors files only, without
+  memory mapping, with remote code disabled, local files only and no
+  stored token; the tokenizer is read from `tokenizer.json`; no chat
+  template is rendered and nothing is generated. Before the first optional
+  import the backend sets the offline variables (`HF_HUB_OFFLINE=1`,
+  `HF_HUB_DISABLE_IMPLICIT_TOKEN=1`, `HF_HUB_DISABLE_TELEMETRY=1`,
+  `TOKENIZERS_PARALLELISM=false`); nothing is downloaded at run time.
+  `tests/test_boundaries.py` bans the checkpoint loader call, generation,
+  chat templates, hub download helpers, `device_map`, remote code, URL
+  literals and `from_pretrained(` outside `rsi/torch_backend.py`, and
+  allows device transfers only inside the backend's two transfer
+  functions and its model placement function.
+- **Messages.** An exception from the optional libraries becomes a fixed
+  reason code plus the exception class name; its message, which can hold
+  paths or memory figures, is dropped.
+- **Host memory.** `rsi/hostmem.py` reads the memory counters of its own
+  process: on Windows through `ctypes`, with the two read-only calls
+  `GetCurrentProcess` and `K32GetProcessMemoryInfo`; on Linux from the
+  kernel's status file of the own process and `getrusage`; on macOS from
+  `getrusage`. It allocates, changes and starts nothing and looks at no
+  other process. It is the one module besides `rsi/verifier.py` allowed to
+  use `ctypes`: without it the host memory peak could not be read on
+  Windows.
+- **Where device facts go.** Device name and memory, runtime and library
+  versions, the model type, setup times and every measured number are
+  written only to the session directory under the runs root, which is
+  `runs/` (git-ignored) or a directory outside the repository; a runs
+  root inside the repository that is not under `runs/` is refused. Device
+  facts stay in `host.json`; the other files of a session, standard output
+  and error messages hold no path, no host name, no user name and no
+  device fact. Values that cannot be read without starting a process
+  (driver version, power source, process priority) are written as
+  `not_recorded`.
 
 ## The local toolchain record
 

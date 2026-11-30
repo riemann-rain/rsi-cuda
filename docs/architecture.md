@@ -24,7 +24,9 @@ to read it. The choices this repository makes where a requirement leaves
 room, or where it does not meet a requirement as stated, are listed with
 their reasons in section 12. What is not implemented is listed in
 section 13, and what the Lean check relies on, with the way each failure
-shows, in section 14. The status words below have these meanings:
+shows, in section 14. Section 15 describes the first half of stage
+`physical_factorial`: the physical command, its modules, records,
+boundaries and measurement method, and what is left for the second half. The status words below have these meanings:
 
 - **done**: implemented and covered by the test suite.
 - **Lean path**: implemented, with its pure parts covered by the test suite.
@@ -67,7 +69,7 @@ Constraints that hold throughout:
 
 | constraint | where |
 |---|---|
-| No external services, no network, no arbitrary shell | `tests/test_boundaries.py`: `subprocess`, and any import of `ctypes`, only in `rsi/verifier.py`; no `shell=True`, `os.system`, `os.popen`, `eval`, `exec`, `pickle`, sockets, URL clients, `importlib`, `__import__` or numpy in `rsi/`. The helper of the Lean workflow starts no process and opens no connection either (`tests/test_lean_fixture_check.py`). Only the steps of the Lean workflow download anything; `SECURITY.md` lists what, and `tests/test_workflows.py` checks the pins. |
+| No external services, no network, no arbitrary shell | `tests/test_boundaries.py`: `subprocess` only in `rsi/verifier.py`; an import of `ctypes` only in `rsi/verifier.py` and `rsi/hostmem.py` (section 15); the optional libraries of the torch backend only in `rsi/torch_backend.py`, inside functions; no `shell=True`, `os.system`, `os.popen`, `eval`, `exec`, `pickle`, sockets, URL clients, `importlib`, `__import__` or numpy in `rsi/`. The helper of the Lean workflow starts no process and opens no connection either (`tests/test_lean_fixture_check.py`). Only the steps of the Lean workflow download anything; `SECURITY.md` lists what, and `tests/test_workflows.py` checks the pins. |
 | Clean repository text | `tests/test_boundaries.py`: every text file (`.yml`, `.yaml` and `.cff` files included) outside `.git/` and the paths that `.gitignore` ignores (`runs/`, `__pycache__/`, `build/`, `dist/`, `*.egg-info/`, `.venv/`, `venv/`, `.lake/`, `.idea/` and `.vscode/` at any depth, not entered; `Thumbs.db`, `desktop.ini` and `.DS_Store`; `configs/*.local.json`; a test keeps the skip rules equal to `.gitignore`) is UTF-8 without BOM, with LF line endings and a final newline, and holds no absolute local path and no build-process note. The note patterns ignore case, except in the two label words and the abbreviation: one of the document words design, report, spec, specification, plan or brief (optionally plural) followed on the same line, within 40 characters, by section or `§` and then a digit; the word design followed by a number; `§` and a number followed by of the and a document word; the word review or fix followed by round, or security followed by review; the label word Owner or Spec with a colon, at the start of a line (after optional spaces and an optional run of `#`, `>`, `*`, `-` or `//`) or after `#` or `//` on it; the capital letters P and R written together as a whole word, with or without a plural s, or directly followed by a digit (capitals only); the word pull or merge, then whitespace (line breaks included) or hyphens, then request or requests (the workflow trigger name, which joins pull and request with an underscore, does not match); status tied to a time or a commit, in English and in Chinese; and wording about code that a test waits for. The build-note check skips `tests/test_boundaries.py`, which holds the patterns; `SECURITY.md` gives each pattern in full. An optional check, which runs only when `RSI_LEAN_DENY_FILE` names a word file kept outside the repository and is skipped otherwise, fails when one of its words occurs in a text file or a file path outside the skipped paths: a word of letters, digits, `_` and `-` must equal a whole token or a part of one, split at `_` and `-`, between a lower-case and an upper-case letter, before the capital that starts a capitalised word after a run of capitals (`HTTPServer` gives `HTTP` and `Server`), and between a letter and a digit, never a substring; any other word matches as a substring, ignoring case; a failure names the file, the line and the deny-file line number, never the word (`SECURITY.md`). |
 | No claim of verified recursive improvement | Three mechanisms: <ul><li>`schema.SIMULATED_BANNER` is the first line of `summary.md`;</li><li>the summary has a `not_claimed` list;</li><li>`metrics.lint_summary_text` is run by the tests.</li></ul> |
 | Simulated outcomes never presented as results | The labels `sim_*` and `simulated: true`; the banner on every command that prints outcomes. |
@@ -83,10 +85,11 @@ Constraints that hold throughout:
 | proposer | restricted macro candidates from training traces | `rsi/proposer.py` | done |
 | verifier | fixed local Lean sandbox with allowlist only | `rsi/verifier.py` | `SimVerifier` done; `LeanVerifier`: Lean path (fixed argv, fixed-menu text and process limits; the process is not sandboxed, see `SECURITY.md`) |
 | router | FixedLive / OnlineFixedMenu / GrowLibrary | `rsi/router.py` | A0-A3 done; A4 not implemented |
-| resource | queues, memory, data movement, GPU/CPU metering | `rsi/resource.py` | done on the fake clock; GPU, device and peak-memory metrics not measured |
+| resource | queues, memory, data movement, GPU/CPU metering | `rsi/resource.py` | done on the fake clock; the named layouts and switches of the physical layer (`LAYOUT_TABLE`) are here too. Device metering lives in the physical modules (section 15) |
 | replay | controllable clock, event replay, offline diagnosis | `rsi/replay.py` | done |
 | metrics | intent-to-treat, paired, by-family, frontier | `rsi/metrics.py` | done; `frontier` rows only, no plot |
-| (command line) | the five entry points | `rsi/cli.py`, `rsi/__main__.py` | done |
+| (command line) | the six entry points | `rsi/cli.py`, `rsi/__main__.py` | done |
+| physical layer | backend interface, layout executor, toy and torch backends, model pin, host memory, workload, session driver, summary | `rsi/backend.py`, `executor.py`, `toy_backend.py`, `torch_backend.py`, `modelpin.py`, `hostmem.py`, `workload.py`, `physical.py`, `physmetrics.py` | first half done (section 15); the torch backend is covered by tests only where the optional libraries are installed |
 
 ## 3. Data objects
 
@@ -147,7 +150,7 @@ strings, and times are integer nanoseconds.
 | A2 online update, fixed actions | `router.OnlineFixedMenuRouter` | done |
 | A3 verified new macro admissions | `router.GrowLibraryRouter` | done |
 | A4 macro use masked or selection frozen | `router.MaskedMacroRouter` raises `NotImplementedError` | not implemented |
-| B0/B1 physical layout | `schema.RESERVED_ARMS`; `resource.PhysicalLayout` exists only for T08 | not implemented |
+| B0/B1 physical layout | labels of the layouts `on_demand` (B0) and `prefetch_deps` (B1) in the physical command (section 15). They stay in `schema.RESERVED_ARMS`, so `run-arm --arm B0\|B1` exits 3; `resource.PhysicalLayout` keeps its two members for the simulated T08 and `run-arm --layout` | first half done as layouts of the physical command; crossing with logic arms not implemented |
 | M0/M1 updater comparison | `schema.RESERVED_ARMS`; manifest `factors` is the declaration point | not implemented |
 
 The arms share the initial material (fixtures, menu, costs, arrivals,
@@ -181,6 +184,7 @@ chosen on the command line.
 | `replay` | `cli.cmd_replay` -> `replay.replay_log` (invariants I1-I12, hash comparison; I3 includes commit before visibility, I9 requires the aggregate admission certificate) |
 | `run-arm` | `cli.cmd_run_arm` -> `replay.run_arm` / `run_pair`, `pair_mismatches`, `first_difference` |
 | `summarize` | `cli.cmd_summarize` -> `metrics.summarize` |
+| `physical pin` / `run` / `compare` | `cli.cmd_physical` -> `modelpin.make_pin`; `backend.make_backend` and `physical.run_session`; `physmetrics.compare_sessions` |
 
 Exit codes and arguments are listed in `README.md`.
 
@@ -197,7 +201,7 @@ All of these live in `tests/test_acceptance.py`.
 | T05 | `test_T05_cancel` | A cancel at 50 ms on an 80 ms task: `cancelled`, y = 0, label unknown at 500 ms, reward null, posterior unchanged |
 | T06 | `test_T06_complementarity` | Single-step recall versus a two-step combination versus a macro, reported separately |
 | T07 | `test_T07_split` | A relabelled catalog crosses train/held-out; the committed catalog passes and flags its thirteen diag tasks |
-| T08 | `test_T08_layout_only` | Prefetch layout changes timing only; logical projections are identical (real fixtures) |
+| T08 | `test_T08_layout_only`, `test_T08_layouts_only_toy` | Prefetch layout changes timing only; logical projections are identical (real fixtures). On the physical command with the toy backend (simulated), all four cells give byte-identical logical records and moving the dependency passes off the path changes no total (section 15) |
 | T09 | `test_T09_itt` | Intent-to-treat rates, not rates over admitted tasks |
 | T10 | `test_T10_unresolved` | Unresolved interval; no dominance from pending outcomes |
 | T11 | `test_T11_support` | Off-policy value refused without support (real fixtures for the logging side) |
@@ -269,7 +273,7 @@ Other test files:
 | M1 evidence chain replayable | reached on the fake clock: replay, invariants, crash/resume, reproduction |
 | M2 fixed-library contrast fair | prepared: paired manifests, shared arrivals and common random numbers. The contrast fixtures are recorded with a gap (A2-A1 and A3-A2 have no positive train task), and no arm's attempt is checked by Lean. |
 | M3 new macro used on held-out and independently verified | not reached: no held-out task can instantiate a macro with the committed fixtures, no run of an arm starts a Lean process, and `LeanVerifier` refuses macro steps |
-| M4 physical A/B of the same logic | not implemented |
+| M4 physical A/B of the same logic | first half: the same frozen workload under the layouts B0 and B1 (and `recompute`), with the identity rule and a same-layout control, on the toy backend (simulated, in the tests) and the torch backend (measured; no workflow runs it, and no device result is part of the repository); the crossing with logic arms is not implemented |
 | M5 attribution between two updater rounds | not implemented |
 
 ## 11. Experiment contract
@@ -286,7 +290,7 @@ The contract is [docs/experiment_contract.json](experiment_contract.json)
 | ordering: no cross-host total order without calibrated clocks | times compared only within (run_id, seq_id); `clock_domain`; invariant I10 per sequence |
 | `attempt_terminal`, `attempt_unobserved` | `schema.ATTEMPT_TERMINAL`, `ATTEMPT_UNOBSERVED` |
 | `manifest_keys` | `schema.MANIFEST_KEYS`, `RunManifest.validate` |
-| `required_metrics` (20) | `metrics.required_metrics`. `gpu_ms`, `bytes_h2d`, `bytes_d2h`, `peak_hbm_bytes` and `peak_host_bytes` are `not_measured`. |
+| `required_metrics` (20) | `metrics.required_metrics` for a stage-1 run, where `gpu_ms`, `bytes_h2d`, `bytes_d2h`, `peak_hbm_bytes` and `peak_host_bytes` are `not_measured`; `physmetrics.required_metrics_physical` for each cell of a physical session, where they are simulated (toy backend), measured (torch backend; on `--device cpu` the device metrics stay `not_measured`) or `not_measured`, per metric (section 15). |
 | `arms` | section 6 |
 | `primary_contrast` | `metrics.PRIMARY_CONTRAST`; "family or sequence clustered uncertainty" is implemented as intervals by source group and by sequence (section 12, item 44) |
 | `disallowed_claims` | `metrics.DISALLOWED_CLAIMS`, printed as "not claimed" lines; `lint_summary_text` |
@@ -938,8 +942,9 @@ Command line and configuration:
     `verify --snapshot/--seq/--at` (check against the library of one
     sequence of a run at a given time; a run directory without
     `library.jsonl`, or an unknown `--seq` that no library record names, is
-    a usage error, exit 2); `run-arm --layout` (the physical layout toggle
-    that T08 uses).
+    a usage error, exit 2); `run-arm --layout` (the layout toggle on the
+    fake clock that T08 uses; the physical command gives the same layout
+    names a meaning on a device, section 15).
 
 Documentation and CI:
 
@@ -1143,13 +1148,16 @@ Documentation and CI:
   tuning, such as new train families or letting dev tasks arrive.
 - Stages `fixed_library_online` and `verified_library_growth` with real
   verification. A2 and A3 exist only on the fake clock.
-- Stage `physical_factorial`: arms B0/B1, and real GPU or device
-  measurement. `gpu_ms`, `bytes_h2d`, `bytes_d2h`, `peak_hbm_bytes` and
-  `peak_host_bytes` are reported as `not_measured`.
+- Stage `physical_factorial` beyond its first half (section 15, "Left for
+  the second half"). The first half measures a frozen scoring workload
+  under three layouts; it crosses no layout with a logic arm, and B0/B1 are
+  not arms of `run-arm`.
 - Stage `meta_rule_comparison`: arms M0/M1.
 - Arm A4: macro masking and frozen-selection replay.
 - The online held-out-feedback layer (`eval_feedback = "online"`).
-- A language model of any kind: `model.kind` other than `none` is rejected.
+- A language model in a stage-1 run: `model.kind` other than `none` is
+  rejected. The physical command scores with a frozen local model on the
+  torch backend only, and generates nothing.
 - The resource-versus-delivery figure: `summary.json` carries `frontier`
   rows only.
 - Later verifier options: `lean4checker` environment replay, a
@@ -1221,3 +1229,230 @@ of it would show.
   the elan version into the log, and the toolchain record in the report
   says what a run used: the SHA-256 of the executable, the hash of
   `lake-manifest.json` and the `.olean` digest.
+
+## 15. Physical layer (stage `physical_factorial`, first half)
+
+The physical command (`python -m rsi physical pin|run|compare`) executes
+one frozen scoring workload, derived from a simulated logic trace, under
+several execution layouts, checks that the logical outputs are
+bit-identical, and compares physical cost against a same-layout control.
+The logic is held fixed and no verdict is produced. The README section
+"The physical layer" gives the commands, exit codes, metric definitions
+and the classification rule; this section maps them to the code.
+
+### Modules
+
+All modules are flat under `rsi/`. Only `rsi/torch_backend.py` imports a
+library outside the standard library.
+
+| module | imports | role |
+|---|---|---|
+| `rsi/backend.py` | standard library | the engine and backend interface (`Engine`, `Backend`, `DecisionInput`, `DependencyInput`), the reason codes of exit 3 (`UNAVAILABLE_CODES`: `backend_missing`, `device_unavailable`, `stack_unsupported`, `clock_too_coarse`, `environment_refused`, `model_config_missing`, `model_placeholder`, `model_missing`, `model_changed`, `model_unexpected_file`, `model_refused`, `model_remote_code`, `device_memory`, `adapter_selftest`, `workload_ceiling`) and of failures after measurement began (`EXECUTION_CODES`), `BackendUnavailable`, `ExecutionError`, and `make_backend` |
+| `rsi/executor.py` | standard library | `LayoutExecutor`, one implementation of the three layouts for both backends; `reference_bits`; `self_test_report` |
+| `rsi/toy_backend.py` | standard library | a stateful engine on a fake clock whose costs come from the `toy` block of the config (simulated) |
+| `rsi/torch_backend.py` | the optional libraries, inside functions only | the torch engine, the loader and the adapter of the library version; the only place where tensors move between host and device (`_h2d`, `_d2h`, `_place_model`) |
+| `rsi/modelpin.py` | standard library | `make_pin`, `load_model_pin`, `verify_model_dir`: the local model pin and its checks |
+| `rsi/hostmem.py` | standard library; `ctypes` on Windows | `process_memory`: working set and peak of the own process |
+| `rsi/workload.py` | standard library | the text workload (requests, prompt segments, candidates), tokenisation and the token workload (a ceiling or the model's position limit that is exceeded raises `CeilingExceeded`, reason code `workload_ceiling`: the session is refused before anything is measured), exact selection |
+| `rsi/physical.py` | standard library | the physical config and its digest, the effective config, the schedule (Latin squares, regimes), the block runner `run_block`, the session driver and the session directory |
+| `rsi/physmetrics.py` | standard library | identity verdict, contrasts and their labels, the required metrics per cell, `summary.json` and `summary.md`, and `compare_sessions` |
+
+Physical-layer parts of other modules: `rsi/schema.py` (the record classes `ScoreRequest`,
+`ChoiceRecord`, `ChunkRecord`, `BlockRecord`, the vocabularies and the two
+banners), `rsi/resource.py` (`LAYOUT_SWITCHES`, `LAYOUT_TABLE`,
+`LayoutSpec`, `layout_named`), `rsi/manifest.py` (manifests of the cells)
+and `rsi/cli.py` (the entry point). The record hashes of stage-1 runs do
+not depend on the physical modules: they depend on `SCHEMA_VERSION`,
+`STAGES`, `IMPLEMENTED_STAGES`, `IMPLEMENTED_ARMS`, `RESERVED_ARMS`, the
+fields of `RunManifest` and `PhysicalLayout`, and `configs/stage1*.json`;
+only the code digest in a manifest depends on the physical modules.
+
+### Layouts
+
+`resource.LAYOUT_TABLE` holds the three named layouts as rows of two
+switches: `recompute` (`retain: none`, `prefetch: off`), `on_demand`
+(`sequence`, `off`; label B0) and `prefetch_deps` (`sequence`, `events`;
+label B1). Neighbours differ by one switch; the pair (`none`, `events`) and
+the reserved values `retain: "task"` and other prefetch triggers are
+refused. A request is computed by the same passes in every layout: an
+`env` pass over the prepend and preamble ids and a `lib` pass over the
+library ids when those states are not at hand, a task pass, and one
+continuation pass per candidate with more than one token. A layout decides
+only when the first two run and whether their result is kept. A retained
+state is an immutable tuple of per-layer key and value tensors; every use
+builds a fresh cache object over it, and retained tensors are never
+written. Each cell's retained states are dropped at the end of its block,
+so every block starts with no layout state held.
+
+### Records
+
+A session directory is
+`<runs root>/physical/<12 hex of the effective digest>-s<index>/`, where
+the effective config is the committed config with the model record, the
+backend kind and the device class. All files are UTF-8 JSON or canonical
+JSONL without floats: times are integer nanoseconds, bytes integers, and
+exact fractions `n/d` strings.
+
+| file | content |
+|---|---|
+| `config.json` | the frozen effective config |
+| `session.json` | `schema`, `session_id`, `session_index`, `stage`, `status` (`complete`, `incomplete`, `refused`), `reason`, `backend_kind`, `device_class`, `number_status`, `clock`, `config_digest`, `effective_digest`, `logic`, `workload`, `model_record_digest`, `stack_digest`, `inventory_digest`, `cells`, `schedule_digest`, `seeds`, `overrides`, `preregistered`, `soak`, `flags` (`drift`, `low_device_memory`, `gap_overrun`, `overloaded`), `storage`, `files` |
+| `schedule.json` | `schema`, `seed`, `regimes`, `block_gap_ns`, `blocks`, `schedule_digest`, `pace` |
+| `host.json` | `note`, `status`, `session_index`, wall start and end, `python`, `platform`, `clock`, `env`, `threads`, `stack`, `inventory`, `model`, `setup`, `self_test`, `floors`, `sync_check`, `memory_guard`, `peak_host`, `close`; outside every hash, the only file with device facts |
+| `logic/<run id>-r0/` | the regenerated simulated logic run |
+| `workload.json`, `workload.text.jsonl` | the text header and one `ScoreRequest` per request: `request_id`, `seq_id`, `ordinal`, `task_id`, `attempt_no`, `step_index`, `state_kind`, `source_decision_id`, `library_key`, `theorem_fingerprint`, `task_text`, `task_sha256`, `candidates`, `logic_choice` (stored, not reported), `logical_ns`, `event_before`, `event_logical_ns` |
+| `tokens.json`, `workload.tokens.jsonl` | the token header (encoder, prepend, preamble and library ids, dependency keys, ceilings, `token_digest`) and the token ids per request |
+| `chunks.jsonl` | one `ChunkRecord` per chunk: `block_no`, `chunk_no`, `regime`, `cell`, `layout`, `seq_id`, `kind`, `request_id`, `event`, `event_position`, `clock`, `status`, `release_ns`, `queue_wait_ns`, `release_lag_ns`, `start_ns`, `end_ns`, `pre_sync_ns`, `prep_ns`, `launch_ns`, `wait_ns`, `select_ns`, `service_ns`, `device_span_ns`, `dep_span_ns`, `h2d_bytes`, `d2h_bytes`, `h2d_calls`, `d2h_calls`, `forward_calls`, `positions`, `deps`, `state_bytes` |
+| `blocks.jsonl` | one `BlockRecord` per block: position in the schedule (`block_no`, `regime`, `cycle`, `unit`, `row`, `position`, `seq_id`, `cell`, `layout`, `role`), `clock`, `status`, counts, `start_ns`, `end_ns`, `wall_ns`, `path_ns`, `off_path_ns`, `event_path_ns`, `steady_path_ns`, `device_span_ns`, `latency_ns`, `event_latency_ns`, `queue_wait_ns`, `load`, the sentinels, `gap_overrun_ns`, the cold and hot counts (`cold_loads`, `hot_loads`, `prefetch_loads`, `prefetch_used`, `prefetch_wasted`, `prefetch_stale`, `prefetch_timely`, `prefetch_late`, `evictions`), byte and call sums, the memory figures (`hbm_allocated_peak_bytes`, `hbm_allocated_start_bytes`, `hbm_reserved_bytes`, `state_bytes_peak`, `device_free_start_bytes`, `device_free_end_bytes`, `device_total_bytes`, `allocator_events`, `host_working_set_bytes`), `host_cpu_ns`, `sensors`, `logical_hash`, `complete` |
+| `<cell>/manifest.json` | a `RunManifest` of stage `physical_factorial`; the cells of one session differ only in `run_id` and `factors` (`arm`, `layout`, `physical_arm` B0/B1/null, `role`, `switches`, `logic_source`) |
+| `<cell>/choices.jsonl` | one `ChoiceRecord` per request: `request_id`, `seq_id`, `ordinal`, `task_id`, `attempt_no`, `step_index`, `option_ids`, `n_tokens`, `score_sum`, `choice_index`, `choice_id`, `ranking`, `margin`, `logprob_bits_sha256`, `check_input_hash` |
+| `<cell>/hashes.json` | `requests_hash`, `sequence_hashes`, `logical_hash`, per-pass hashes, `pass_invariant`, `n_passes` |
+| `<cell>/mismatch.jsonl` | the first mismatching rows, only after a mismatch |
+| `summary.json`, `summary.md` | `banner`, `schema`, `session`, `identity`, `workload`, `cold_hot`, `resources`, `contrasts`, `sentinels`, `soak`, `pace`, `setup`, `required_metrics`, `notes`, `not_claimed`; no session index, path or device fact, so two toy sessions give byte-identical summaries |
+
+The field `sensors` of a block record holds the device readings
+`temperature_c`, `power_mw`, `clock_mhz` and `utilization_pct`, each an
+integer or null, read once at the end of a complete block through the
+management functions of the device runtime; the whole field is null when
+they cannot be read, on `--device cpu` and on the toy backend. The readings
+are recorded and not reported: no summary, contrast, required metric or
+flag uses them. They describe the state of the device during one block,
+not the device itself (its name, memory and versions are in `host.json`),
+and like every record of a session they exist only in the session
+directory under the runs root (`runs/`, which git ignores, or a directory
+outside the repository).
+
+Logical record ids carry no layout, cell or pass, so the logical files of
+all cells are byte-identical when the identity holds. `physical compare`
+re-derives the summary of each session from its files and re-checks the
+digests that need no device (committed config, code and fixtures, schedule,
+text, per-pass hashes, record schemas, manifests equal outside the
+factors). It never pools sessions.
+
+### Measurement method
+
+- Clock: host intervals from `time.perf_counter_ns`; `time.monotonic` is
+  not used by the physical modules, and `time.time_ns` only for the wall
+  stamps in `host.json`. Device spans come from timing events on the
+  device timeline and are used as durations only. A measured session is
+  refused when the observed clock step exceeds 1 microsecond
+  (`clock_too_coarse`).
+- Chunk: synchronise (the idle guard), build one host id tensor, one
+  host-to-device transfer, the missing dependency passes, the task and
+  candidate passes, one blocking device-to-host transfer of the per-token
+  values (the end synchronisation), then exact selection on the host. The
+  five intervals `pre_sync_ns`, `prep_ns`, `launch_ns`, `wait_ns` and
+  `select_ns` partition `service_ns`. A prefetch chunk ends with an
+  explicit synchronisation and makes no device-to-host transfer. Implicit
+  synchronisations inside the libraries cannot be excluded by reading
+  their source; a check at session start counts them with the runtime's
+  synchronisation debug mode, which does not cover every operation.
+- Values: the device returns 32-bit per-token values as bit patterns; the
+  host turns each into an exact rational, sums them, divides by the token
+  count and takes the largest mean, ties to the lower menu position. The
+  loader passes no attention mask: an input without padding needs none.
+- Memory: allocator peak reset at block start and read at block end;
+  reserved bytes; retained state size from tensor shapes; device free and
+  total memory; the host working set from `rsi/hostmem.py`. A memory guard
+  caps the process at a fraction of free device memory
+  (`budget.device_fraction_of_free`) and refuses with `device_memory` when
+  the cap is below `budget.min_cap_over_weights` times the weights.
+- Self-test at session start (torch backend): retained tensors unchanged
+  (tensor bytes; inference-mode tensors carry no version counter, recorded
+  as `version_counters: not_available_in_inference_mode`), order
+  independence of candidates, the sentinel chunk equal to the executor, the
+  accepted cache type, and the segmented computation against one uncached
+  pass within `execution.selftest_tolerance`. That tolerance (`1/4`) is a
+  gross-error guard against a wrong position offset or mask length, not an
+  equality check; bit identity across layouts is the equality check.
+- Protocol: setup, self-test, floors (an empty synchronisation, a tiny
+  kernel, a one-token pass), the synchronisation check, an unmeasured soak,
+  the frozen schedule, the measured blocks in Latin-square order with the
+  twin cell, two regimes (`asap`, `paced`), then the close (the model files
+  are compared again). `physmetrics` classifies each contrast with rule
+  `twin_envelope/0.1.0`.
+
+### Boundaries
+
+`tests/test_boundaries.py` (class `PhysicalBoundaries` and the existing
+checks):
+
+- `rsi/` stays flat.
+- The optional libraries (`torch`, `transformers`, `tokenizers`,
+  `safetensors`, `huggingface_hub`) are imported only in
+  `rsi/torch_backend.py`, inside function bodies (a syntax-tree check).
+  Every module imports with them blocked, and then `physical run --backend
+  torch` exits 3 with one line while `--backend toy` works.
+- Text bans in `rsi/`: the checkpoint loader call, `trust_remote_code=True`,
+  `weights_only=False`, text generation, chat templates, hub download
+  helpers, `device_map`, URL literals, and `from_pretrained(` outside
+  `rsi/torch_backend.py`.
+- Device transfers: the transfer and conversion calls occur only inside the
+  three mover functions of `rsi/torch_backend.py`, which prints nothing.
+- `ctypes` is allowed in `rsi/verifier.py` and `rsi/hostmem.py`; the
+  pattern catches both import forms. `rsi/hostmem.py` may call only
+  `GetCurrentProcess` and `K32GetProcessMemoryInfo` and names no
+  process-start or library-loading interface. `rsi/hostmem.py` is the one
+  module besides `rsi/verifier.py` allowed to use `ctypes`: the peak
+  working set of the own process cannot be read on Windows with the
+  standard library alone. On Linux and macOS the
+  module reads the kernel's status file of the own process and
+  `getrusage`.
+- The physical modules name no hidden fixture material, no
+  `LeanVerifier`, no `lean_argv` and no `subprocess`, and use no
+  `time.monotonic`.
+
+`pyproject.toml` declares the optional libraries as the extra `torch`;
+`dependencies` stays empty. The adapter accepts torch 2, transformers 5,
+tokenizers 0 and safetensors 0 and refuses another major version
+(`stack_unsupported`); the major version of `huggingface_hub` is not
+checked, but it must report offline mode.
+
+### Tests
+
+The toy backend and every standard-library module are covered on every
+platform of the test workflow, which also runs two toy sessions and
+compares them byte for byte. T08 on the toy backend
+(`test_T08_layouts_only_toy`) checks that all cells are bit-identical and
+that moving the dependency passes off the path changes no total; planted
+executor faults (`tests/executor_faults.py`) must give
+`logical_difference`. The torch backend has four test classes in
+`tests/test_torch_backend.py`: `LoaderContract` (no optional library
+needed), `CpuTier` (the optional libraries), `DeviceTier`
+(`RSI_PHYSICAL_DEVICE_TESTS=1` and a device; a pure-torch decoder double
+in 16-bit floats must give bit-identical layouts) and `PinnedModelTier`
+(also a model pin; the verdict of a reduced smoke session is reported, not
+asserted). No job installs the optional libraries.
+
+### Left for the second half
+
+1. Crossing the layouts with the logic arms A2 and A3, and the interaction
+   contrast. `logic.arm` is a parameter, a cell is (manifest `arm`,
+   `factors.layout`), and every request carries `source_decision_id`.
+2. Deadlines and delivery under a layout, evaluated from measured latency
+   in the paced regime as a derived physical outcome.
+3. A closed loop in which the model's choice drives a router.
+4. Lean in the loop: `verifier_cpu_ms`, the check queue and check results
+   per layout.
+5. Layouts that change shapes (candidate batching, a shared candidate
+   trie) with a declared tolerance and tie band, using the recorded
+   margins.
+6. More dependency scopes and triggers: task-scope state, prefetch at task
+   arrival, speculative preparation, pinned staging, a host tier for
+   key/value state.
+7. A same-duration idle control for the low-power confound of the paced
+   regime.
+8. Kernel-level busy time, utilisation and energy; dedicated against
+   shared device memory; power source and process priority.
+9. A second base model from an independent source, reported per model.
+10. A torch-on-CPU job in the test workflow with hash-pinned packages.
+11. The resource-against-delivery figure, and any calibration of the
+    simulator's cost constants from measurements.
+12. How often the model's choice agrees with the router's (a logical
+    statistic).
+
+What the first half cannot show: an effect of a layout on delivery or
+outcomes, any change in ability, a cost that holds beyond one machine, one
+model and one trace, and, in a `--smoke` session, the `library_change`
+prefetch, because every `library_change` of the committed trace comes after
+the eighth request of its sequence.

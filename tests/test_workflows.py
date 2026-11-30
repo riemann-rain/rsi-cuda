@@ -1,7 +1,8 @@
 """Checks on the two workflow files, read as text (the standard library has
 no YAML parser): the triggers, the job names, the action pins, and the pins
 of the Lean workflow (elan installer by commit and SHA-256, toolchain name,
-Mathlib by commit).
+Mathlib by commit), and the toy-backend steps of the physical command in the
+test workflow, which installs nothing.
 
 These tests read files only. What a workflow does on a runner is on the
 repository's Actions page, not here.
@@ -142,6 +143,27 @@ class WorkflowFileTests(unittest.TestCase):
                                 "--report", "--timeout-s", "--memory-bytes"})
         for option in used:
             self.assertIn(f'"{option}"', src, option)
+
+    def test_physical_steps_are_present(self):
+        self.assertEqual(job_names(self.tests), ["tests"])          # no new job
+        for line in ("$PY -m rsi physical run --config configs/physical.json --backend toy "
+                     "--session 0",
+                     "$PY -m rsi physical run --config configs/physical.json --backend toy "
+                     "--session 1",
+                     "$PY -m rsi physical compare runs/physical/*-s0 runs/physical/*-s1",
+                     "code 3 $PY -m rsi physical run --config configs/physical.json "
+                     "--backend torch",
+                     "code 3 $PY -m rsi run-arm --config configs/stage1.json --arm B0",
+                     "grep -q '^SIMULATED PHYSICAL:'"):
+            self.assertIn(line, self.tests, line)
+        # the physical steps run before the unchanged-checkout step
+        self.assertLess(self.tests.index("rsi physical run"),
+                        self.tests.index("name: Unchanged checkout"))
+
+    def test_tests_workflow_installs_nothing(self):
+        for word in ("pip install", "pip3 install", "--extra-index-url", "torch==",
+                     "rsi-lean[", "uv pip", "conda install"):
+            self.assertNotIn(word, self.tests, word)
 
     def test_no_wording_about_pins_or_files_waiting_for_a_check(self):
         for name, text in (("tests.yml", self.tests), ("lean.yml", self.lean),

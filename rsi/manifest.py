@@ -31,6 +31,7 @@ from .schema import (
     IMPLEMENTED_ARMS,
     IMPLEMENTED_STAGES,
     MANIFEST_KEYS,
+    PHYSICAL_STAGE,
     RESERVED_ARMS,
     SCHEMA_VERSION,
     SPLITS,
@@ -804,3 +805,112 @@ def validate_manifest_file(path: Path, *, repo_root: Path,
 def compare_pair(a: RunManifest, b: RunManifest) -> Tuple[str, ...]:
     """Non-factor differences between two manifests (must be empty for a contrast)."""
     return a.non_factor_diff(b)
+
+
+# ---------------------------------------------------------------- stage physical_factorial
+def physical_run_id(logic_arm: str, seed_set: str, effective_digest: str, cell: str) -> str:
+    """'<logic arm>-<seed set>-<12 hex of the effective digest>-<cell>'. The
+    effective digest covers the committed config, the model record, the
+    backend kind and the device class, so two different executions never
+    share a run id. No session index enters it."""
+    try:
+        check_id(cell, "cell")
+    except SchemaError as exc:
+        raise ManifestError(str(exc)) from None
+    return make_run_id(logic_arm, seed_set, effective_digest) + "-" + cell
+
+
+def physical_rule_digests(config: Mapping[str, Any], logic_rule_digests: Mapping[str, str], *,
+                          preamble_sha256: str) -> Dict[str, str]:
+    """The rule digests of the replayed logic run plus one per rule section
+    of a physical config: prompt_template (with the hash of the rendered
+    preamble), scoring_rule, layouts (the cells of both regimes and the
+    layout table), schedule, pace, analysis, execution. The same in every
+    cell of a session."""
+    from .resource import LAYOUT_SWITCHES, LAYOUT_TABLE
+    work = config["workload"]
+    parts = {
+        "prompt_template": {"prompt_template": work["prompt_template"],
+                            "preamble_sha256": preamble_sha256},
+        "scoring_rule": {"scoring_rule": work["scoring_rule"]},
+        "layouts": {"cells": config["cells"], "switches": LAYOUT_SWITCHES,
+                    "table": LAYOUT_TABLE},
+        "schedule": config["schedule"], "pace": config["pace"],
+        "analysis": config["analysis"], "execution": config["execution"],
+    }
+    out = dict(logic_rule_digests)
+    for name, part in parts.items():
+        if name in out:
+            raise ManifestError(f"rule digest {name!r} is already a rule of the logic run")
+        out[name] = sha256_hex(part)
+    return out
+
+
+def build_physical_manifest(config: Mapping[str, Any], logic: RunManifest, *, cell: str,
+                            layout: Any, role: str, model_record: Mapping[str, Any],
+                            stack_digest: str, inventory_digest: str, device_class: str,
+                            simulated: bool, effective_digest: str, n_requests: int,
+                            repo_root: Path, preamble_sha256: str,
+                            workload_digests: Mapping[str, str]) -> RunManifest:
+    """Assemble and validate the RunManifest of one cell of a session.
+
+    ``config`` is a loaded physical config and ``logic`` the manifest of the
+    replayed logic run; ``layout`` is the ``resource.LayoutSpec`` of the
+    cell. The manifest has no new field: ``arm`` is the logic arm, the
+    layout is a factor, ``config_digest`` is the effective digest, and the
+    rule digests also carry ``workload_digests`` (text_digest, token_digest).
+    The cells of one session differ in ``run_id`` and ``factors`` only. The
+    verification scope says what the session relies on: the simulated checks
+    of the replayed trace; no verdict is produced and Lean is not run."""
+    if role not in ("primary", "twin"):
+        raise ManifestError(f"unknown cell role {role!r}")
+    seed_set = config["logic"]["seed_set"]
+    work = config["workload"]
+    rules = physical_rule_digests(config, logic.rule_digests, preamble_sha256=preamble_sha256)
+    for name in ("text_digest", "token_digest"):
+        rules[name] = workload_digests[name]
+    data = {
+        "schema_version": SCHEMA_VERSION,
+        "run_id": physical_run_id(logic.arm, seed_set, effective_digest, cell),
+        "stage": PHYSICAL_STAGE,
+        "arm": logic.arm,
+        "sequence_ids": list(work["sequences"]),
+        "seeds": dict(logic.seeds, schedule=config["schedule"]["seed"]),
+        "arrival_manifest_hash": logic.arrival_manifest_hash,
+        "family_split_hash": logic.family_split_hash,
+        "toolchain_digest": sha256_hex({"toolchain": "physical", "stack": stack_digest,
+                                        "logic": logic.toolchain_digest}),
+        "library_snapshot_hash": logic.library_snapshot_hash,
+        "verification_scope": {"evidence_label": "sim_check", "simulated": True,
+                               "source": "replayed_logic_trace", "new_verdicts": 0,
+                               "lean": "not_run"},
+        "device_inventory": {"kind": "simulated" if simulated else "recorded",
+                             "class": device_class, "count": 1,
+                             "inventory_digest": inventory_digest},
+        "resource_budget": {"max_prefix_tokens": work["max_prefix_tokens"],
+                            "max_task_tokens": work["max_task_tokens"],
+                            "max_candidate_tokens": work["max_candidate_tokens"],
+                            "max_candidates": work["max_candidates"],
+                            "max_requests": n_requests},
+        "rule_digests": rules,
+        "code_digest": code_digest(Path(repo_root) / "rsi"),
+        "fixtures_digest": logic.fixtures_digest,
+        "config_digest": effective_digest,
+        "env_fingerprint": sha256_hex({
+            "kind": "physical", "model": sha256_hex(model_record), "stack": stack_digest,
+            "prompt_template": work["prompt_template"], "scoring_rule": work["scoring_rule"],
+            "logic_env": logic.env_fingerprint}),
+        "action_menu": list(logic.action_menu),
+        "model": dict(model_record),
+        "concurrency": dict(logic.concurrency, scoring_slots=1),
+        "factors": {"arm": logic.arm, "layout": layout.name,
+                    "physical_arm": layout.physical_arm(), "role": role,
+                    "switches": layout.switches(),
+                    "logic_source": {"arm": logic.arm, "seed_set": seed_set,
+                                     "config_digest": logic.config_digest,
+                                     "run_id": logic.run_id}},
+    }
+    try:
+        return RunManifest.from_dict(data)
+    except SchemaError as exc:
+        raise ManifestError(f"manifest invalid: {exc}") from None

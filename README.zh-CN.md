@@ -4,15 +4,16 @@
 
 本仓库以测量 GPU 执行的那个阶段命名（即下文阶段表中的 `physical_factorial`）；程序包和项目的名称是 `rsi-lean`，阶段表列出了哪些阶段已经实现。
 
-一个离线实验框架，用 Python 编写，只依赖标准库。按机械动作说，它做以下几件事：
+一个离线实验框架，用 Python 编写。核心部分只依赖标准库；物理层的一个可选后端使用第三方库（见「物理层」）。按机械动作说，它做以下几件事：
 
-- 冻结运行清单（manifest）：输入摘要、环境指纹、随机种子、预算、动作菜单和规则摘要。本仓库不使用语言模型，所以没有采样参数。
+- 冻结运行清单（manifest）：输入摘要、环境指纹、随机种子、预算、动作菜单和规则摘要。阶段 1 的运行不使用语言模型，所以没有采样参数。
 - 写只追加的 JSONL 日志，事件有稳定 ID，并做去重。
 - 在确定性假时钟（fake clock）下，让四个选择臂（A0–A3）处理小型 Lean 4 夹具题。题目目录共有 34 道题；其中 30 道在 4 个序列的每一个中都到达，其余 4 道是开发集题，从不到达：它们由宏准入门使用。
 - 模拟器产生的每个证明产物都交给独立核验器检查。
 - 离线重放日志，并检查十二条不变量。
 - 跨臂写出配对汇总。
 - 另有一个独立的工作流，用固定版本的 Lean 4 工具链和固定提交的 Mathlib 检查夹具的参考证明。这项检查只覆盖参考证明：各臂的任何结果都不来自 Lean。
+- 一个物理命令在三种执行布局下重放同一份冻结的打分负载，该负载来自一条模拟逻辑轨迹。它检查各布局的逻辑输出是否逐位相同，并对照同布局对照比较物理成本。玩具后端给出模拟成本；可选的 torch 后端用一个本地固定的模型打分，给出在一台机器上测得的物理成本。
 
 各臂只在一个因素上不同：
 
@@ -23,7 +24,7 @@
 | A2 | 在固定动作菜单上在线更新 |
 | A3 | A2 的选择器，另加宏；宏只有经独立核验后才准入 |
 
-## 状态：阶段 `fixture_fake_clock` 和 `pinned_lean`
+## 状态：阶段 `fixture_fake_clock`、`pinned_lean` 和 `physical_factorial`
 
 - 阶段 `fixture_fake_clock` 已实现。各臂的所有结果都来自假时钟模拟器和夹具真值。无论出现在哪里，都标为模拟：
   - 证据标签为 `sim_attempt`、`sim_check`、`sim_recheck`；
@@ -31,6 +32,7 @@
   - 每份汇总的第一行是 `SIMULATED` 横幅。
 - 阶段 `pinned_lean` 只针对夹具的参考证明实现。Lean 工作流 `.github/workflows/lean.yml` 编译全部 34 个隐藏的参考文件，所用的是固定版本的 Lean 4 工具链和固定提交的 Mathlib。它还把某个臂能复现的 28 个参考证明以及 `native_decide` 陷阱送入固定版本 Lean 核验器（`rsi/verifier.py` 中的 `LeanVerifier`；标签为 `lean_kernel` 和 `lean_recheck`）。任何一个参考证明在这两项检查的任意一项中失败，工作流就失败。工作流某次运行的结果见仓库的 Actions 页面；本仓库的文件不陈述任何一次运行的结果。见下文「Lean 检查」。
 - 各臂不使用 Lean。它们的运行使用阶段 1 核验器和假时钟，所以每个结果数字仍然是模拟的，Lean 检查对其中任何一个都不说明什么。
+- 阶段 `physical_factorial` 已有前半部分：物理命令（`python -m rsi physical`），带玩具后端和 torch 后端，三种布局 `recompute`、`on_demand`（B0）和 `prefetch_deps`（B1），一致性规则，同布局对照和两种模式。玩具路径由测试工作流每个平台上的测试覆盖。没有任何工作流运行 torch 路径：它的测试只在装有可选库、有设备且有模型固定文件的环境中运行，仓库中不含任何设备结果。把布局与逻辑臂交叉的后半部分没有实现。见「物理层」。
 
 已知缺口（完整列表见 [docs/architecture.md](docs/architecture.md) 第 13、14 节）：
 
@@ -50,10 +52,11 @@
 - `LeanVerifier` 所设限制在 POSIX 上的行为，只有 Lean 工作流会实际用到。在 POSIX 上，这些限制是 rlimit，在 Lean 启动之前于子进程中设置。测试套件检查它们的取值，并在 POSIX 上检查这些限制名是否存在；没有工具链记录时，它不启动任何进程。因此只有在 Lean 工作流中（Linux 上）才有 Lean 进程在这些限制下运行。没有任何工作流在 macOS 上启动 Lean，也没有任何工作流在 Windows 上启动 Lean；在 Windows 上，这些限制由作业对象施加。
 - Lean 工作流并没有固定它下载的所有内容。安装脚本按提交和 SHA-256 固定，工具链按名称固定，Mathlib 按提交固定；但该脚本下载的是运行时最新的 elan 发行版，工具链压缩包和 Mathlib 的构建缓存也都没有与摘要比对。工作流报告中的工具链记录说明一次运行实际用了什么。
 - 本仓库的文件不陈述任何一次工作流运行的结果。测试工作流和 Lean 工作流在某个提交上的结果，见仓库的 Actions 页面。
+- 物理层只实现了前半部分。后半部分加入：布局与逻辑臂 A2 和 A3 的交叉，根据测得的延迟评估截止期和交付，由模型的选择驱动路由器的闭环，环路中的 Lean，改变形状的布局，以及内核级忙碌时间和能耗。仓库中没有提交任何测量值。前半部分无法显示布局对交付或结果的影响、能力的任何变化，或超出一台机器、一个模型和一条轨迹仍然成立的成本；使用 `--smoke` 时，它从不覆盖 `library_change` 处的预取。
 
 ## 环境要求
 
-Python 3.10 或更高版本。无需安装任何东西，本软件包也不会下载任何东西。只有 Lean 检查需要更多：elan、固定版本的 Lean 工具链，以及 Mathlib 及其构建缓存，这些都由 Lean 工作流下载（见「Lean 检查」）。所有命令都在仓库根目录运行。
+Python 3.10 或更高版本。核心部分、每个阶段 1 命令以及物理命令的玩具后端都无需安装任何东西，本软件包也不会下载任何东西。只有两条路径需要更多：Lean 检查需要 elan、固定版本的 Lean 工具链，以及 Mathlib 及其构建缓存，这些都由 Lean 工作流下载（见「Lean 检查」）；`physical run --backend torch` 需要可选依赖组 `torch` 中的库和一个本地模型目录（见「安装可选库」）。所有命令都在仓库根目录运行。
 
 测试工作流 `.github/workflows/tests.yml` 在 Linux、macOS 和 Windows 上运行 CPython 3.12，并在 Linux 上运行 CPython 3.10。Lean 工作流在 Linux 上运行。
 
@@ -61,11 +64,11 @@ Python 3.10 或更高版本。无需安装任何东西，本软件包也不会�
 
 ## 快速开始
 
-表中的时间是单次运行的粗略墙钟时间，仅供参考。它们随机器和 Python 版本而变。
+时间一列给出单次运行墙钟时间的数量级；它随机器和 Python 版本而变。
 
-| # | 命令 | 时间 | 作用 |
+| # | 命令 | 时间（数量级；随机器而变） | 作用 |
 |---|---|---|---|
-| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 85 秒 | 484 个测试，输出 `OK (skipped=3)`。跳过的是实时 Lean 测试（它需要一份工具链记录，见「工具链记录」）、一个平台相关的进程限制测试（Windows 上跳过 POSIX rlimit 测试，其他平台跳过 Windows 作业对象测试），以及可选的拒用词表检查（只有设置了 `RSI_LEAN_DENY_FILE` 才运行，见「安全」）。有可用的工具链记录时，实时 Lean 测试会启动两个 Lean 进程，测试套件输出 `OK (skipped=2)`。 |
+| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 数分钟 | 698 个测试，输出 `OK (skipped=21)`。跳过的是实时 Lean 测试（它需要一份工具链记录，见「工具链记录」）、一个平台相关的进程限制测试（Windows 上跳过 POSIX rlimit 测试，其他平台跳过 Windows 作业对象测试）、可选的拒用词表检查（只有设置了 `RSI_LEAN_DENY_FILE` 才运行，见「安全」），以及 torch 后端的 18 个测试，它们需要可选库，其中一些还需要 `RSI_PHYSICAL_DEVICE_TESTS=1`、一台设备和一个模型固定文件（见「torch 后端的测试」）。账户无法创建符号链接时，模型固定文件的一个测试也被跳过，测试套件输出 `OK (skipped=22)`。有可用的工具链记录时，实时 Lean 测试会启动两个 Lean 进程，测试套件少跳过一个。 |
 | 2 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set fixed --repeat 2` | 10 秒 | 8 次运行：A0–A3 各重复两次，每次约 1 秒。对每个臂比较第 0 次与第 1 次重复的记录哈希。 |
 | 3 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set alt --repeat 2` | 10 秒 | 同上，换用第二套种子。 |
 | 4 | `python -X utf8 -B -m rsi replay runs/A3-fixed-77365ff40b4f-r0` | 0.6 秒 | 从日志重建这次运行，检查不变量 I1–I12，并重算哈希。 |
@@ -78,11 +81,16 @@ Python 3.10 或更高版本。无需安装任何东西，本软件包也不会�
 | 11 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm A3 --repeat 2 --runs-root runs/crash-demo --crash-after validation_finished:3` | 3 秒 | 第 0 次重复在第三个 `validation_finished` 事件后崩溃，随后恢复，再与第 1 次重复比较。恢复后的运行的 `host.json` 状态为 `resumed`。 |
 | 12 | `python -X utf8 -B -m rsi run-arm --config configs/stage1_tight.json --arm all --seed-set fixed --repeat 2 --runs-root runs/tight` | 10 秒 | 紧预算配置（见下面的说明）：8 次运行，按第 2 行的方式比较各次重复。 |
 | 13 | `python -X utf8 -B -m rsi summarize runs/tight/A0-fixed-de58d2278d4f-r0 runs/tight/A1-fixed-de58d2278d4f-r0 runs/tight/A2-fixed-de58d2278d4f-r0 runs/tight/A3-fixed-de58d2278d4f-r0 --out runs/summary-tight` | 0.6 秒 | 写出紧预算运行的汇总。 |
+| 14 | `python -X utf8 -B -m rsi physical run --config configs/physical.json --backend toy --session 0` | | 物理命令在玩具后端上的一个会话（模拟，假时钟；没有模型，没有设备）。以退出码 0 结束，一致性标签为 `physical`；写出 `runs/physical/bde490a9fe06-s0`。 |
+| 15 | `python -X utf8 -B -m rsi physical run --config configs/physical.json --backend toy --session 1` | | 第二个会话；它的 `config.json`、`schedule.json`、负载与记号文件、`chunks.jsonl`、`blocks.jsonl`、`summary.json`、`summary.md` 以及每个单元的 `manifest.json`、`choices.jsonl` 和 `hashes.json` 与会话 0 逐字节相同（`session.json` 和 `host.json` 不同）。 |
+| 16 | `python -X utf8 -B -m rsi physical compare runs/physical/bde490a9fe06-s0 runs/physical/bde490a9fe06-s1` | | 重新推导两份汇总，并逐个列出各会话。退出码 0。 |
+| 17 | `python -X utf8 -B -m rsi physical run --config configs/physical.json --backend torch --session 2` | | 没有模型固定文件时：退出码 3，`model_config_missing`，不写出会话目录。 |
 
 关于这些命令：
 
 - 运行目录名为 `<arm>-<seed set>-<config digest>-r<repeat>`（臂、种子集、配置摘要、重复序号）。`77365ff40b4f` 是 `configs/stage1.json` 的摘要，`de58d2278d4f` 是 `configs/stage1_tight.json` 的摘要。文件解析后的内容改动时，对应摘要会变。`run-arm` 会打印准确的目录名。
 - `configs/stage1_tight.json` 是 `configs/stage1.json` 改了两处预算的版本：迟到宽限从 200 毫秒改为 10 毫秒；另加一条取消策略，在到达后 91 毫秒触发，即宽限截止点（80 毫秒截止期加 10 毫秒宽限）之后 1 毫秒。到宽限截止点仍在运行的尝试以 `timed_out` 结束，到 91 毫秒仍在等待核验结论的尝试以 `cancelled` 结束，所以两种结果都会在真实夹具上出现。A1–A3 在到达时看到的实时预算是 90 毫秒，而不是 280 毫秒。在固定种子的运行中，`cancelled` 只出现在 `diag_same_source` 题上。
+- `bde490a9fe06` 是一个玩具会话的有效配置摘要的前 12 个十六进制字符：已提交的 `configs/physical.json`、玩具模型记录、后端类型和设备类别。其中任何一项改变时它都会变。
 - 运行输出写入 `runs/`，git 忽略这个目录。上面的命令可以重新生成它，所以不经 git 复制这个文件夹时请把它排除在外（`git archive` 会排除它）。
 - 用阶段 1 核验器检查时，`examples/artifacts/` 中的其余示例产物给出下列拒绝，退出码都是 1：
   - `wrong_goal_tr_affine_01.json`：`wrong_goal`；
@@ -92,7 +100,7 @@ Python 3.10 或更高版本。无需安装任何东西，本软件包也不会�
   按文件名使用 `--task tr_affine_01` 或 `--task tr_ring_01`。
 - 重新生成示例产物：`python -X utf8 -B examples/make_artifacts.py`。重新生成夹具：`python -X utf8 -B fixtures/_gen/generate.py --out fixtures`。两者都与已提交文件逐字节一致。
 
-## 五个入口（`python -m rsi`）
+## 六个入口（`python -m rsi`）
 
 | 命令 | 参数 | 退出码 |
 |---|---|---|
@@ -101,6 +109,9 @@ Python 3.10 或更高版本。无需安装任何东西，本软件包也不会�
 | `replay` | `<run_dir>` | 0 不变量成立且哈希一致；否则 1 |
 | `run-arm` | `--config FILE --arm A0\|A1\|A2\|A3\|all [--seed-set fixed\|alt] [--repeat N] [--runs-root DIR] [--crash-after TYPE:N] [--layout on_demand\|prefetch_deps]` | 0 运行已写出且各次重复一致；1 不一致（打印第一条不同的记录），或配置文件无法读取或无效；3 保留臂（A4、B0、B1、M0、M1） |
 | `summarize` | `<run_dir>... --out DIR` | 0 汇总已写出；1 拒绝：同一臂有两次运行、保留臂，或清单在因子字段（臂、运行 ID）之外有差异 |
+| `physical` | `pin`、`run` 或 `compare`，选项见「物理层」下的「命令」 | `pin`：0 已写出；1 模型目录被拒绝。`run`：0 完整且标签为 `physical`；1 逻辑差异、会话不完整或配置无效；3 没有测量任何东西。`compare`：0 已确认；1 有问题。三者的 2 都是用法错误 |
+
+B0 和 B1 是 `physical` 命令的布局标签，不是 `run-arm --arm` 的取值。`replay`、`validate-manifest` 和 `summarize` 对物理命令的目录给出指向 `physical compare` 的提示，并以退出码 2 结束。
 
 另有全局选项 `--repo-root DIR`（默认为当前目录）。退出码 2 表示用法错误。正常输出中的路径都相对于仓库根目录。错误信息从不给出仓库内文件的绝对路径。读取配置、运行清单、到达清单、题目目录或动作菜单时出错，错误信息用文件的基本名指称该文件，`--snapshot` 和 `summarize` 关于运行目录的错误也是如此；其他信息给出相对于仓库根目录的路径（仓库之外的路径给出基本名，`--artifact` 则照给定的写法给出）。遇到操作系统错误时，错误信息只给出操作系统给出的原因，不给出它的完整消息，因为其中含有绝对路径。
 
@@ -123,10 +134,10 @@ Python 3.10 或更高版本。无需安装任何东西，本软件包也不会�
 | `pinned_lean` | 只针对夹具的参考证明实现。Lean 工作流在固定版本的工具链下编译全部 34 个隐藏的参考文件，并把某个臂能复现的 28 个参考证明以及 `native_decide` 陷阱送入 `LeanVerifier`；提供工具链记录时，`verify --verifier lean` 可以检查单个产物。没有任何臂在 Lean 下运行：每个已提交的配置都保持 `lean.enabled: false`，配置加载器拒绝这个阶段，`LeanVerifier` 也拒绝宏步骤。所以每个结果数字仍然是模拟的。 |
 | `fixed_library_online` | 未在真实核验下实现。A2 只在假时钟下存在。 |
 | `verified_library_growth` | 未在真实核验下实现。A3 只在假时钟下存在。 |
-| `physical_factorial` | 未实现。B0/B1 为保留臂，只有测试 T08 用到的一个布局开关。没有任何东西测量 GPU 执行：GPU 和设备指标报告为 `not_measured`。 |
+| `physical_factorial` | 已实现前半部分：`physical run` 在布局 `recompute`、`on_demand`（标签 B0）和 `prefetch_deps`（标签 B1）下执行同一份冻结的打分负载，检查逐位一致，并对照同布局对照为每个对比分类，可用玩具后端（模拟）或 torch 后端（在一台机器上测量）。不运行：布局与逻辑臂的交叉、某种布局下的截止期和交付、闭环，以及环路中的 Lean。B0 和 B1 不是 `run-arm --arm` 的取值（退出码 3）。 |
 | `meta_rule_comparison` | 未实现。M0/M1 为保留臂。 |
 
-A4 臂（屏蔽宏的使用，或冻结选择）以及在线保留集反馈层也是扩展点。它们会抛出 `NotImplementedError`，命令行对它们返回退出码 3。
+A4 臂（屏蔽宏的使用，或冻结选择）以及在线保留集反馈层也是扩展点。A4 臂和保留集反馈层会抛出 `NotImplementedError`，命令行对它们返回退出码 3。物理层不是配置阶段：`configs/stage1.json` 和每个阶段 1 命令都保持阶段 `fixture_fake_clock`，`configs/physical.json` 只由物理命令读取。
 
 ## Lean 检查（阶段 `pinned_lean`）
 
@@ -231,7 +242,7 @@ Lean 工作流在 Linux 上运行这些步骤。没有任何工作流在 macOS �
 
 - 时长由配置中的建模成本常数和 `fixtures/sim/` 下的目标图决定，由假时钟读出。
 - 判定来自阶段 1 核验器，标签为 `sim_check`。这个核验器从夹具重建目标，忽略模拟器自己的声明，并用一个新实例复验。它仍然是模拟器，没有任何 Lean 进程参与。对参考证明的 Lean 检查并不改变这一点：运行目录或汇总中的任何数字都不来自 Lean。
-- 不涉及任何语言模型。因此各臂之间的任何差异都来自夹具成本常数和固定的路由规则，而不是任何模型能力。
+- 阶段 1 的运行不涉及任何语言模型。因此各臂之间的任何差异都来自夹具成本常数和固定的路由规则，而不是任何模型能力。物理命令只在 torch 后端上用一个冻结的模型打分；它保持逻辑不变，不产生任何结果。
 - 每份汇总都以 `SIMULATED` 横幅开头，以「Not claimed」列表结尾。该列表包含实验契约（[docs/experiment_contract.json](docs/experiment_contract.json)）中的四条禁止性结论，外加「any verified recursive improvement」（任何已验证的递归改进）和「any project result」（任何项目成果）。
 
 `summarize` 根据每臂一次运行写出 `summary.md`（`summary.json` 中是同样的数据），内容如下：
@@ -244,6 +255,166 @@ Lean 工作流在 Linux 上运行这些步骤。没有任何工作流在 macOS �
 - 资源向量（各分量从不相加）、保留集上每模拟秒的交付数，以及训练集 + 保留集上的索引延迟；
 - 宏的计数，其中已接受的使用分为跨题（cross-task）、同源复用和划分内复用三类。只有跨题使用（保留集题，且其源题组不是该宏任何来源轨迹的源题组）才能设置 `cross_task_learning` 标志；
 - 预算内不可行的题、各个标志和「Not claimed」列表。
+
+## 物理层（阶段 `physical_factorial`，前半部分）
+
+入口 `python -m rsi physical` 在若干种执行布局下运行同一份冻结的打分负载，并比较它们的物理成本。逻辑保持不变：不运行任何臂，不产生任何判定，这一层的任何数字都不说明推理能力。
+
+### 问题与不主张的内容
+
+在逻辑负载冻结（同样的请求、同样顺序的同样候选、同样的记号 ID）的前提下，一个会话在一台设备上回答两个问题：
+
+- 在每种布局下，逻辑输出是否逐位相同（在设备上的测试 T08）？
+- 各布局在物理成本上的差异是否超过该会话中同布局噪声？成本指总工作量、决策路径上的时间、相对于计划释放时刻的延迟、主机与设备之间搬运的字节数，以及峰值内存，各自单独报告，从不相加。
+
+两种回答都是会话可以接受的结果，包括「一致性不成立」和「每个对比都落在同布局下限之内」。每份物理汇总都以「Not claimed」列表结尾：实验契约中的四条禁止性结论（其中一条是延迟的改善意味着推理能力的提高），模型或某个逻辑臂能力的任何变化，从到达到一个已核验证明的端到端成本（不运行核验器），在线同址比较（各布局在一台机器上先后运行），以及对某种设备的任何参考值。玩具后端的汇总还列出任何测得的成本。
+
+### 负载
+
+- `physical run` 重新生成 `configs/stage1.json`、臂 A3、种子集 `fixed` 的模拟逻辑轨迹（即 `configs/physical.json` 的 `logic` 块），重放它并核对其哈希。
+- 每个菜单非空的路由决策是一个请求。它的候选是日志中菜单的选项，按日志顺序，由固定动作菜单渲染为文本。准入决策和菜单为空的决策被跳过并计数。
+- 一个冻结的模型按平均记号对数概率为每个候选打分，所用提示模板为 `menu-score/0.1.0`（列出基础动作的前言、可见的库、题目命题），规则为 `mean_token_logprob/0.1.0`。模型只打分：它不生成文本，它的选择不引导轨迹，模型的任何输出都不到达 Lean。只要日志中的菜单含有陷阱动作，它就仍是候选，因为候选列表就是日志中的菜单。
+- 文本在任何测量之前按段一次性切分为记号。每种布局收到同样的记号 ID；超过上限的负载被拒绝（`workload_ceiling`，退出码 3），从不截断。
+
+### 布局与开关
+
+两个开关决定依赖状态（前言的键值状态 `env`，以及可见库的键值状态 `lib`）如何处理：
+
+| 开关 | 取值 | 含义 |
+|---|---|---|
+| `retain` | `none`、`sequence` | 每个请求之后丢弃依赖状态，或保留到块结束 |
+| `prefetch` | `off`、`events` | 依赖计算只在决策路径上进行，或者还在事件 `sequence_start` 和 `library_change` 处于路径之外进行 |
+
+| 布局 | `retain` | `prefetch` | 标签 |
+|---|---|---|---|
+| `recompute` | `none` | `off` | 无（诊断用） |
+| `on_demand` | `sequence` | `off` | B0 |
+| `prefetch_deps` | `sequence` | `events` | B1 |
+
+- 三种布局在同样的形状上执行同样的计算：布局只决定依赖计算何时进行、其结果是否保留。这就是逐位一致被要求、而不只是被期望的原因。
+- B0 和 B1 是物理命令中布局的标签。它们不是 `run-arm --arm` 的取值，该命令对它们返回退出码 3。布局名 `on_demand` 和 `prefetch_deps` 在设备上的含义，与 `run-arm --layout` 在假时钟上的含义相同。
+- 对比，每个都是第二个单元减第一个单元：`reuse`（`recompute`，`on_demand`），`prefetch`（`on_demand`，`prefetch_deps`，即 B1 减 B0），`combined`（`recompute`，`prefetch_deps`），以及对照 `twin`（`on_demand`，`on_demand-twin`）。为以后的布局保留的取值（`retain: "task"`、其他预取触发点、`candidate_mode: "batch"`）以退出码 3 拒绝。
+
+### 一致性规则
+
+- 第 1 级，输入：每个单元都给出同样的文本摘要、记号摘要、模型记录、软件栈摘要和环境指纹。
+- 第 2 级，遍间不变：一个单元内同一序列的每一遍都给出同样的逻辑记录，包括每个记号的位模式。
+- 第 3 级，布局间不变：所有单元的逻辑记录逐字节相同（各单元的 `choices.jsonl` 比较相等）。
+
+三级都成立时标签为 `physical`；第 2 级不成立时为 `nondeterministic_device`；第 2 级成立而第 3 级不成立时为 `logical_difference`。后两种情况下会列出有差异的请求，第一批不一致的行写入 `mismatch.jsonl`，对比不带物理标签，`physical run` 以退出码 1 结束。不一致意味着这一对失败；任何请求都不会被排除在统计之外。
+
+布局间的逐位一致是相等性检查。它无法说明带缓存的计算本身是对的，因为每种布局都共用这一计算。torch 后端在会话开始时的适配器自检负责这一点：保留的状态从不被写入；一个候选单独打分与排在其他候选之后打分得到同样的位；分段计算与一次无缓存的完整计算在 `execution.selftest_tolerance`（`1/4`）之内一致。这个界限是防止严重错误（例如位置偏移错误）的护栏，不是相等性检查：两种计算使用不同的内核，不必逐位一致。
+
+### 测量什么
+
+块（chunk）是一个设备工作单位（一次决策、一次预取或一次哨兵）。它在空闲的流上开始，做一次主机到设备的传输，并以恰好一次同步结束。主机时间间隔来自 `time.perf_counter_ns`；观测到的时钟步长超过 1 微秒时，测量会话被拒绝。在每个块中，`pre_sync_ns`、`prep_ns`、`launch_ns`、`wait_ns` 和 `select_ns` 恰好划分 `service_ns`。
+
+每个单元报告契约中的 20 个必需指标，各带一个状态：
+
+| 指标 | 玩具后端 | torch，`--device cpu` | torch，`--device cuda` | 定义 |
+|---|---|---|---|---|
+| `gpu_ms` | simulated | not_measured | measured | 各块在设备时间线上的跨度之和；跨度包括设备空闲，不是忙碌时间 |
+| `bytes_h2d`、`bytes_d2h` | simulated | not_measured | measured | 本软件包两个传输函数所复制张量的有效载荷字节；库或驱动内部的传输不计；权重只计一次，记在范围 `setup` 下 |
+| `peak_hbm_bytes` | simulated | not_measured | measured | 块内分配器峰值的最大值与内存池的保留字节数，从不合并；设备上下文、库在分配器之外持有的内存，以及独占与共享设备内存之分，都不测量 |
+| `peak_host_bytes` | not_measured | measured | measured | 整个进程的峰值工作集，包括准备阶段；只有在只运行一种布局的会话中才属于某个布局 |
+| `planning_ms` | simulated | measured | measured | 决策步骤的主机工作（`prep_ns + select_ns`）；不能与模拟器的规划常数比较 |
+| `queued_ms` | 节拍块中为 simulated | 节拍块中为 measured | 节拍块中为 measured | 开始处理时刻减计划释放时刻；在尽快模式下为 `not_measured`，那里不存在队列 |
+| `verifier_cpu_ms` | not_measured | not_measured | not_measured | 不运行核验器 |
+| `storage_read_bytes`、`storage_write_bytes` | measured | measured | measured | 读取的文件和写出的记录文件的大小 |
+| `all_arrived` | measured | measured | measured | 重放的逻辑运行的到达数 |
+| 九个结果指标 | not_measured | not_measured | not_measured | 逻辑保持不变，不产生判定 |
+
+模型库在每一遍中复制过去的键和值；这项成本是每种布局都有的。每个块开始时不持有任何布局状态，所以块开始时已分配的字节只有权重。
+
+### 流程与分类
+
+- 一个会话就是一个进程，从不恢复。准备阶段和自检之后，一次不计入测量的预热运行第一种模式的每个单元，直到设备哨兵稳定或达到 `soak_max_rounds`；然后冻结调度，并打印一次测量块的预计时长。
+- 一个单位是（模式，轮次，序列）。在一个单位内，各单元按拉丁方排列，所以每个单元都占据每个位置；单元 `on_demand-twin` 的配置与 `on_demand` 完全相同，是同布局对照。
+- 每个块之前计时一次设备哨兵和一次主机哨兵；设备哨兵的极差除以中位数超过 `analysis.sentinel_range_flag` 时设置 `flags.drift`。标志只标记会话。无论是否有标志，都不修正任何数字，也不删除任何块。
+- 对一个对比，D(u) 是单位 u 中两个单元的块均值之差；下限 F 是 twin 与 `on_demand` 之差的绝对值在各单位上的最大值。规则 `twin_envelope/0.1.0`：单位数少于 `analysis.min_units`、会话不完整或一致性标签不是 `physical` 时为 `not_classified`；D(u) 的中位数不为零、至少 `analysis.sign_min` 比例的单位与它同号、且其大小超过 F 时为 `outside_noise`；否则为 `within_noise`，输出为落在同布局下限 F 之内，F 是这个会话能够显示的最小差异。从不输出「no difference」字样。F 取自 `on_demand` 的块，所以对 `reuse` 和 `combined`，它可能低估噪声。
+- `analysis.primary` 中标为主要的四个对比由 `run` 和 `compare` 输出；每个对比都在 `summary.json` 中。不计算 p 值。会话是重复单位：至少运行三个，每个都在新进程中，各用自己的 `--session` 序号；`compare` 逐个列出它们，从不合并。
+
+### 两种模式
+
+- `asap`：每一项在前一项完成时发出。它回答工作量的问题：包含所有范围的块墙钟时间，以及它在路径上与路径外时间之间的划分。没有队列。
+- `paced`：开环重放日志中的决策时刻，按比例缩放，使试运行的负载等于 `pace.target_load`。依赖事件的释放不晚于需要它的第一个请求。它为每个请求记录排队等待和相对于释放时刻的延迟。释放计划来自模拟轨迹；相对于它测得的等待是测量值。设备在空闲窗口中可能降到较低的功耗状态，汇总把这一点作为混杂因素说明。
+
+### 玩具后端与 torch 后端
+
+| | 玩具后端 | torch 后端 |
+|---|---|---|
+| 库 | 只用标准库 | `torch`、`transformers`、`tokenizers`、`safetensors`（可选依赖组 `torch`） |
+| 模型 | 无：假时钟上的一个有状态引擎 | 一个本地模型目录，按大小和 SHA-256 固定 |
+| 数字 | 每项成本都是模拟的，来自 `configs/physical.json` 中 `toy` 块的成本常数；文件字节数和到达数是测得的；两个会话给出逐字节相同的记录和汇总 | 在一台机器上、一个会话中测得 |
+| 输出和 `summary.md` 的第一行 | `SIMULATED PHYSICAL:` 横幅 | `MEASURED on one machine in one session:` 横幅 |
+| 在哪里运行 | 测试工作流的每个平台 | 只在装有可选库并有固定文件的地方 |
+
+两条横幅全文：
+
+- `SIMULATED PHYSICAL: toy backend on a fake clock; no model and no device ran; every cost is simulated; only byte counts of files and arrival counts are measured; not a project result.`
+- `MEASURED on one machine in one session: physical quantities of a frozen scoring workload; logic held fixed; no verdict produced; not reference values and not a project result.`
+
+在玩具后端上 twin 与 `on_demand` 完全相同，所以下限为零，标签只说明模拟成本如何变化。两个后端都不给出设备的参考值。
+
+### 命令
+
+```
+python -X utf8 -B -m rsi physical pin --model-dir DIR [--out configs/model.local.json] [--dtype float16] [--prepend-token-ids 1,2]
+python -X utf8 -B -m rsi physical run --config configs/physical.json --backend toy|torch [--device cuda|cpu] [--model-config FILE] [--session N] [--runs-root runs] [--layouts NAME,NAME] [--smoke]
+python -X utf8 -B -m rsi physical compare SESSION_DIR [SESSION_DIR ...] [--out DIR] [--config FILE]
+```
+
+| 命令 | 选项 | 退出码 |
+|---|---|---|
+| `physical pin` | `--model-dir DIR`（必需；仓库之外的本地目录）；`--out FILE`（默认 `configs/model.local.json`；在仓库内只能是 `configs/<name>.local.json` 或 `runs/` 下的路径）；`--dtype`（只能是 `float16`）；`--prepend-token-ids`（逗号分隔的整数，默认没有） | 0 已写出固定文件；1 模型目录被拒绝（不允许的文件、仓库内的目录、缺少必需的文件）；2 用法错误 |
+| `physical run` | `--config FILE`（必需）；`--backend toy\|torch`（必需）；`--device cuda\|cpu`（用于 torch 后端，默认 `cuda`；玩具后端忽略它）；`--model-config FILE`（只用于 torch，默认 `configs/model.local.json`）；`--session N`（默认 0）；`--runs-root DIR`（默认 `runs`）；`--layouts NAME,NAME`（把单元限制为这些布局；twin 随 `on_demand` 保留）；`--smoke`（每个序列的前 8 个请求、第一种模式的一轮、没有节拍块） | 0 会话完整且一致性标签为 `physical`，无论各布局成本如何；1 `logical_difference`、`nondeterministic_device`、配置无效、会话不完整，或测量开始后出错；2 用法错误（已存在且非空的会话目录、未知的布局名、仓库内不在 `runs/` 下的运行根目录）；3 没有测量任何东西（下列原因码之一，或一个保留值） |
+| `physical compare` | 一个或多个会话目录；`--config FILE`（会话所用配置不在 `configs/` 下时需要）；`--out DIR`（写出 `compare.json` 和 `compare.md`） | 0 每个会话都能重新推导且标签为 `physical`；1 不一致、会话不完整或其他标签；2 用法错误 |
+
+退出码 3 的原因码：`backend_missing`、`device_unavailable`、`stack_unsupported`、`clock_too_coarse`、`environment_refused`、`model_config_missing`、`model_placeholder`、`model_missing`、`model_changed`、`model_unexpected_file`、`model_refused`、`model_remote_code`、`device_memory`、`adapter_selftest`、`workload_ceiling`。在后端启动之前的拒绝（缺少固定文件、缺少库、没有设备、模型文件与固定文件不符）不留下会话目录，所以重复同一条命令会给出同样的原因和退出码 3。启动之后的拒绝（自检失败、负载超过上限）发生在任何测量之前，并会写出一个会话目录，其 `session.json` 的状态为 `refused`；此后再次尝试需要新的 `--session` 序号。
+
+`--smoke` 和 `--layouts` 把会话标为 `preregistered: false`。在已提交的轨迹中，每个 `library_change` 都在其序列的第八个请求之后，所以冒烟会话只覆盖 `sequence_start` 处的预取。
+
+其他入口对物理命令的目录给出指向 `physical compare` 的提示，并以退出码 2 结束：对单元目录的 `replay`、对单元清单的 `validate-manifest`，以及对单元目录的 `summarize`（需要 `--out` 才会到达这项检查）。`run-arm --arm B0` 和 `--arm B1` 以退出码 3 结束。
+
+### 会话写在哪里
+
+`<runs root>/physical/<12 hex of the effective config digest>-s<session index>/`：
+
+- `config.json`：冻结的有效配置（已提交的配置、模型记录、后端类型和设备类别；不含路径）；
+- `session.json`：状态（`complete`、`incomplete` 或 `refused`）和原因、各摘要、单元、种子、覆盖项、预热、标志、文件哈希；
+- `schedule.json`：冻结的块顺序和节拍参数；
+- `host.json`：主机、设备和模型的事实、准备时间、底线、自检和同步检查；不进入任何哈希，也是唯一含有设备事实的文件；
+- `logic/`：重新生成的模拟逻辑运行；
+- `workload.json`、`workload.text.jsonl`、`tokens.json`、`workload.tokens.jsonl`：文本负载和记号负载；
+- `chunks.jsonl` 和 `blocks.jsonl`：每个块（chunk）一行、每个测量块（block）一行；
+- 每个单元（`recompute`、`on_demand`、`on_demand-twin`、`prefetch_deps`）：`manifest.json`、`choices.jsonl`、`hashes.json`，不一致时还有 `mismatch.jsonl`；
+- `summary.json` 和 `summary.md`，第一行是横幅。
+
+运行根目录是 `runs/`（git 忽略）或仓库之外的目录；设备清单和每个测得的数字都留在那里。仓库中没有任何文件含有测量值。
+
+### 安装可选库
+
+核心部分除 Python 外不需要任何东西。要使用 `--backend torch`，先安装适合你的设备的 torch 构建，再安装可选依赖组：
+
+```
+python -m pip install -e ".[torch]"
+```
+
+该依赖组列出 torch 2、transformers 5、tokenizers 0 和 safetensors 0，即适配器支持的主版本；其他主版本会被拒绝（`stack_unsupported`）。它不带设备构建标记。运行时不下载任何东西：模型目录在本地，离线变量在第一次导入之前设置，并且当 hub 库不报告离线模式时后端拒绝启动。用 `physical pin` 写出固定文件（或把 `configs/model.example.json` 复制为 `configs/model.local.json` 并填写）。
+
+### torch 后端的测试
+
+`tests/test_torch_backend.py` 中的测试分为四类：`LoaderContract` 不需要可选库；`CpuTier` 需要它们；`DeviceTier` 还需要 `RSI_PHYSICAL_DEVICE_TESTS=1` 和一台设备；`PinnedModelTier` 还需要一个模型固定文件，即 `configs/model.local.json` 或 `RSI_PHYSICAL_MODEL_CONFIG` 指定的文件。它的冒烟测试构造一份缩小的配置（两个序列、一轮预热），接受任何一致性标签。测试工作流中没有任何作业安装可选库，所以这些测试只在装有它们的地方运行，设备测试还要求有设备和模型固定文件：
+
+```
+RSI_PHYSICAL_DEVICE_TESTS=1 RSI_PHYSICAL_MODEL_CONFIG=<pin file> HF_HUB_OFFLINE=1 python -X utf8 -B -m unittest discover -s tests -t .
+```
+
+### 在设备上运行
+
+- 设备上的会话：`HF_HUB_OFFLINE=1 python -X utf8 -B -m rsi physical run --config configs/physical.json --backend torch --device cuda --model-config configs/model.local.json --session 0`。该命令在预热之后打印测量块的预计时长。加 `--smoke` 可做一次简短检查。
+- 使用外接电源，并关闭其他使用该设备的应用。同时驱动显示器的设备，会与显示共享内存和时间。电源来源、驱动版本和进程优先级记为 `not_recorded`。
+- 在仓库根目录下不带 `-I` 运行解释器，或者安装本软件包：带 `-I` 时，工作目录不在导入路径上。
 
 ## 用于核对重跑的参考值
 
@@ -272,6 +443,14 @@ Lean 工作流在 Linux 上运行这些步骤。没有任何工作流在 macOS �
 
 还有一个用于核对重跑的值不在任何汇总中（模拟）：从到达清单中去掉所有 `diag_same_source` 到达后，在 `stage1.json` 下每套种子都恰好有一个保留集结果改变（A0、`seq_02`、`ho_det_02`：`late_checked` 变为 `timely_checked`），在 `stage1_tight.json`、种子集 `fixed` 下没有任何改变。`tests/test_acceptance.py`（`DiagRemovalCounterfactual`）在内存中去掉这些到达后重跑每个臂，并检查这一点。
 
+物理命令的玩具会话（第 14 和 15 行；模拟，假时钟，是用于核对重跑的值，不是研究成果）：
+
+- 会话目录 `runs/physical/bde490a9fe06-s<index>`；一致性标签 `physical`，438 个请求，2545 个候选，四个单元都遍间不变；跳过 120 个准入决策和 30 个菜单为空的决策；各序列的请求数为 110、133、84 和 111；每一遍有 4 个 `sequence_start` 事件和 4 个 `library_change` 事件；
+- 主要对比：`prefetch` `asap` `block_wall_ns` `within_noise`；`prefetch` `asap` `event_path_ns` `outside_noise`；`prefetch` `paced` `event_latency_ns` `outside_noise`；`reuse` `asap` `block_wall_ns` `outside_noise`。这些来自玩具成本常数，下限为零，不说明任何设备的情况；
+- 会话 0 和会话 1 的 `summary.json` 和 `summary.md` 逐字节相同。
+
+上面的记录哈希不依赖物理模块；只有清单中的代码摘要依赖它们。
+
 ## 安全
 
 - 代码唯一能启动的进程是 `LeanVerifier._run_lean` 中的固定版本 Lean 可执行文件。对它的约束：
@@ -281,10 +460,11 @@ Lean 工作流在 Linux 上运行这些步骤。没有任何工作流在 macOS �
   - 每次启动前，可执行文件的 SHA-256、`LEAN_PATH` 下 `.olean` 文件树的摘要和 `fixtures/lean/RsiLean/Common.lean` 的 SHA-256 都必须与工具链记录一致，记录中的每个库路径条目也都必须是已存在目录的绝对路径；否则不启动 Lean，结果为 `infra_error`（可执行文件或库路径有问题时为 `toolchain_missing`，两个摘要不符时为 `env_changed`）。
 - 各臂的任何运行都不启动进程：`run-arm`、`replay`、`summarize`、`validate-manifest` 以及使用阶段 1 核验器的 `verify` 都到不了 `LeanVerifier`。Lean 只在三处启动，每一处都需要工具链记录：`verify --verifier lean`、实时 Lean 测试，以及 Lean 工作流的辅助脚本（见「Lean 检查」）。
 - 只有固定菜单文本能到达 Lean：`LeanVerifier.precheck` 要求 tactic 文本等于固定动作菜单对这些步骤的渲染，且每个槽位值都由目标命题重新推导；它拒绝宏步骤。词法过滤是这道绑定之后的第二层；它不是解析器，本身也不完备。它拒绝 `sorry`、`admit`、`axiom`、`native_decide` 等禁用词；作为独立单词的 `native` 和 `ofReduceNat`；运行繁饰器代码或伸出进程之外的 tactic（`by_elab`、`polyrith`、`bv_decide`、`bv_check`）；tactic 选项词 `config`、`disch` 和 `discharger`；单词 `says`（`X says Y` 会运行写在这个词之后的 tactic `Y`，而开头检查不看那里）；文本中任何位置的 Lean 命令关键字，例如 `def`、`theorem` 和 `end`；所有 `#`、`/-`、字符串或名字字面量、转义标识符和 `$`；以 `unsafe`、`run_`、`simproc` 或 `dsimproc` 开头的标识符；字符字面量；以及白名单之外的 tactic 开头。它在任何括号深度的每个 tactic 块中检查开头：把每个块在 `;`、`<;>`、`<|>` 和换行处切开，并在每个开始一个 case 分支的 `|` 之前切开；分支必须带有 `=>`，`=>` 之后的文本作为一段来检查。它不检查起始于一个没有打开 tactic 块的括号之内的行（项的续行）的第一个记号，也不检查一段中第一个记号之后、或分支的 `=>` 之后第一个记号之后的任何记号（项、引理列表、`at`、`with` 和 `using` 子句，以及除 `config`、`disch`、`discharger` 和单词 `native` 之外的选项名和选项值）；在那里只有禁用词、命令关键字、标识符和字符字面量这几项检查起作用。因此它无法判断，例如，`exact foo bar` 指的是什么。
-- 代码从不执行模型生成的 shell，从不加载任意库，也从不对夹具或日志内容求值。本软件包不使用网络；只有 Lean 工作流会下载东西，下载的内容列在 [SECURITY.md](SECURITY.md) 中。Lean 进程本身没有沙箱：它拥有启动它的账户的网络和文件访问权限。在这一点要紧的场合，请在无网络的主机或容器中运行它。Lean 工作流在托管的运行器上运行它，所用令牌只能读取仓库内容。
+- 代码从不执行模型生成的 shell，也从不对夹具或日志内容求值。除标准库外它不加载任何库，只有一个例外：`physical run --backend torch` 按固定名称导入可选库 `torch`、`transformers`、`tokenizers`、`safetensors` 和 `huggingface_hub`，且只在 `rsi/torch_backend.py` 的函数内部导入。模型按大小和 SHA-256 固定，只从 safetensors 文件读取，禁用远程代码，并设置离线开关；它只为固定菜单打分。本软件包自己的代码不使用网络；可选库含有网络客户端，本仓库不审计它们，所以只有无网络的主机或容器才能给出硬性保证。只有 Lean 工作流会下载东西，下载的内容列在 [SECURITY.md](SECURITY.md) 中。Lean 进程本身没有沙箱：它拥有启动它的账户的网络和文件访问权限。在这一点要紧的场合，请在无网络的主机或容器中运行它。Lean 工作流在托管的运行器上运行它，所用令牌只能读取仓库内容。
 - `tests/test_workflows.py` 把两个工作流文件当作文本读取。它检查触发器、作业名和只读令牌；检查每个 action 都固定到一个 40 位十六进制的提交并注明其标签，且在两个文件中固定到同一个提交；检查 Lean 工作流在一个 40 位十六进制的提交处取得安装脚本，在运行之前用一个 64 位十六进制的 SHA-256 核对它，并且不含其他 `curl` 或 `wget` 命令；检查 Mathlib 按一个 40 位十六进制的提交固定、工具链按名称固定；并检查测试工作流中没有 Lean 步骤。
 - `tests/test_boundaries.py` 在每次测试运行时检查以下几点：
-  - `subprocess` 只出现在 `rsi/verifier.py` 中，`ctypes` 的导入也只出现在那里（用于 Windows 作业对象）；
+  - `subprocess` 只出现在 `rsi/verifier.py` 中；`ctypes` 的导入（两种写法）只出现在 `rsi/verifier.py`（用于 Windows 作业对象）和 `rsi/hostmem.py` 中，后者只能调用 `GetCurrentProcess` 和 `K32GetProcessMemoryInfo` 来读取自身进程的内存计数；
+  - 可选库只在 `rsi/torch_backend.py` 中、在函数体内部导入，并且 `rsi/` 的每个模块在屏蔽这些库时都能导入；`rsi/` 中没有检查点加载调用、文本生成、聊天模板、hub 下载辅助函数、`device_map`、远程代码或 URL 字面量，设备传输只发生在后端的传输函数和放置函数中，物理模块不使用粗粒度时钟，也不提及 Lean 或隐藏的夹具材料；
   - `rsi/` 中没有 `shell=True`、`os.system`、`os.popen`、`eval`、`exec`、`pickle`、socket、URL 客户端、`importlib`、`__import__` 或 numpy；
   - 路由器和宏提议器从不打开隐藏的夹具材料；除 `rsi/theorem.py` 和 `rsi/verifier.py` 外，每个模块只为其白名单内的用途申请隐藏材料的访问权；
   - 每个文本文件都是无 BOM 的 UTF-8，使用 LF 换行并以换行结尾，不含绝对本地路径，也不含构建过程注记。这些检查以及下面可选的拒用词表检查跳过 `.git/` 和 `.gitignore` 忽略的所有路径：任何深度的目录 `runs/`、`__pycache__/`、`build/`、`dist/`、`*.egg-info/`、`.venv/`、`venv/`、`.lake/`、`.idea/` 和 `.vscode/`（不会进入），任何深度的文件 `Thumbs.db`、`desktop.ini` 和 `.DS_Store`，以及本地配置 `configs/*.local.json`。一项测试保证这些跳过规则与 `.gitignore` 的条目双向一致。注记模式不区分大小写（两个标签词和那个缩写除外），包括：文档词 design、report、spec、specification、plan 或 brief 之一（可带复数 s），在同一行 40 个字符以内后接 section 或 `§`，再接一个数字；单词 design 后接一个数字；`§` 和一个数字后接 of the 和一个文档词；单词 review 或 fix 后接 round，或 security 后接 review；标签词 Owner 或 Spec 加冒号，出现在行首（前面可有空格和一串 `#`、`>`、`*`、`-` 或 `//`），或出现在一行中 `#` 或 `//` 之后；大写字母 P 和 R 连写成的完整单词，可带复数 s，或其后紧跟一个数字（只匹配大写）；单词 pull 或 merge，接空白（包括换行）或连字符，再接 request 或 requests（工作流的触发器名称用下划线连接 pull 和 request，不会匹配）；与时间或提交挂钩的状态：when、this、version、was 四个词连写，so 与 far 连写，for 与 now 连写，at 后接 the time of writing，as、of、this 后接 writing、version 或 commit，not 与 yet 之后的 run 或 ran（中间可有 been），夹在 not 与 yet 之间的 run，has、have 或 had 与 not 之后的 run（中间可有 yet），has、have 或 had 与 never 之后的 run、ran、built 或 compiled（中间可有 been），以及五个这类中文短语；以及关于测试所等待的代码的措辞：与 not 和 yet 连用的 implemented 或 generated，未就绪或缺失的 collaborator，以及以 when_implemented 或 when_available 结尾的测试名。存放这些模式的 `tests/test_boundaries.py` 不参与这项检查；
@@ -294,7 +474,7 @@ Lean 工作流在 Linux 上运行这些步骤。没有任何工作流在 macOS �
 
 ## 目录结构
 
-- 顶层：`README.md`、`README.zh-CN.md`、`SECURITY.md`、`CITATION.cff`、`LICENSE`、`pyproject.toml`、`.gitignore`（忽略 `runs/`、`__pycache__/`、构建输出 `build/`、`dist/` 和 `*.egg-info/`、虚拟环境 `.venv/` 和 `venv/`、Lake 构建目录 `.lake/`、编辑器文件夹 `.idea/` 和 `.vscode/`、系统文件 `Thumbs.db`、`desktop.ini` 和 `.DS_Store`，以及本地配置 `configs/*.local.json`）和 `.gitattributes`。
+- 顶层：`README.md`、`README.zh-CN.md`、`SECURITY.md`、`CITATION.cff`、`LICENSE`、`pyproject.toml`（没有依赖；可选依赖组 `torch`）、`.gitignore`（忽略 `runs/`、`__pycache__/`、构建输出 `build/`、`dist/` 和 `*.egg-info/`、虚拟环境 `.venv/` 和 `venv/`、Lake 构建目录 `.lake/`、编辑器文件夹 `.idea/` 和 `.vscode/`、系统文件 `Thumbs.db`、`desktop.ini` 和 `.DS_Store`，以及本地配置 `configs/*.local.json`）和 `.gitattributes`。
 - `rsi/`：程序包。
   - `__init__.py` 和 `__main__.py`（`python -m rsi`）。
   - `schema.py`：数据契约。
@@ -308,11 +488,22 @@ Lean 工作流在 Linux 上运行这些步骤。没有任何工作流在 macOS �
   - `replay.py`：假时钟、模拟器和重放。
   - `metrics.py`：意向处理（intent-to-treat）和配对统计。
   - `cli.py`：各个入口。
+  - `backend.py`：后端接口、原因码和工厂函数。
+  - `executor.py`：布局执行器，两个后端共用一个实现。
+  - `toy_backend.py`：假时钟上的玩具引擎。
+  - `torch_backend.py`：torch 引擎、模型加载器和适配器（唯一导入可选库的模块）。
+  - `modelpin.py`：本地模型固定文件及其检查。
+  - `hostmem.py`：自身进程的内存计数。
+  - `workload.py`：请求、提示、记号和精确选择。
+  - `physical.py`：物理配置、调度、驱动器和会话。
+  - `physmetrics.py`：一致性、对比、必需指标、汇总和比较。
 - `configs/`：
   - `stage1.json`：A0–A3 共用的冻结配置；
   - `stage1_tight.json`：同一配置，迟到宽限改为 10 毫秒，并在到达后 91 毫秒取消；
   - `arrivals/stage1_sequences.json`：冻结的到达清单，4 个序列，每个序列 30 次到达（除 4 道开发集题之外的每道题）；
-  - `lean_toolchain.example.json`：阶段 `pinned_lean` 的工具链记录模板，其中是占位符。
+  - `lean_toolchain.example.json`：阶段 `pinned_lean` 的工具链记录模板，其中是占位符；
+  - `physical.json`：物理命令的已提交配置（负载、单元、调度、节拍、执行、预算、分析，以及玩具后端的成本常数）；
+  - `model.example.json`：本地模型固定文件的模板，其中是占位符。
 - `fixtures/`：见 [fixtures/README.md](fixtures/README.md)。
   - `catalog.json` 和 `actions.json`：题目目录和固定的基础动作菜单；
   - `tasks/<split>/<task_id>/Challenge.lean`、`hidden/<task_id>/Solution.lean` 和 `sim/<task_id>.json`：34 道题（训练集 11，开发集 4，保留集 6，`diag_same_source` 13）的可见命题、隐藏的参考证明和隐藏的目标图；
@@ -324,11 +515,12 @@ Lean 工作流在 Linux 上运行这些步骤。没有任何工作流在 macOS �
   - 各模块的测试：`test_schema.py`、`test_manifest.py`、`test_events.py`、`test_theorem.py`、`test_verifier.py`、`test_fixture_data.py`、`test_resource.py`、`test_replay.py`、`test_replay_timeouts.py`、`test_proposer.py`、`test_router.py`；
   - `test_acceptance.py`：T01–T18、契约中的五项验收检查，以及在真实夹具运行上的检查（答案复用、结果标签、对比夹具、紧预算配置、汇总、重放，以及去掉 `diag_same_source` 到达后的重跑）；
   - `test_cli.py`、`test_cli_messages.py` 和 `test_boundaries.py`；
+  - 物理层：`test_backend.py`、`test_executor.py`、`test_toy_backend.py`、`test_torch_backend.py`、`test_modelpin.py`、`test_hostmem.py`、`test_workload.py`、`test_layout.py`、`test_physical_config.py`、`test_physical_schedule.py`、`test_physical_records.py`、`test_physical_session.py`、`test_physmetrics.py`、`test_cli_physical.py` 和 `test_docs_physical.py`；
   - `test_lean_fixture_check.py`（Lean 工作流的辅助脚本，在一个合成的 Lake 项目上测试）和 `test_workflows.py`（两个工作流文件）；
-  - 共用的合成辅助文件：`replay_fakes.py`、`d_fakes.py` 和 `__init__.py`。
+  - 共用的合成辅助文件：`replay_fakes.py`、`d_fakes.py`、`physical_fakes.py`、`executor_faults.py`、`torch_doubles.py` 和 `__init__.py`。
 - `docs/architecture.md`：需求到代码的对照表，列出各项设计选择及其理由，以及每一项未实现的内容（英文）。
 - `docs/experiment_contract.json`：实验契约（阶段、事件类型和排序规则、清单键、必需指标、各臂、主对比、禁止性结论和初始验收检查）。
-- `.github/workflows/tests.yml`：测试工作流，触发器为 `push`、`pull_request` 和 `workflow_dispatch`。它运行测试套件，并在已提交的夹具上运行五个入口，逐字节比较各次重复的记录文件，并检查生成器能复现已提交的文件。它既不安装也不启动 Lean。
+- `.github/workflows/tests.yml`：测试工作流，触发器为 `push`、`pull_request` 和 `workflow_dispatch`。它运行测试套件，在已提交的夹具上运行五个阶段 1 入口，逐字节比较各次重复的记录文件，运行物理命令的两个玩具会话并逐字节比较它们，运行 `physical compare`，并检查生成器能复现已提交的文件。它既不安装也不启动 Lean，也不安装任何可选库。
 - `.github/workflows/lean.yml` 和 `.github/scripts/lean_fixture_check.py`：Lean 工作流及其辅助脚本（见「Lean 检查」）。
 
 ## 问题

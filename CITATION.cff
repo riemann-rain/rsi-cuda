@@ -7,23 +7,33 @@ license: MIT
 authors:
   - name: "The rsi-lean authors"
 abstract: >-
-  rsi-lean is an offline experiment harness written in Python, using the
-  standard library only. It freezes a run manifest of input digests, seeds,
-  budget and action menu. It writes append-only JSONL event logs with stable
-  event ids, and runs four selection arms over small Lean 4 fixture tasks
-  under a deterministic fake clock. The catalog holds 34 tasks (11 train,
-  4 dev, 6 held-out and 13 same-source variants); the arrival manifest holds
-  4 sequences of 30 tasks each, every task except the 4 dev tasks. An
-  independent checker examines every proof artifact. The harness replays
-  logs offline against invariants and writes paired summaries. It
+  rsi-lean is an offline experiment harness written in Python. Its core uses
+  the standard library only. It freezes a run manifest of input digests,
+  seeds, budget and action menu. It writes append-only JSONL event logs with
+  stable event ids, and runs four selection arms over small Lean 4 fixture
+  tasks under a deterministic fake clock. The catalog holds 34 tasks (11
+  train, 4 dev, 6 held-out and 13 same-source variants); the arrival
+  manifest holds 4 sequences of 30 tasks each, every task except the 4 dev
+  tasks. An independent checker examines every proof artifact. The harness
+  replays logs offline against invariants and writes paired summaries. It
   implements stage fixture_fake_clock, in which every outcome of an arm is
   simulated. For stage pinned_lean, a workflow checks the reference proofs
   of the fixtures with a pinned Lean 4 toolchain and a pinned Mathlib
   commit; that check covers the reference proofs only, not the outcomes of
-  the arms.
+  the arms. For stage physical_factorial, a physical command replays one
+  frozen scoring workload, derived from a simulated logic trace, under three
+  execution layouts and compares their physical cost against a same-layout
+  control, after checking that the logical outputs are bit-identical across
+  layouts. A toy backend on a fake clock gives simulated costs; an optional
+  backend runs a locally pinned model on one machine and gives measured
+  physical costs. The logic is held fixed, no verdict is produced, and no
+  cost difference is read as a change in reasoning ability.
 keywords:
   - Lean 4
   - experiment harness
   - deterministic simulation
   - append-only logs
   - paired comparison
+  - execution layout
+  - physical cost measurement
+  - bit-identical replay

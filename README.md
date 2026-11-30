@@ -7,12 +7,13 @@ This repository is named after the stage that measures GPU execution
 are named `rsi-lean`, and the stage table shows which stages are
 implemented.
 
-An offline experiment harness, written in Python with the standard library
-only. Mechanically, it does the following:
+An offline experiment harness, written in Python. Its core uses the standard
+library only; one optional backend of the physical layer uses third-party
+libraries (see "The physical layer"). Mechanically, it does the following:
 
 - It freezes a run manifest: input digests, environment fingerprint, seeds,
-  budget, action menu and rule digests. There is no language model, so there
-  are no sampling parameters.
+  budget, action menu and rule digests. Stage-1 runs use no language model,
+  so there are no sampling parameters.
 - It writes append-only JSONL logs with stable event ids and deduplication.
 - It runs four selection arms (A0-A3) over small Lean 4 fixture tasks under
   a deterministic fake clock. The catalog holds 34 tasks; 30 of them arrive
@@ -25,6 +26,12 @@ only. Mechanically, it does the following:
 - A separate workflow checks the fixtures' reference proofs with a pinned
   Lean 4 toolchain and a pinned Mathlib commit. That check covers the
   reference proofs only: no outcome of an arm comes from Lean.
+- A physical command replays one frozen scoring workload, derived from a
+  simulated logic trace, under three execution layouts. It checks that the
+  logical outputs are bit-identical across layouts and compares physical
+  cost against a same-layout control. A toy backend gives simulated costs;
+  an optional torch backend scores with a locally pinned model and gives
+  measured physical costs on one machine.
 
 The arms differ in one factor each:
 
@@ -35,7 +42,7 @@ The arms differ in one factor each:
 | A2 | online updates over a fixed action menu |
 | A3 | A2's selector, plus macros admitted only after independent checking |
 
-## Status: stages `fixture_fake_clock` and `pinned_lean`
+## Status: stages `fixture_fake_clock`, `pinned_lean` and `physical_factorial`
 
 - Stage `fixture_fake_clock` is implemented. Every outcome of an arm comes
   from the fake-clock simulator over fixture ground truth. It is labelled
@@ -56,6 +63,15 @@ The arms differ in one factor each:
 - The arms do not use Lean. Their runs use the stage-1 checker and the fake
   clock, so every outcome number stays simulated, and the Lean check says
   nothing about any of them.
+- Stage `physical_factorial` has its first half: the physical command
+  (`python -m rsi physical`) with a toy backend and a torch backend, the
+  three layouts `recompute`, `on_demand` (B0) and `prefetch_deps` (B1), the
+  identity rule, the same-layout control and the two regimes. The toy path
+  is covered by the tests on every platform of the test workflow. No
+  workflow runs the torch path: its tests run only where the optional
+  libraries, a device and a model pin are present, and no device result is
+  part of the repository. The second half, which crosses layouts with logic arms, is
+  not implemented. See "The physical layer".
 
 Known gaps (the full lists are in [docs/architecture.md](docs/architecture.md),
 sections 13 and 14):
@@ -165,14 +181,26 @@ sections 13 and 14):
 - The files of this repository state no result of a workflow run. What the
   test workflow and the Lean workflow showed for a commit is on the
   repository's Actions page.
+- The physical layer runs its first half only. The second half adds the
+  crossing of layouts with the logic arms A2 and A3, deadlines and delivery
+  evaluated from measured latency, a closed loop in which the model's
+  choice drives a router, Lean in the loop, layouts that change shapes, and
+  kernel-level busy time and energy. No measured value is committed. The
+  first half cannot show a delivery or outcome effect of a layout, any
+  change in ability, or a cost that holds beyond one machine, one model and
+  one trace; with `--smoke` it never exercises the `library_change`
+  prefetch.
 
 ## Requirements
 
-Python 3.10 or newer. Nothing needs to be installed, and nothing is
-downloaded by the package. Only the Lean check needs more: elan, the pinned
-Lean toolchain, and Mathlib with its build cache, which the Lean workflow
-downloads (see "The Lean check"). Run every command from the repository
-root.
+Python 3.10 or newer. The core, every stage-1 command and the toy backend
+of the physical command need nothing to be installed, and nothing is
+downloaded by the package. Only two paths need more: the Lean check needs
+elan, the pinned Lean toolchain, and Mathlib with its build cache, which the
+Lean workflow downloads (see "The Lean check");
+`physical run --backend torch` needs the optional libraries of the extra
+`torch` and a local model directory (see "Installing the optional libraries"). Run every command from
+the repository root.
 
 The test workflow, `.github/workflows/tests.yml`, runs CPython 3.12 on
 Linux, macOS and Windows, and CPython 3.10 on Linux. The Lean workflow runs
@@ -183,12 +211,12 @@ on Linux.
 
 ## Quick start
 
-The times in the table are rough wall-clock guides for one run. They vary
-with the machine and the Python version.
+The time column gives the order of magnitude of the wall-clock time of one
+run; it varies by machine and Python version.
 
-| # | command | time | what it does |
+| # | command | time (order of magnitude; varies by machine) | what it does |
 |---|---|---|---|
-| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 85 s | 484 tests; prints `OK (skipped=3)`. The skips are the live Lean test, which needs a toolchain record (see "The toolchain record"); one platform-specific process-limit test (the POSIX rlimit test on Windows, the Windows job-object test elsewhere); and the optional deny-list check, which runs only when `RSI_LEAN_DENY_FILE` is set (see "Safety"). With a usable toolchain record the live test starts two Lean processes, and the suite prints `OK (skipped=2)`. |
+| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | minutes | 698 tests; prints `OK (skipped=21)`. The skips are the live Lean test, which needs a toolchain record (see "The toolchain record"); one platform-specific process-limit test (the POSIX rlimit test on Windows, the Windows job-object test elsewhere); the optional deny-list check, which runs only when `RSI_LEAN_DENY_FILE` is set (see "Safety"); and 18 tests of the torch backend, which need the optional libraries, and some of them `RSI_PHYSICAL_DEVICE_TESTS=1`, a device and a model pin (see "Tests of the torch backend"). Where the account cannot create symbolic links, one test of the model pin is skipped too, and the suite prints `OK (skipped=22)`. With a usable toolchain record the live test starts two Lean processes, and the suite prints one skip fewer. |
 | 2 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set fixed --repeat 2` | 10 s | 8 runs: A0-A3, two repeats each, about 1 s per run. It compares the record hashes of repeat 0 and repeat 1 for every arm. |
 | 3 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set alt --repeat 2` | 10 s | The same with the second seed set. |
 | 4 | `python -X utf8 -B -m rsi replay runs/A3-fixed-77365ff40b4f-r0` | 0.6 s | Rebuilds the run from its logs, checks invariants I1-I12 and recomputes the hashes. |
@@ -201,6 +229,10 @@ with the machine and the Python version.
 | 11 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm A3 --repeat 2 --runs-root runs/crash-demo --crash-after validation_finished:3` | 3 s | Crashes repeat 0 after the third `validation_finished` event, then resumes it and compares it with repeat 1. The resumed run's `host.json` has status `resumed`. |
 | 12 | `python -X utf8 -B -m rsi run-arm --config configs/stage1_tight.json --arm all --seed-set fixed --repeat 2 --runs-root runs/tight` | 10 s | The tight configuration (see the notes): 8 runs, with repeats compared as in row 2. |
 | 13 | `python -X utf8 -B -m rsi summarize runs/tight/A0-fixed-de58d2278d4f-r0 runs/tight/A1-fixed-de58d2278d4f-r0 runs/tight/A2-fixed-de58d2278d4f-r0 runs/tight/A3-fixed-de58d2278d4f-r0 --out runs/summary-tight` | 0.6 s | Writes the summary of the tight runs. |
+| 14 | `python -X utf8 -B -m rsi physical run --config configs/physical.json --backend toy --session 0` | | One session of the physical command on the toy backend (simulated, fake clock; no model, no device). Exit 0 with identity label `physical`; writes `runs/physical/bde490a9fe06-s0`. |
+| 15 | `python -X utf8 -B -m rsi physical run --config configs/physical.json --backend toy --session 1` | | A second session; its `config.json`, `schedule.json`, workload and token files, `chunks.jsonl`, `blocks.jsonl`, `summary.json`, `summary.md` and each cell's `manifest.json`, `choices.jsonl` and `hashes.json` equal those of session 0 byte for byte (`session.json` and `host.json` differ). |
+| 16 | `python -X utf8 -B -m rsi physical compare runs/physical/bde490a9fe06-s0 runs/physical/bde490a9fe06-s1` | | Re-derives both summaries and lists the sessions one by one. Exit 0. |
+| 17 | `python -X utf8 -B -m rsi physical run --config configs/physical.json --backend torch --session 2` | | Without a model pin: exit 3, `model_config_missing`, and no session directory is written. |
 
 Notes on these commands:
 
@@ -216,6 +248,10 @@ Notes on these commands:
   `cancelled`, so both kinds occur on real fixtures. The live budget that
   A1-A3 see at arrival is 90 ms instead of 280 ms. In the fixed-seed runs,
   `cancelled` occurs only on `diag_same_source` tasks.
+- `bde490a9fe06` is the first 12 hex digits of the effective config digest
+  of a toy session: the committed `configs/physical.json`, the toy model
+  record, the backend kind and the device class. It changes when one of
+  them changes.
 - Run outputs go to `runs/`, which git ignores. The commands above
   regenerate it, so leave it out of any copy of the folder that is not made
   by git (`git archive` leaves it out).
@@ -231,7 +267,7 @@ Notes on these commands:
   run `python -X utf8 -B fixtures/_gen/generate.py --out fixtures`. Both
   reproduce the committed files byte for byte.
 
-## The five entry points (`python -m rsi`)
+## The six entry points (`python -m rsi`)
 
 | command | arguments | exit codes |
 |---|---|---|
@@ -240,6 +276,12 @@ Notes on these commands:
 | `replay` | `<run_dir>` | 0 invariants hold and hashes match; 1 otherwise |
 | `run-arm` | `--config FILE --arm A0\|A1\|A2\|A3\|all [--seed-set fixed\|alt] [--repeat N] [--runs-root DIR] [--crash-after TYPE:N] [--layout on_demand\|prefetch_deps]` | 0 runs written and repeats identical; 1 mismatch (the first differing record is printed), or an unreadable or invalid config; 3 reserved arm (A4, B0, B1, M0, M1) |
 | `summarize` | `<run_dir>... --out DIR` | 0 summary written; 1 refused: two runs of one arm, a reserved arm, or manifests that differ outside the factor fields (arm, run id) |
+| `physical` | `pin`, `run` or `compare`, with the options of "Commands" under "The physical layer" | `pin`: 0 written; 1 refused model directory. `run`: 0 complete with label `physical`; 1 a logical difference, an incomplete session or an invalid config; 3 nothing measured. `compare`: 0 confirmed; 1 a problem. 2 usage for all three |
+
+B0 and B1 are layout labels of the `physical` command, not values of
+`run-arm --arm`. `replay`, `validate-manifest` and `summarize` answer a
+directory of the physical command with a pointer to `physical compare` and
+exit 2.
 
 A global `--repo-root DIR` option is also accepted (default: the current
 directory). Exit code 2 means a usage error. Paths in normal output are
@@ -279,12 +321,16 @@ and the others are extension points.
 | `pinned_lean` | Implemented for the fixtures' reference proofs only. The Lean workflow compiles all 34 hidden reference files under the pinned toolchain and sends the 28 references that an arm can reproduce, and the `native_decide` trap, through `LeanVerifier`; `verify --verifier lean` checks one artifact when a toolchain record is supplied. No arm runs under Lean: every committed config keeps `lean.enabled: false`, the config loader rejects this stage, and `LeanVerifier` refuses macro steps. So every outcome number stays simulated. |
 | `fixed_library_online` | Not implemented with real verification. A2 exists only on the fake clock. |
 | `verified_library_growth` | Not implemented with real verification. A3 exists only on the fake clock. |
-| `physical_factorial` | Not implemented. B0/B1 are reserved, and only a layout toggle used by test T08 exists. Nothing measures GPU execution: the GPU and device metrics are reported as `not_measured`. |
+| `physical_factorial` | First half implemented: `physical run` executes one frozen scoring workload under the layouts `recompute`, `on_demand` (label B0) and `prefetch_deps` (label B1), checks bit identity, and classifies each contrast against a same-layout control, on the toy backend (simulated) or the torch backend (measured on one machine). Not run: the crossing of layouts with logic arms, deadlines and delivery under a layout, a closed loop, and Lean in the loop. B0 and B1 are not values of `run-arm --arm` (exit 3). |
 | `meta_rule_comparison` | Not implemented. M0/M1 are reserved. |
 
 Arm A4 (macro use masked, or selection frozen) and the online
-held-out-feedback layer are also extension points. They raise
-`NotImplementedError`, and the command line returns exit code 3 for them.
+held-out-feedback layer are also extension points. Arm A4 and the
+held-out-feedback layer raise `NotImplementedError`, and the command line
+returns exit code 3 for them. The physical layer is not a config stage:
+`configs/stage1.json` and every stage-1 command keep stage
+`fixture_fake_clock`, and `configs/physical.json` is read only by the
+physical command.
 
 ## The Lean check (stage `pinned_lean`)
 
@@ -525,9 +571,11 @@ They are simulated fixture outcomes, not results.
   no Lean process takes part. The Lean check of the reference proofs does
   not change that: no number in a run directory or a summary comes from
   Lean.
-- No language model is involved. Every difference between arms therefore
-  follows from the fixture cost constants and the fixed routing rules, not
-  from any model ability.
+- No language model is involved in a stage-1 run. Every difference between
+  arms therefore follows from the fixture cost constants and the fixed
+  routing rules, not from any model ability. The physical command scores
+  with a frozen model on the torch backend only; it holds the logic fixed
+  and produces no outcome.
 - Every summary starts with the `SIMULATED` banner. It ends with a
   "Not claimed" list, which contains the four disallowed claims of the
   experiment contract ([docs/experiment_contract.json](docs/experiment_contract.json))
@@ -575,6 +623,312 @@ from one run per arm:
   group that none of the macro's origin traces came from) can set the
   `cross_task_learning` flag;
 - tasks infeasible under the budget, the flags and the "Not claimed" list.
+
+## The physical layer (stage `physical_factorial`, first half)
+
+The entry point `python -m rsi physical` runs one frozen scoring workload
+under several execution layouts and compares their physical cost. The logic
+is held fixed: no arm runs, no verdict is produced, and no number of this
+layer says anything about reasoning ability.
+
+### The question and what is not claimed
+
+With the logical workload frozen (the same requests, the same candidates in
+the same order, the same token ids), a session answers two questions on one
+device:
+
+- Are the logical outputs bit-identical under every layout (test T08 on a
+  device)?
+- Do the layouts differ in physical cost by more than the same-layout noise
+  of that session? Cost means total work, time on the decision path,
+  latency from a scheduled release, bytes moved between host and device,
+  and peak memory, each reported on its own and never summed.
+
+Either answer, including "identity fails" or "every contrast is inside the
+same-layout floor", is an acceptable result of a session. Every physical
+summary ends with a "Not claimed" list: the four disallowed claims of the
+experiment contract (among them that latency improvements imply increased
+reasoning ability), any change in the ability of the model or of a logic
+arm, an end-to-end cost from arrival to a checked proof (no verifier runs),
+an online co-located comparison (the layouts run one after another on one
+machine), and any reference value for a device. A toy-backend summary also
+lists any measured cost.
+
+### The workload
+
+- `physical run` regenerates the simulated logic trace of
+  `configs/stage1.json`, arm A3, seed set `fixed` (the `logic` block of
+  `configs/physical.json`), replays it, and checks its hashes.
+- Each router decision with a non-empty menu is one request. Its candidates
+  are the options of the logged menu, in logged order, rendered as text by
+  the fixed action menu. Admission decisions and decisions with an empty
+  menu are skipped and counted.
+- A frozen model scores every candidate by its mean token log-probability
+  under the prompt template `menu-score/0.1.0` (a preamble listing the base
+  actions, the visible library, the task statement) and the rule
+  `mean_token_logprob/0.1.0`. The model only scores: it generates no text,
+  its choice does not steer the trace, and nothing from the model reaches
+  Lean. The trap action stays a candidate whenever the logged menu holds it,
+  because the candidate list is the logged menu.
+- Text is tokenised once, segment by segment, before any measurement. Every
+  layout receives the same token ids; ceilings refuse a workload that is too
+  long (`workload_ceiling`, exit 3), never truncate it.
+
+### Layouts and switches
+
+Two switches decide what happens to dependency state (the key/value state
+of the preamble, `env`, and of the visible library, `lib`):
+
+| switch | values | meaning |
+|---|---|---|
+| `retain` | `none`, `sequence` | dependency states are dropped after each request, or kept until the block ends |
+| `prefetch` | `off`, `events` | dependency passes run only on the decision path, or also off the path at the events `sequence_start` and `library_change` |
+
+| layout | `retain` | `prefetch` | label |
+|---|---|---|---|
+| `recompute` | `none` | `off` | none (diagnostic) |
+| `on_demand` | `sequence` | `off` | B0 |
+| `prefetch_deps` | `sequence` | `events` | B1 |
+
+- All three layouts run the same passes on the same shapes: a layout decides
+  only when the dependency passes run and whether their result is kept.
+  That is why bit identity is required, not hoped for.
+- B0 and B1 are labels of layouts in the physical command. They are not
+  values of `run-arm --arm`, which exits 3 for them. The layout names
+  `on_demand` and `prefetch_deps` mean on a device what
+  `run-arm --layout` means on the fake clock.
+- Contrasts, each the second cell minus the first: `reuse` (`recompute`,
+  `on_demand`), `prefetch` (`on_demand`, `prefetch_deps`, that is B1 minus
+  B0), `combined` (`recompute`, `prefetch_deps`), and the control `twin`
+  (`on_demand`, `on_demand-twin`). Values reserved for later layouts
+  (`retain: "task"`, other prefetch triggers, `candidate_mode: "batch"`)
+  refuse with exit 3.
+
+### The identity rule
+
+- Level 1, inputs: every cell names the same text digest, token digest,
+  model record, stack digest and environment fingerprint.
+- Level 2, pass invariance: every pass of a sequence in one cell gives the
+  same logical records, per-token bit patterns included.
+- Level 3, layout invariance: the logical records of all cells are
+  byte-identical (`choices.jsonl` compares equal between cells).
+
+The label is `physical` when all three levels hold, `nondeterministic_device`
+when level 2 fails, and `logical_difference` when level 2 holds and level 3
+fails. In the last two cases the differing requests are listed, the first
+mismatching rows go to `mismatch.jsonl`, the contrasts carry no physical
+label, and `physical run` exits 1. A mismatch fails the pair; no request is
+ever left out of a statistic.
+
+Bit identity across layouts is the equality check. It cannot show that the
+cached computation is right, because every layout shares it. The adapter
+self-test of the torch backend covers that at session start: retained state
+is never written, a candidate scored alone or after others gives the same
+bits, and the segmented computation agrees with one uncached pass within
+`execution.selftest_tolerance` (`1/4`). That bound is a guard against gross
+errors such as a wrong position offset, not an equality check: the two
+computations take different kernels and need not agree in bits.
+
+### What is measured
+
+A chunk is one unit of device work (a decision, a prefetch or a sentinel).
+It starts on an idle stream, makes one host-to-device transfer, and ends
+with exactly one synchronisation. Host intervals come from
+`time.perf_counter_ns`; a measured session is refused when the observed
+clock step exceeds 1 microsecond. Per chunk, `pre_sync_ns`, `prep_ns`,
+`launch_ns`, `wait_ns` and `select_ns` partition `service_ns` exactly.
+
+Each cell reports the 20 required metrics of the contract with a status:
+
+| metric | toy backend | torch, `--device cpu` | torch, `--device cuda` | definition |
+|---|---|---|---|---|
+| `gpu_ms` | simulated | not_measured | measured | sum of the device-timeline spans of the chunks; a span includes device idle and is not busy time |
+| `bytes_h2d`, `bytes_d2h` | simulated | not_measured | measured | payload bytes of the tensors copied by this package's two transfer functions; transfers inside the libraries or the driver are not counted; the weights are counted once, under scope `setup` |
+| `peak_hbm_bytes` | simulated | not_measured | measured | the largest allocator peak of a block and the reserved bytes of the pool, never merged; the device context, memory the libraries hold outside the allocator, and dedicated against shared memory are not measured |
+| `peak_host_bytes` | not_measured | measured | measured | peak working set of the whole process, setup included; it belongs to a layout only in a single-layout session |
+| `planning_ms` | simulated | measured | measured | host work of the decision step (`prep_ns + select_ns`); not comparable with the simulator's planning constants |
+| `queued_ms` | simulated in paced blocks | measured in paced blocks | measured in paced blocks | start of processing minus scheduled release; `not_measured` in the as-soon-as-possible regime, where no queue exists |
+| `verifier_cpu_ms` | not_measured | not_measured | not_measured | no verifier runs |
+| `storage_read_bytes`, `storage_write_bytes` | measured | measured | measured | sizes of the files read and of the record files written |
+| `all_arrived` | measured | measured | measured | the arrival count of the replayed logic run |
+| the nine outcome metrics | not_measured | not_measured | not_measured | logic is held fixed and no verdict is produced |
+
+The model library copies the past keys and values on every pass; that cost
+is part of every layout. Each block starts with no layout state held, so
+the allocated bytes at block start are the weights alone.
+
+### Protocol and classification
+
+- A session is one process and is never resumed. After setup and the
+  self-test, an unmeasured soak runs every cell of the first regime until
+  the device sentinel is stable or `soak_max_rounds` is reached; then the
+  schedule is frozen and the expected duration of the measured blocks is
+  printed once.
+- A unit is (regime, cycle, sequence). Within a unit the cells run in a
+  Latin square, so every cell takes every position; the cell
+  `on_demand-twin` is configured exactly like `on_demand` and is the
+  same-layout control.
+- Before every block a device sentinel and a host sentinel are timed;
+  `flags.drift` is set when the range of the device sentinel over its
+  median exceeds `analysis.sentinel_range_flag`. A flag marks the session.
+  No number is corrected and no block is removed, with or without a flag.
+- For a contrast, D(u) is the difference of the two cells' block means in
+  unit u; the floor F is the largest absolute difference between the twin
+  and `on_demand` over the units. Rule `twin_envelope/0.1.0`:
+  `not_classified` with fewer than `analysis.min_units` units, an
+  incomplete session or an identity label other than `physical`;
+  `outside_noise` when the median of D(u) is not zero, at least
+  `analysis.sign_min` of the units share its sign and its size exceeds F;
+  `within_noise` otherwise, printed as inside the same-layout floor F, the
+  smallest difference this session could have shown. The words "no
+  difference" are never printed. F is taken from `on_demand` blocks, so for
+  `reuse` and `combined` it can understate the noise.
+- The four contrasts marked primary in `analysis.primary` are printed by
+  `run` and `compare`; every contrast is in `summary.json`. There are no
+  p-values. Sessions are the replicate: run at least three, each in a fresh
+  process with its own `--session` index; `compare` lists them one by one
+  and never pools them.
+
+### The two regimes
+
+- `asap`: every item is issued when the previous one has completed. It
+  answers the work question: block wall time with every scope inside, and
+  its split into path and off-path time. There is no queue.
+- `paced`: open-loop replay of the logged decision times, scaled so that
+  the pilot load equals `pace.target_load`. A dependency event is released
+  no later than the first request that needs it. Per request it records the
+  queue wait and the latency from release. The release schedule comes from
+  a simulated trace; the waits measured against it are measured. In idle
+  windows a device may drop to a lower power state, which the summary
+  states as a confound.
+
+### The toy backend and the torch backend
+
+| | toy backend | torch backend |
+|---|---|---|
+| libraries | standard library only | `torch`, `transformers`, `tokenizers`, `safetensors` (the extra `torch`) |
+| model | none: a stateful engine on a fake clock | a local model directory, pinned by size and SHA-256 |
+| numbers | every cost simulated, from the cost constants of the `toy` block of `configs/physical.json`; byte counts of files and arrival counts measured; two sessions give byte-identical records and summaries | measured on one machine in one session |
+| first line of the output and of `summary.md` | `SIMULATED PHYSICAL:` banner | `MEASURED on one machine in one session:` banner |
+| where it runs | every platform of the test workflow | only where the optional libraries and a pin are present |
+
+The two banners, in full:
+
+- `SIMULATED PHYSICAL: toy backend on a fake clock; no model and no device ran; every cost is simulated; only byte counts of files and arrival counts are measured; not a project result.`
+- `MEASURED on one machine in one session: physical quantities of a frozen scoring workload; logic held fixed; no verdict produced; not reference values and not a project result.`
+
+On the toy backend the twin is identical to `on_demand`, so the floor is
+zero and the labels only say how the simulated costs move. Neither backend
+gives reference values for a device.
+
+### Commands
+
+```
+python -X utf8 -B -m rsi physical pin --model-dir DIR [--out configs/model.local.json] [--dtype float16] [--prepend-token-ids 1,2]
+python -X utf8 -B -m rsi physical run --config configs/physical.json --backend toy|torch [--device cuda|cpu] [--model-config FILE] [--session N] [--runs-root runs] [--layouts NAME,NAME] [--smoke]
+python -X utf8 -B -m rsi physical compare SESSION_DIR [SESSION_DIR ...] [--out DIR] [--config FILE]
+```
+
+| command | options | exit codes |
+|---|---|---|
+| `physical pin` | `--model-dir DIR` (required; a local directory outside the repository); `--out FILE` (default `configs/model.local.json`; inside the repository only `configs/<name>.local.json` or a path under `runs/`); `--dtype` (only `float16`); `--prepend-token-ids` (comma-separated integers, default none) | 0 pin written; 1 refused model directory (a file that is not allowed, a directory inside the repository, a missing required file); 2 usage |
+| `physical run` | `--config FILE` (required); `--backend toy\|torch` (required); `--device cuda\|cpu` (torch backend, default `cuda`; ignored by the toy backend); `--model-config FILE` (torch only, default `configs/model.local.json`); `--session N` (default 0); `--runs-root DIR` (default `runs`); `--layouts NAME,NAME` (restrict the cells to these layouts; the twin stays with `on_demand`); `--smoke` (the first 8 requests of every sequence, one cycle of the first regime, no paced blocks) | 0 session complete with identity label `physical`, whatever the layouts cost; 1 `logical_difference`, `nondeterministic_device`, an invalid config, an incomplete session, or an error after measurement began; 2 usage (an existing non-empty session directory, an unknown layout name, a runs root inside the repository that is not under `runs/`); 3 nothing was measured (one of the reason codes below, or a reserved value) |
+| `physical compare` | one or more session directories; `--config FILE` (needed when a session ran from a config outside `configs/`); `--out DIR` (writes `compare.json` and `compare.md`) | 0 every session re-derives and has label `physical`; 1 a mismatch, an incomplete session or another label; 2 usage |
+
+Reason codes of exit 3: `backend_missing`, `device_unavailable`,
+`stack_unsupported`, `clock_too_coarse`, `environment_refused`,
+`model_config_missing`, `model_placeholder`, `model_missing`,
+`model_changed`, `model_unexpected_file`, `model_refused`,
+`model_remote_code`, `device_memory`, `adapter_selftest`,
+`workload_ceiling`. A refusal before
+the backend has started (a missing pin, missing libraries, no device, model
+files that fail their pin) leaves no session directory, so repeating the
+command gives the same reason and exit 3. A refusal after the start (a
+failed self-test, a workload over a ceiling) is raised before anything is
+measured and writes a session directory
+whose `session.json` has status `refused`; a new attempt then needs a new
+`--session` index.
+
+`--smoke` and `--layouts` mark the session `preregistered: false`. In the
+committed trace every `library_change` comes after the eighth request of
+its sequence, so a smoke session exercises only `sequence_start` prefetches.
+
+The other entry points answer a physical directory with a pointer to
+`physical compare` and exit 2: `replay` on a cell, `validate-manifest` on a
+cell manifest, and `summarize` on cells (it needs `--out` to reach that
+check). `run-arm --arm B0` and `--arm B1` exit 3.
+
+### Where a session writes
+
+`<runs root>/physical/<12 hex of the effective config digest>-s<session index>/`:
+
+- `config.json`: the frozen effective config (the committed config, the
+  model record, the backend kind and the device class; no path);
+- `session.json`: status (`complete`, `incomplete` or `refused`) and
+  reason, digests, cells, seeds, overrides, soak, flags, file hashes;
+- `schedule.json`: the frozen block order and the pace parameters;
+- `host.json`: host, device and model facts, setup times, floors, the
+  self-test and the synchronisation check; outside every hash, and the only
+  file that holds device facts;
+- `logic/`: the regenerated simulated logic run;
+- `workload.json`, `workload.text.jsonl`, `tokens.json`,
+  `workload.tokens.jsonl`: the text and token workload;
+- `chunks.jsonl` and `blocks.jsonl`: one row per chunk and per block;
+- per cell (`recompute`, `on_demand`, `on_demand-twin`, `prefetch_deps`):
+  `manifest.json`, `choices.jsonl`, `hashes.json`, and `mismatch.jsonl`
+  after a mismatch;
+- `summary.json` and `summary.md`, with the banner as the first line.
+
+A runs root is `runs/` (git-ignored) or a directory outside the
+repository; the device inventory and every measured number stay there. No
+file of the repository holds a measured value.
+
+### Installing the optional libraries
+
+The core needs nothing beyond Python. For `--backend torch`, install a
+build of torch for your device first, then the extra:
+
+```
+python -m pip install -e ".[torch]"
+```
+
+The extra names torch 2, transformers 5, tokenizers 0 and safetensors 0,
+the major versions the adapter supports; another major version is
+refused (`stack_unsupported`). It carries no device build tag. Nothing is
+downloaded at run time: the model directory is local, the offline
+variables are set before the first import, and the backend refuses to
+start when the hub library does not report offline mode. Write the pin
+with `physical pin` (or copy `configs/model.example.json` to
+`configs/model.local.json` and fill it in).
+
+### Tests of the torch backend
+
+The tests of `tests/test_torch_backend.py` fall into four classes:
+`LoaderContract` runs without the optional libraries; `CpuTier` needs
+them; `DeviceTier` also needs `RSI_PHYSICAL_DEVICE_TESTS=1` and a device;
+`PinnedModelTier` also needs a model pin, `configs/model.local.json` or the
+file named by `RSI_PHYSICAL_MODEL_CONFIG`. Its smoke test builds a reduced
+config (two sequences, one soak round) and accepts any identity label.
+No job of the test workflow installs the optional libraries, so these
+tests run only where they are installed, and the device tests only where a
+device and a model pin are present as well:
+
+```
+RSI_PHYSICAL_DEVICE_TESTS=1 RSI_PHYSICAL_MODEL_CONFIG=<pin file> HF_HUB_OFFLINE=1 python -X utf8 -B -m unittest discover -s tests -t .
+```
+
+### Running on a device
+
+- Session on a device:
+  `HF_HUB_OFFLINE=1 python -X utf8 -B -m rsi physical run --config configs/physical.json --backend torch --device cuda --model-config configs/model.local.json --session 0`.
+  The command prints the expected duration of the measured blocks after
+  the soak. Add `--smoke` for a short check.
+- Use external power and close other applications that use the device. A
+  device that also drives a display shares its memory and time with it.
+  Power source, driver version and process priority are written as
+  `not_recorded`.
+- Run the interpreter from the repository root without `-I`, or install the
+  package: with `-I` the working directory is not on the import path.
 
 ## Reference values for checking a rerun
 
@@ -641,6 +995,25 @@ changes under `stage1_tight.json` with seed set `fixed`.
 `tests/test_acceptance.py` (`DiagRemovalCounterfactual`) reruns every arm
 in memory without those arrivals and checks this.
 
+Toy sessions of the physical command (rows 14 and 15; simulated, fake
+clock, values for checking a rerun and not results):
+
+- session directory `runs/physical/bde490a9fe06-s<index>`; identity label
+  `physical` with 438 requests and 2545 candidates, all four cells
+  pass-invariant; 120 admission decisions and 30 empty-menu decisions
+  skipped; per sequence 110, 133, 84 and 111 requests; 4 `sequence_start`
+  and 4 `library_change` events per pass;
+- primary contrasts: `prefetch` `asap` `block_wall_ns` `within_noise`;
+  `prefetch` `asap` `event_path_ns` `outside_noise`; `prefetch` `paced`
+  `event_latency_ns` `outside_noise`; `reuse` `asap` `block_wall_ns`
+  `outside_noise`. These follow from the toy cost constants, with a floor
+  of zero, and say nothing about a device;
+- `summary.json` and `summary.md` of session 0 and session 1 are
+  byte-identical.
+
+The record hashes above do not depend on the physical modules; only the
+code digest in a manifest does.
+
 ## Safety
 
 - The only process the code can start is the pinned Lean executable, in
@@ -690,9 +1063,17 @@ in memory without those arrivals and checks this.
   `native`); only the token, keyword, identifier and char-literal checks
   apply there. So it cannot judge, for example, what `exact foo bar` refers
   to.
-- The code never executes model-generated shell, never loads arbitrary
-  libraries, and never evaluates fixture or log content. The package uses no
-  network; only the Lean workflow downloads anything, and
+- The code never executes model-generated shell and never evaluates fixture
+  or log content. It loads no library beyond the standard library, except
+  that `physical run --backend torch` imports the optional libraries
+  `torch`, `transformers`, `tokenizers`, `safetensors` and
+  `huggingface_hub` by fixed name, inside functions of
+  `rsi/torch_backend.py` only. The model is pinned by size and SHA-256,
+  read from safetensors files only, with remote code disabled and the
+  offline switches set; it only scores a fixed menu. The package's own code
+  uses no network; the optional libraries contain network clients and are
+  not audited here, so only a host or container without network access
+  gives a hard guarantee. Only the Lean workflow downloads anything, and
   [SECURITY.md](SECURITY.md) lists what. The Lean process itself is not
   sandboxed: it has the network and file access of the account that starts
   it. Where that matters, run it on a host or in a container without network
@@ -706,8 +1087,18 @@ in memory without those arrivals and checks this.
   other `curl` or `wget` command; that Mathlib is pinned by a 40-hex commit
   and the toolchain by name; and that the test workflow has no Lean step.
 - `tests/test_boundaries.py` checks the following on every test run:
-  - `subprocess` appears only in `rsi/verifier.py`, and so does an import of
-    `ctypes` (for the Windows job object);
+  - `subprocess` appears only in `rsi/verifier.py`; an import of `ctypes`
+    (either form) appears only in `rsi/verifier.py` (for the Windows job
+    object) and in `rsi/hostmem.py`, which may call only
+    `GetCurrentProcess` and `K32GetProcessMemoryInfo` to read the memory
+    counters of its own process;
+  - the optional libraries are imported only in `rsi/torch_backend.py`,
+    inside function bodies, and every module of `rsi/` imports with them
+    blocked; `rsi/` holds no checkpoint loader call, no text generation,
+    no chat template, no hub download helper, no `device_map`, no remote
+    code and no URL literal, device transfers happen only in the backend's
+    transfer and placement functions, and the physical modules use no
+    coarse clock and name neither Lean nor hidden fixture material;
   - `rsi/` contains no `shell=True`, `os.system`, `os.popen`, `eval`,
     `exec`, `pickle`, sockets, URL clients, `importlib`, `__import__` or
     numpy;
@@ -770,7 +1161,8 @@ problem.
 ## Layout
 
 - Top level: `README.md`, `README.zh-CN.md`, `SECURITY.md`, `CITATION.cff`,
-  `LICENSE`, `pyproject.toml`, `.gitignore` (ignores `runs/`,
+  `LICENSE`, `pyproject.toml` (no dependencies; the optional extra `torch`),
+  `.gitignore` (ignores `runs/`,
   `__pycache__/`, the build outputs `build/`, `dist/` and `*.egg-info/`, the
   virtual environments `.venv/` and `venv/`, a Lake build directory
   `.lake/`, the editor folders `.idea/` and `.vscode/`, the system files
@@ -789,6 +1181,18 @@ problem.
   - `replay.py`: fake clock, simulator and replay.
   - `metrics.py`: intent-to-treat and paired statistics.
   - `cli.py`: the entry points.
+  - `backend.py`: the backend interface, reason codes and factory.
+  - `executor.py`: the layout executor, one implementation for both
+    backends.
+  - `toy_backend.py`: the toy engine on a fake clock.
+  - `torch_backend.py`: the torch engine, model loader and adapter (the
+    only module that imports the optional libraries).
+  - `modelpin.py`: the local model pin and its checks.
+  - `hostmem.py`: memory counters of the own process.
+  - `workload.py`: requests, prompts, tokens and exact selection.
+  - `physical.py`: the physical config, schedule, driver and session.
+  - `physmetrics.py`: identity, contrasts, required metrics, summary and
+    compare.
 - `configs/`:
   - `stage1.json`: the frozen configuration shared by A0-A3;
   - `stage1_tight.json`: the same with a 10 ms late grace and a cancel
@@ -796,7 +1200,12 @@ problem.
   - `arrivals/stage1_sequences.json`: the frozen arrival manifest, 4
     sequences of 30 arrivals each (every task except the 4 dev tasks);
   - `lean_toolchain.example.json`: a template of the toolchain record for
-    stage `pinned_lean`, with placeholders.
+    stage `pinned_lean`, with placeholders;
+  - `physical.json`: the committed config of the physical command
+    (workload, cells, schedule, pace, execution, budget, analysis, and the
+    cost constants of the toy backend);
+  - `model.example.json`: a template of the local model pin, with
+    placeholders.
 - `fixtures/`: see [fixtures/README.md](fixtures/README.md).
   - `catalog.json` and `actions.json`: the task catalog and the fixed base
     action menu;
@@ -824,10 +1233,18 @@ problem.
     fixtures, the tight configuration, summaries, replay, and reruns without
     the `diag_same_source` arrivals);
   - `test_cli.py`, `test_cli_messages.py` and `test_boundaries.py`;
+  - the physical layer: `test_backend.py`, `test_executor.py`,
+    `test_toy_backend.py`, `test_torch_backend.py`, `test_modelpin.py`,
+    `test_hostmem.py`, `test_workload.py`, `test_layout.py`,
+    `test_physical_config.py`, `test_physical_schedule.py`,
+    `test_physical_records.py`, `test_physical_session.py`,
+    `test_physmetrics.py`, `test_cli_physical.py` and
+    `test_docs_physical.py`;
   - `test_lean_fixture_check.py` (the helper of the Lean workflow, on a
     synthetic Lake project) and `test_workflows.py` (the two workflow
     files);
-  - shared synthetic helpers: `replay_fakes.py`, `d_fakes.py` and
+  - shared synthetic helpers: `replay_fakes.py`, `d_fakes.py`,
+    `physical_fakes.py`, `executor_faults.py`, `torch_doubles.py` and
     `__init__.py`.
 - `docs/architecture.md`: the map from requirements to code, with the
   design choices and their reasons, and every item that is not implemented.
@@ -836,9 +1253,12 @@ problem.
   primary contrast, disallowed claims and initial acceptance checks).
 - `.github/workflows/tests.yml`: the test workflow, on the triggers `push`,
   `pull_request` and `workflow_dispatch`. It runs the test suite and the
-  five entry points on the committed fixtures, compares the record files of
-  the repeats byte for byte, and checks that the generators reproduce the
-  committed files. It neither installs nor starts Lean.
+  five stage-1 entry points on the committed fixtures, compares the record
+  files of the repeats byte for byte, runs two toy sessions of the physical
+  command and compares them byte for byte, runs `physical compare`, and
+  checks that the generators reproduce the committed files. It neither
+  installs nor starts Lean, and it installs none of the optional
+  libraries.
 - `.github/workflows/lean.yml` and `.github/scripts/lean_fixture_check.py`:
   the Lean workflow and its helper (see "The Lean check").
 

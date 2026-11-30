@@ -363,6 +363,39 @@ class T01to18(SyntheticRunCase):
         self.assertGreater(rep["n_decisions"], 0)
         self.assertLess(rep["total_c_ns_delta"], 0)        # prefetch moves cold loads off path
 
+    def test_T08_layouts_only_toy(self):
+        # The physical command on the toy backend (simulated, fake clock): all
+        # four cells give identical logical records, and moving the dependency
+        # passes off the path changes no total.
+        from rsi import physical as PH
+        from rsi import physmetrics as PM
+        from rsi.backend import make_backend
+        cfg_path = REPO / "configs" / "physical.json"
+        cfg = PH.load_physical_config(cfg_path)
+        backend = make_backend("toy", execution=cfg["execution"], budget=cfg["budget"],
+                               toy=cfg["toy"], repo_root=REPO)
+        res = PH.run_session(cfg_path, backend, repo_root=REPO, runs_root=self.root / "runs",
+                             smoke=True)
+        self.assertEqual((res.status, res.label), ("complete", "physical"))
+        rep = PM.identity_report(res.session_dir)
+        self.assertEqual(rep["label"], "physical")
+        self.assertTrue(rep["logical_identical"])
+        self.assertGreater(rep["n_requests"], 0)
+        cells = ("recompute", "on_demand", "on_demand-twin", "prefetch_deps")
+        choices = {c: jl(res.session_dir / c / "choices.jsonl") for c in cells}
+        self.assertEqual(len({json.dumps([r["check_input_hash"] for r in rows])
+                              for rows in choices.values()}), 1)
+        blocks = {(b["unit"], b["cell"]): b for b in jl(res.session_dir / "blocks.jsonl")
+                  if b["regime"] == "asap"}
+        units = {u for u, _ in blocks}
+        self.assertTrue(units)
+        for u in units:
+            od, pf = blocks[(u, "on_demand")], blocks[(u, "prefetch_deps")]
+            self.assertEqual(od["wall_ns"], pf["wall_ns"])
+            self.assertEqual(od["off_path_ns"], 0)
+            self.assertGreater(pf["off_path_ns"], 0)
+            self.assertEqual(od["path_ns"] - pf["path_ns"], pf["off_path_ns"])
+
     def test_T09_itt(self):
         x = [syn_outcome("X", i, "timely_checked") for i in range(10)] + \
             [syn_outcome("X", 10 + i, "admission_reject") for i in range(90)]

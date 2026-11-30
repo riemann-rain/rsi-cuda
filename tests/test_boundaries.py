@@ -17,7 +17,11 @@ ignores (GITIGNORED, which a test keeps equal to the entries of .gitignore);
 the build-note check skips this file, which holds the patterns.
 """
 
+import ast
+import contextlib
 import fnmatch
+import importlib
+import io
 import os
 import re
 import sys
@@ -291,7 +295,7 @@ class ProcessAndCodeBoundaries(unittest.TestCase):
         for name, src in rsi_sources().items():
             for pat in banned:
                 self.assertIsNone(re.search(pat, src), (name, pat))
-            if name != "verifier.py":      # the Windows Job object for the Lean limits
+            if name not in CTYPES_MODULES:   # see test_ctypes_only_in_verifier_and_hostmem
                 self.assertIsNone(re.search(r"^\s*import ctypes", src, re.M), name)
 
     def test_proposer_and_router_never_open_hidden_material(self):
@@ -536,6 +540,218 @@ class DenyList(unittest.TestCase):
                 self.assertIn(f"does not name a readable UTF-8 file ({error})", report)
                 self.assertNotIn(path.name, report)
                 self.assertNotIn("During handling", report)
+
+
+# The physical layer: the optional libraries, the device transfers, the
+# process-memory reader and the clock.
+OPTIONAL_LIBRARIES = ("torch", "transformers", "tokenizers", "safetensors", "huggingface_hub")
+PHYSICAL_MODULES = ("backend.py", "executor.py", "toy_backend.py", "torch_backend.py",
+                    "modelpin.py", "hostmem.py", "workload.py", "physical.py", "physmetrics.py")
+# verifier.py: the Windows Job object for the Lean limits; hostmem.py: two
+# read-only calls on the own process.
+CTYPES_MODULES = ("verifier.py", "hostmem.py")
+HOSTMEM_CALLS = {"GetCurrentProcess", "K32GetProcessMemoryInfo"}
+CTYPES_IMPORT = re.compile(r"^\s*(import ctypes|from ctypes)", re.M)
+_TORCH_DOT = "torch" + "."
+TEXT_BANS = (r"(?<![\w.])torch\.load\(",
+             r"trust_remote_code\s*=\s*True", r"weights_only\s*=\s*False", r"\.generate\(",
+             r"apply_chat_template", r"hf_hub_download", r"snapshot_download",
+             r"cached_download", r"hf_hub_url", r"device_map", r"\b(?:https?|ftp)://")
+FROM_PRETRAINED = re.compile(r"from_pretrained\(")
+MOVER_FUNCTIONS = {"_h2d", "_d2h", "_place_model"}
+MOVER_ATTRIBUTES = {"to", "cuda", "cpu", "item", "tolist", "numpy", "pin_memory"}
+LOADER_WORDS = re.compile(r"LoadLibrary|\bCDLL\b|\bWinDLL\b|\bOleDLL\b|\bPyDLL\b|\bcdll\b|"
+                          r"\boledll\b|find_library|CreateProcess|ShellExecute|WinExec|"
+                          r"OpenProcess|\bspawn")
+HIDDEN_WORDS = ("HiddenAccess", "grant_hidden", "goal_graph", "hidden_proof", "fixtures/hidden",
+                "fixtures/sim", "Solution.lean", "LeanVerifier", "lean_argv", "subprocess")
+
+
+def text_ban_problems(name, src):
+    """The banned call forms found in one module of rsi/ (pattern, module)."""
+    found = []
+    for pat in TEXT_BANS:
+        if re.search(pat, src):
+            found.append((name, pat))
+    if name != "torch_backend.py" and FROM_PRETRAINED.search(src):
+        found.append((name, "from_pretrained("))
+    return found
+
+
+def optional_imports(tree):
+    """(line, library, inside a function) for each import of an optional library."""
+    out = []
+
+    def visit(node, in_function):
+        for child in ast.iter_child_nodes(node):
+            inner = in_function or isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                                      ast.Lambda))
+            names = []
+            if isinstance(child, ast.Import):
+                names = [a.name for a in child.names]
+            elif isinstance(child, ast.ImportFrom) and child.level == 0 and child.module:
+                names = [child.module]
+            for n in names:
+                top = n.split(".")[0]
+                if top in OPTIONAL_LIBRARIES:
+                    out.append((child.lineno, top, in_function))
+            visit(child, inner)
+
+    visit(tree, False)
+    return out
+
+
+def mover_calls(tree):
+    """(enclosing function name or None, attribute) for each attribute call of a
+    transfer name."""
+    out = []
+
+    def visit(node, func):
+        for child in ast.iter_child_nodes(node):
+            inner = child.name if isinstance(child, (ast.FunctionDef,
+                                                     ast.AsyncFunctionDef)) else func
+            if isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute) \
+                    and child.func.attr in MOVER_ATTRIBUTES:
+                out.append((func, child.func.attr))
+            visit(child, inner)
+
+    visit(tree, None)
+    return out
+
+
+def kernel32_names(tree):
+    """Function names reached through ``kernel32``: attributes of that name, and
+    the name in a ``("Name", kernel32)`` prototype pair."""
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) \
+                and node.value.id == "kernel32":
+            names.add(node.attr)
+        if isinstance(node, ast.Tuple) and len(node.elts) == 2 \
+                and isinstance(node.elts[1], ast.Name) and node.elts[1].id == "kernel32" \
+                and isinstance(node.elts[0], ast.Constant):
+            names.add(node.elts[0].value)
+    return names
+
+
+class PhysicalBoundaries(unittest.TestCase):
+    def test_rsi_is_flat(self):
+        nested = [p.relative_to(REPO).as_posix() for p in RSI.rglob("*.py")
+                  if p.parent != RSI and "__pycache__" not in p.parts]
+        self.assertEqual(nested, [])
+        for name in PHYSICAL_MODULES:
+            self.assertIn(name, rsi_sources())
+
+    def test_optional_libraries_only_in_torch_backend_inside_functions(self):
+        seen = []
+        for name, src in rsi_sources().items():
+            for line, lib, in_function in optional_imports(ast.parse(src)):
+                self.assertEqual(name, "torch_backend.py", (name, line, lib))
+                self.assertTrue(in_function, (name, line, lib))
+                seen.append(lib)
+        self.assertIn("torch", seen)
+        # the check sees both import forms, at any depth
+        sample = "import torch\ndef f():\n    from transformers import x\n    import os\n"
+        self.assertEqual(optional_imports(ast.parse(sample)),
+                         [(1, "torch", False), (3, "transformers", True)])
+
+    def test_modules_import_with_optional_libraries_blocked(self):
+        from rsi import cli as live_cli
+        blocked = {n: None for n in OPTIONAL_LIBRARIES}
+        stale = {k: None for k in sys.modules if k == "rsi" or k.startswith("rsi.")}
+        with mock.patch.dict(sys.modules, blocked):
+            for k in stale:
+                del sys.modules[k]
+            for name in rsi_sources():
+                if name != "__main__.py":
+                    importlib.import_module("rsi." + name[:-3])
+            cli = sys.modules["rsi.cli"]
+            self.assertIsNot(cli, live_cli)
+            for name in OPTIONAL_LIBRARIES:
+                self.assertIsNone(sys.modules[name])
+            with tempfile.TemporaryDirectory() as tmp:
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = cli.main(["--repo-root", str(REPO), "physical", "run", "--config",
+                                     "configs/physical.json", "--backend", "torch",
+                                     "--runs-root", tmp, "--model-config",
+                                     str(Path(tmp) / "absent.local.json")])
+                text = out.getvalue() + err.getvalue()
+                self.assertEqual(code, 3)
+                self.assertEqual(len(text.strip().splitlines()), 1, text)
+                self.assertNotIn("Traceback", text)
+                self.assertNotIn(tmp, text)
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = cli.main(["--repo-root", str(REPO), "physical", "run", "--config",
+                                     "configs/physical.json", "--backend", "toy", "--smoke",
+                                     "--runs-root", tmp])
+                self.assertEqual(code, 0, err.getvalue())
+            for name in OPTIONAL_LIBRARIES:
+                self.assertIsNone(sys.modules[name])
+        for k in stale:
+            self.assertIn(k, sys.modules)
+
+    def test_no_checkpoint_loader_generation_or_hub_calls(self):
+        for name, src in rsi_sources().items():
+            self.assertEqual(text_ban_problems(name, src), [], name)
+        self.assertTrue(FROM_PRETRAINED.search(rsi_sources()["torch_backend.py"]))
+
+    def test_device_transfers_only_in_the_mover_functions(self):
+        src = rsi_sources()["torch_backend.py"]
+        calls = mover_calls(ast.parse(src))
+        self.assertTrue(calls)
+        for func, attr in calls:
+            self.assertIn(func, MOVER_FUNCTIONS, attr)
+        self.assertNotIn("print(", src)
+        sample = "def _h2d(x):\n    return x.to(1)\ndef g(y):\n    return y.cpu()\n"
+        self.assertEqual(mover_calls(ast.parse(sample)), [("_h2d", "to"), ("g", "cpu")])
+
+    def test_physical_modules_avoid_hidden_material_and_lean(self):
+        sources = rsi_sources()
+        for name in PHYSICAL_MODULES:
+            for word in HIDDEN_WORDS:
+                self.assertNotIn(word, sources[name], (name, word))
+            self.assertEqual(set(re.findall(r"grant_hidden\(\"([a-z_]+)\"\)", sources[name])),
+                             set(), name)
+
+    def test_ctypes_only_in_verifier_and_hostmem(self):
+        users = {name for name, src in rsi_sources().items() if CTYPES_IMPORT.search(src)}
+        self.assertEqual(users, set(CTYPES_MODULES))
+        for sample in ("import ctypes\n", "    from ctypes import wintypes\n",
+                       "x = 1\n  import ctypes.util\n"):
+            self.assertTrue(CTYPES_IMPORT.search(sample), sample)
+        self.assertFalse(CTYPES_IMPORT.search("# a note on ctypes\nimport os\n"))
+
+    def test_hostmem_calls_are_on_the_allow_list(self):
+        src = rsi_sources()["hostmem.py"]
+        self.assertEqual(kernel32_names(ast.parse(src)), HOSTMEM_CALLS)
+        self.assertIsNone(LOADER_WORDS.search(src))
+        for sample in ("ctypes.CDLL(x)", "kernel32.LoadLibraryW", "ctypes.WinDLL('k')",
+                       "CreateProcessW", "os.spawnv"):
+            self.assertTrue(LOADER_WORDS.search(sample), sample)
+        self.assertEqual(kernel32_names(ast.parse("k = kernel32.OpenProcess\n")),
+                         {"OpenProcess"})
+
+    def test_physical_modules_use_no_coarse_clock(self):
+        sources = rsi_sources()
+        for name in PHYSICAL_MODULES:
+            self.assertNotIn("time.monotonic", sources[name], name)
+            if name != "physical.py":
+                self.assertNotIn("time.time_ns", sources[name], name)
+
+    def test_new_ban_patterns_work(self):
+        torch_load = _TORCH_DOT + "load("
+        for sample in ("x = " + torch_load + "f)", "m." + "generate(ids)",
+                       "trust_remote_code" + "=True", "weights_only = " + "False",
+                       "tok.apply_chat" + "_template(x)", "hf_hub" + "_download(r)",
+                       "device" + "_map='auto'", "u = 'https" + "://example.org'"):
+            self.assertTrue(text_ban_problems("x.py", sample), sample)
+        for sample in ("safetensors." + torch_load + "b)", "generated = 1",
+                       "trust_remote_code=False", "a device mapping"):
+            self.assertEqual(text_ban_problems("x.py", sample), [], sample)
+        self.assertTrue(text_ban_problems("x.py", "M.from_pre" + "trained(d)"))
+        self.assertEqual(text_ban_problems("torch_backend.py", "M.from_pre" + "trained(d)"), [])
 
 
 if __name__ == "__main__":

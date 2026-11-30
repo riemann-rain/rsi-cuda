@@ -1,0 +1,13 @@
+{
+  "_note": "Template. Write the local file with `python -m rsi physical pin`, or copy this to configs/model.local.json (git-ignored) and fill in every key. Never commit local paths.",
+  "model_dir": "<absolute path of a local model directory outside the repository>",
+  "expected_model_type": "<model_type of config.json>",
+  "dtype": "float16",
+  "prepend_token_ids": [],
+  "files": {
+    "config.json": {"sha256": "<sha256>", "size": 0},
+    "tokenizer.json": {"sha256": "<sha256>", "size": 0},
+    "model.safetensors": {"sha256": "<sha256>", "size": 0}
+  },
+  "stack": {"torch": "<optional exact version>", "transformers": "<optional exact version>"}
+}
