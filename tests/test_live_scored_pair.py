@@ -48,3 +48,17 @@ class LiveScoringTests(unittest.TestCase):
                 self.assertEqual(len(available), len(masked) + 1)
             finally:
                 model.close()
+
+    def test_later_macro_choice_changes_fixture_outcome(self):
+        pivot = "dec-e31cb89fbbff87f64e32f89f"
+        with tempfile.TemporaryDirectory() as temp:
+            arms = run_pair(pivot, Path(temp) / "pair", "toy")["arms"]
+        available, masked = arms["available"], arms["base_only"]
+        self.assertEqual(available["scored"][0]["chosen"], masked["scored"][0]["chosen"])
+        later_macros = [r for r in available["scored"][1:] if r["chosen"].startswith("mac-")]
+        self.assertTrue(later_macros)
+        self.assertEqual(available["closed"]["outcome"], "late_checked")
+        self.assertTrue(any(t["certificate"] and t["certificate"]["kernel_verdict"] == "accept"
+                            for t in available["attempts"]))
+        self.assertEqual(masked["closed"]["outcome"], "inapplicable")
+        self.assertTrue(all(t["artifact_hash"] is None for t in masked["attempts"]))
