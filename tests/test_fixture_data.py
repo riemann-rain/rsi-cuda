@@ -644,7 +644,7 @@ class LeanCheckTests(LFC.SyntheticProject):
             S.Task.from_dict({k: v for k, v in row.items() if k != "lean_check"})
 
     def test_catalog_values_equal_what_the_helper_sends_and_does_not_send(self):
-        code, out, err, launched = self.check()
+        code, out, err, launched = self.check("--only", ",".join(t.task_id for t in self.tasks))
         self.assertEqual((code, err), (LFC.H.EXIT_OK, ""), out)
         rep = self.report()
         sent = [r for r in rep["rows"] if r["case"] == "reference"]
