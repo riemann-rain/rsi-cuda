@@ -123,7 +123,7 @@ ALLOWED_TACTICS: Tuple[str, ...] = (
 # REJECT_REASONS lists it; the fallback keeps older schemas loadable).
 RECHECK_REASON = "recheck_disagrees" if "recheck_disagrees" in REJECT_REASONS \
     else "artifact_inconsistent"
-SIM_CERT_SUBJECTS = ("task_proof", "macro_gate")
+PROOF_SUBJECTS = ("task_proof", "macro_gate")
 LEAN_PATH_MACRO_NOTE = "macro steps are not supported on the Lean path in this stage"
 
 
@@ -679,7 +679,7 @@ class SimVerifier:
         """check(); on accept, re-check with ``self.fresh()``; build the Certificate.
         certificate_id = stable_id('cert', label, subject, artifact_hash,
         theorem_fingerprint, env) (docs/architecture.md, section 3)."""
-        if subject not in SIM_CERT_SUBJECTS:
+        if subject not in PROOF_SUBJECTS:
             raise VerificationError(f"bad certificate subject {subject!r}")
         verdict, reason, diag = self.check(artifact, task_id=task_id, library=library,
                                            macros=macros, seed=seed, attempt_no=attempt_no,
@@ -1409,14 +1409,14 @@ class LeanVerifier:
                              stderr=stderr, timed_out=timed_out, output_truncated=truncated,
                              memory_exceeded=memory_exceeded, wall_ns=wall)
 
-    def _certificate(self, artifact: Artifact, task_id: str, verdict: str, reason: Optional[str],
+    def _certificate(self, subject: str, artifact: Artifact, task_id: str, verdict: str, reason: Optional[str],
                      diag: Dict[str, Any], checked_ns: int, service_ns: int) -> Certificate:
         env = self.env_fingerprint()
         art_hash = artifact.artifact_hash()
         cert = Certificate(
-            certificate_id=stable_id("cert", self.label, "task_proof", art_hash,
+            certificate_id=stable_id("cert", self.label, subject, art_hash,
                                      artifact.theorem_fingerprint, env),
-            subject="task_proof", task_id=task_id, artifact_hash=art_hash,
+            subject=subject, task_id=task_id, artifact_hash=art_hash,
             theorem_fingerprint=artifact.theorem_fingerprint, env_fingerprint=env,
             verifier_version=self.version, evidence_label=self.label,
             recheck_label=self.recheck_label if verdict == "accept" else None,
@@ -1456,7 +1456,7 @@ class LeanVerifier:
             return "reject", "forbidden_axiom", diag, axioms
         return "accept", None, diag, axioms
 
-    def verify(self, artifact: Artifact, *, task_id: str, checked_ns: int,
+    def verify(self, artifact: Artifact, *, task_id: str, checked_ns: int, subject: str = "task_proof",
                accepted: Optional[Mapping[str, Tuple[str, str]]] = None) -> Certificate:
         """precheck, then two Lean processes on the same check-file bytes.
         ``accepted`` is the answer-reuse map of SimVerifier.check: an artifact
@@ -1465,22 +1465,24 @@ class LeanVerifier:
         An executable that is absent or changed, and a record whose lean_path
         cannot be used (lean_path_problem), give infra_error with reason
         toolchain_missing before anything else is looked at."""
+        if subject not in PROOF_SUBJECTS:
+            raise VerificationError(f"bad certificate subject {subject!r}")
         if not lean_available(self._tc):
-            return self._certificate(artifact, task_id, "infra_error", "toolchain_missing",
+            return self._certificate(subject, artifact, task_id, "infra_error", "toolchain_missing",
                                      {"lean": "not_run"}, checked_ns, 0)
         problem = lean_path_problem(self._tc.lean_path)
         if problem is not None:
-            return self._certificate(artifact, task_id, "infra_error", "toolchain_missing",
+            return self._certificate(subject, artifact, task_id, "infra_error", "toolchain_missing",
                                      {"lean": "not_run", "detail": problem}, checked_ns, 0)
         if not self._store.has_task(task_id):
-            return self._certificate(artifact, task_id, "reject", "wrong_goal", {}, checked_ns, 0)
+            return self._certificate(subject, artifact, task_id, "reject", "wrong_goal", {}, checked_ns, 0)
         spec = self._store.spec(task_id)
         reason, pdiag = self.precheck_detail(artifact, spec)
         if reason is not None:
-            return self._certificate(artifact, task_id, "reject", reason, pdiag, checked_ns, 0)
+            return self._certificate(subject, artifact, task_id, "reject", reason, pdiag, checked_ns, 0)
         if accepted and check_answer_reuse(artifact, accepted) and not _target_derived(
                 self._store.actions(), self._store.view_of(task_id), _steps_of(artifact)):
-            return self._certificate(artifact, task_id, "reject", "answer_reuse", {},
+            return self._certificate(subject, artifact, task_id, "reject", "answer_reuse", {},
                                      checked_ns, 0)
         text = self.build_check_file(spec, artifact.tactic_text)
         line = print_axioms_line(text)
@@ -1497,10 +1499,10 @@ class LeanVerifier:
                 res = self._run_lean(path)
             except LaunchRefused as exc:
                 diag = {"process": proc_name, "lean": "not_started", "detail": exc.detail}
-                return self._certificate(artifact, task_id, "infra_error", exc.reason_code, diag,
+                return self._certificate(subject, artifact, task_id, "infra_error", exc.reason_code, diag,
                                          checked_ns, sum(r[0].wall_ns for r in runs))
             except VerificationError:
-                return self._certificate(artifact, task_id, "infra_error", "toolchain_missing",
+                return self._certificate(subject, artifact, task_id, "infra_error", "toolchain_missing",
                                          {"process": proc_name, "lean": "not_started"},
                                          checked_ns, sum(r[0].wall_ns for r in runs))
             verdict, reason, diag, axioms = self._judge(res, axioms_line=line)
@@ -1511,16 +1513,16 @@ class LeanVerifier:
         first = runs[0]
         diag = {"check_file_sha256": sha256_bytes(data), "p1": dict(first[3], wall_ns=first[0].wall_ns)}
         if first[1] != "accept":
-            return self._certificate(artifact, task_id, first[1], first[2], diag, checked_ns, service)
+            return self._certificate(subject, artifact, task_id, first[1], first[2], diag, checked_ns, service)
         second = runs[1]
         diag["p2"] = dict(second[3], wall_ns=second[0].wall_ns)
         if (second[1], second[2], second[4]) != (first[1], first[2], first[4]):
             diag["recheck"] = "disagrees"
-            return self._certificate(artifact, task_id, "infra_error", RECHECK_REASON, diag,
+            return self._certificate(subject, artifact, task_id, "infra_error", RECHECK_REASON, diag,
                                      checked_ns, service)
         diag["recheck"] = "agrees"
         diag["axioms"] = list(first[4])
-        return self._certificate(artifact, task_id, "accept", None, diag, checked_ns, service)
+        return self._certificate(subject, artifact, task_id, "accept", None, diag, checked_ns, service)
 
 
 __all__ = [
