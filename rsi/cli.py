@@ -16,6 +16,7 @@ Usage (from the repository root):
                              [--device cuda|cpu] [--model-config FILE] [--session N]
                              [--runs-root runs] [--layouts NAME,NAME] [--smoke]
   python -m rsi physical compare SESSION_DIR [SESSION_DIR ...] [--out DIR] [--config FILE]
+  python -m rsi physical factorial A2_SESSION A3_SESSION --out DIR
 
 Exit codes: 0 ok; 1 check failed (invalid manifest, rejected artifact,
 invariant violation, hash mismatch between repeats); 2 usage error;
@@ -39,7 +40,9 @@ layouts cost), 1 for a logical difference or an incomplete session, 2 for a
 usage error (an existing session directory included), 3 when nothing can be
 measured. ``physical pin`` exits 1 for a refused model directory.
 ``physical compare`` exits 1 for a mismatch, an incomplete session or a
-session without identical records. The other entry points answer a manifest
+session without identical records. ``physical factorial`` exits 1 when its
+two sessions cannot be paired for the A2/A3 layout interaction.
+The other entry points answer a manifest
 of that stage with a pointer to ``physical compare`` (exit 2). This module
 times nothing for the physical command.
 """
@@ -197,6 +200,10 @@ def build_parser() -> argparse.ArgumentParser:
     cmp_.add_argument("session_dirs", nargs="+")
     cmp_.add_argument("--out", default=None)
     cmp_.add_argument("--config", default=None, help="config file (default: found by digest)")
+    fact = act.add_parser("factorial", help="pair the B1 - B0 layout costs of A2 and A3")
+    fact.add_argument("session_dirs", nargs=2, metavar="SESSION",
+                      help="one A2 session and one A3 session, in either order")
+    fact.add_argument("--out", required=True, help="directory for factorial.json and factorial.md")
     ph.set_defaults(func=cmd_physical)
     return p
 
@@ -593,12 +600,34 @@ def _physical_compare(args: argparse.Namespace, root: Path) -> int:
     return EXIT_OK if report["ok"] else EXIT_CHECK_FAILED
 
 
+def _physical_factorial(args: argparse.Namespace, root: Path) -> int:
+    from .factorial import compare_factorial
+    dirs = [_under(root, d) for d in args.session_dirs]
+    for d in dirs:
+        if not (d / "session.json").is_file():
+            raise UsageError(f"{_shown(d, root, d.name)} is not a session directory")
+    out = _under(root, args.out)
+    report = compare_factorial(dirs, repo_root=root, out_dir=out)
+    _out(report["banner"])
+    for row in report["rows"]:
+        if row["primary"]:
+            value = row["median_interaction"]
+            result = "unavailable" if value is None else f"{value} {row['unit']}"
+            _out(f"interaction {row['regime']} {row['statistic']}: {result} "
+                 f"({row['n_units']} paired units)")
+    rel = _shown(out, root, out.name)
+    _out(f"wrote {rel}/factorial.json and {rel}/factorial.md")
+    return EXIT_OK
+
+
 def cmd_physical(args: argparse.Namespace) -> int:
     root = _repo_root(args)
     if args.action == "pin":
         return _physical_pin(args, root)
     if args.action == "run":
         return _physical_run(args, root)
+    if args.action == "factorial":
+        return _physical_factorial(args, root)
     return _physical_compare(args, root)
 
 
