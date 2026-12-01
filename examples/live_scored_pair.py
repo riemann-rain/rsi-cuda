@@ -4,6 +4,8 @@ python -X utf8 -B examples/live_scored_pair.py DECISION_ID NEW_DIR --backend toy
 For local pinned weights, use --backend torch --model-config PIN --device cuda.
 The two arms differ only in whether macros can be selected from the pivot on.
 The library prompt stays visible. All task execution and deadlines are simulated.
+completed_steps records the graph operations when a segment finishes, including
+inapplicable operations. A decision without a segment completion retains null.
 """
 import argparse
 from fractions import Fraction
@@ -52,7 +54,7 @@ def run_pair(pivot, out, kind, device="cuda", pin=None):
     try:
         model.start()
         for label in ("available", "base_only"):
-            log = []
+            log = {}
             active = None
 
             class ScoredRouter(router.GrowLibraryRouter):
@@ -76,11 +78,11 @@ def run_pair(pivot, out, kind, device="cuda", pin=None):
                     result, digest = score(model, config["workload"], self.menu,
                                            store.spec(ctx.view.task_id), ctx, options, key)
                     selected = options[result.choice_index]
-                    log.append({"decision_id": key, "state_kind": ctx.state_kind,
+                    log[key] = {"decision_id": key, "state_kind": ctx.state_kind,
                                 "attempt_no": ctx.attempt_no, "step_index": ctx.step_index,
                                 "input_digest": digest, "bits_digest": result.bits_sha256,
                                 "menu": [o.option_id for o in options], "chosen": selected.option_id,
-                                "means": [str(x) for x in result.means]})
+                                "means": [str(x) for x in result.means], "completed_steps": None}
                     probs = {o.option_id: Fraction(int(o is selected)) for o in options}
                     return self._choice(ctx, options, selected, excluded, probs, "live_score", read)
 
@@ -89,13 +91,23 @@ def run_pair(pivot, out, kind, device="cuda", pin=None):
                     raise ValueError("expected A3")
                 return ScoredRouter(*args, **kwargs)
 
+            def record_segment(decision_id, segment):
+                if decision_id in log:
+                    log[decision_id]["completed_steps"] = [
+                        {"action_id": step.action_id, "binding": dict(step.binding),
+                         "before_kind": before, "after_kind": result.kind,
+                         "applied": result.applied, "reason": result.reason}
+                        for step, result, before in segment]
+
             deps = replay.SimDeps.default()
+            deps.on_segment_complete = record_segment
             deps.router = SimpleNamespace(make_router=make_router, DecisionContext=router.DecisionContext)
             run = replay.run_arm(ROOT / config["logic"]["config"], "A3", repo_root=ROOT,
                                  seed_set=config["logic"]["seed_set"], runs_root=out / label, deps=deps)
-            if not log or log[0]["decision_id"] != pivot:
+            if next(iter(log), None) != pivot:
                 raise ValueError("pivot must be a scored action decision in both arms")
-            arms[label] = dict(snapshot(run, pivot), scored=log, manifest_hash=run.manifest_hash)
+            arms[label] = dict(snapshot(run, pivot), scored=list(log.values()),
+                               manifest_hash=run.manifest_hash)
         model_record = model.model_record()
         stack = model.stack_record()
     finally:
@@ -108,7 +120,7 @@ def run_pair(pivot, out, kind, device="cuda", pin=None):
             or any(a["pivot"][k] != b["pivot"][k] for k in
                    ("decision_ns", "budget_remaining_ns", "library_version", "state_kind"))):
         raise ValueError("pre-pivot state mismatch")
-    report = {"protocol": "live-scored-menu/1", "pivot": pivot, "backend": model.kind,
+    report = {"protocol": "live-scored-menu/2", "pivot": pivot, "backend": model.kind,
               "model": model_record, "stack": stack, "logic_evidence": "sim_check",
               "scoring_rule": config["workload"]["scoring_rule"], "arms": arms}
     (out / "live-pair.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n",

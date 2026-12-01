@@ -46,7 +46,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import schema as S
 from .events import RUN_FILES, IndexSnapshot
@@ -198,6 +198,8 @@ class SimDeps:
     verifier: Any
     router: Any
     proposer: Any
+    # Observe completed simulator segments, including failed graph transitions.
+    on_segment_complete: Optional[Callable[[str, Sequence[Tuple[S.Step, Any, str]]], None]] = None
 
     @classmethod
     def default(cls) -> "SimDeps":
@@ -959,6 +961,8 @@ class Simulator:
         if att.segment and not failed:
             # every step of this decision entered the artifact: it earns credit
             sq.applied_decisions.add(att.decision_ids[-1])
+        if self.deps.on_segment_complete is not None:
+            self.deps.on_segment_complete(att.decision_ids[-1], tuple(att.segment))
         att.segment = []
         kind = graph.kind(att.state)
         if kind == STATE_CLOSED:

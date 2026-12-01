@@ -1190,7 +1190,8 @@ class LeanVerifier:
         return _menu_binding(artifact, self._store.actions(),
                              self._store.view_of(spec.task.task_id))
 
-    def build_check_file(self, spec: TaskSpec, tactic_text: str) -> str:
+    @staticmethod
+    def build_check_file(spec: TaskSpec, tactic_text: str) -> str:
         """Header from the fixture (imports, 'import RsiLean.Common', namespace,
         decl_prefix) + 'theorem rsi_check_target <statement> := by' + indented
         tactic_text + '#print axioms rsi_check_target'. The candidate supplies

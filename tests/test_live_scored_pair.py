@@ -56,7 +56,14 @@ class LiveScoringTests(unittest.TestCase):
         available, masked = arms["available"], arms["base_only"]
         self.assertEqual(available["scored"][0]["chosen"], masked["scored"][0]["chosen"])
         later_macros = [r for r in available["scored"][1:] if r["chosen"].startswith("mac-")]
-        self.assertTrue(later_macros)
+        macro, = later_macros
+        alternative = next(r for r in masked["scored"] if r["decision_id"] == macro["decision_id"])
+        self.assertEqual(macro["completed_steps"][0], alternative["completed_steps"][0])
+        self.assertEqual([(s["action_id"], s["applied"]) for s in macro["completed_steps"]],
+                         [("inv_intro", True), ("inv_step", True), ("inv_conclude", True)])
+        next_row = masked["scored"][masked["scored"].index(alternative) + 1]
+        next_step, = next_row["completed_steps"]
+        self.assertEqual((next_step["action_id"], next_step["applied"]), ("simp_close", False))
         self.assertEqual(available["closed"]["outcome"], "late_checked")
         self.assertTrue(any(t["certificate"] and t["certificate"]["kernel_verdict"] == "accept"
                             for t in available["attempts"]))
