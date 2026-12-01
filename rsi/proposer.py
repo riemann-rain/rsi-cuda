@@ -119,6 +119,26 @@ def _section(config: Mapping[str, Any], name: str) -> Mapping[str, Any]:
     return sub if isinstance(sub, Mapping) else config
 
 
+def _reason_map(config: Mapping[str, Any]) -> Optional[Mapping[str, str]]:
+    section = _section(config, "proposer")
+    if "reason_by_source" not in section:
+        return None
+    reasons = section["reason_by_source"]
+    if not isinstance(reasons, Mapping) or not reasons or not all(
+            isinstance(s, str) and s.strip() and isinstance(r, str) and r.strip()
+            for s, r in reasons.items()):
+        raise ValueError("reason_by_source must map source names to nonempty reason names")
+    return dict(reasons)
+
+
+def source_reason(source: str, reasons: Optional[Mapping[str, str]]) -> str:
+    if reasons is None:
+        return source
+    if source not in reasons:
+        raise ValueError(f"unmapped train source in reason_by_source: {source!r}")
+    return reasons[source]
+
+
 def _step_dict(step: Any) -> Dict[str, Any]:
     if isinstance(step, Step):
         return step.to_dict()
@@ -161,7 +181,8 @@ def _windows(pattern: Pattern, min_len: int, max_len: int):
 
 
 def find_fragments(traces: Sequence[Trace], *, min_len: int = 2, max_len: int = 3,
-                   min_sources: int = 2) -> List[Fragment]:
+                   min_sources: int = 2,
+                   reason_by_source: Optional[Mapping[str, str]] = None) -> List[Fragment]:
     """Contiguous normalised step windows supported by traces from >= min_sources
     distinct source groups. Order: longer first, then more sources, then more
     traces, then lexicographic pattern."""
@@ -169,19 +190,20 @@ def find_fragments(traces: Sequence[Trace], *, min_len: int = 2, max_len: int = 
         raise ValueError("need 2 <= min_len <= max_len")
     assert_train_only(traces)
     support: Dict[Pattern, Dict[str, str]] = {}      # pattern -> {trace_id: source_group}
+    reason = {tr.source_group: source_reason(tr.source_group, reason_by_source) for tr in traces}
     for tr in sorted(traces, key=lambda t: t.trace_id):
         for _start, _length, win in _windows(normalize_trace(tr), min_len, max_len):
             support.setdefault(win, {})[tr.trace_id] = tr.source_group
     frags = []
     for pat, by_trace in support.items():
         sources = tuple(sorted(set(by_trace.values())))
-        if len(sources) < min_sources:
+        if len({reason[s] for s in sources}) < min_sources:
             continue
         slots = tuple(sorted({k for _a, b in pat for k, _v in b}))
         frags.append(Fragment(pattern=pat, trace_ids=tuple(sorted(by_trace)),
                               source_groups=sources, slots=slots))
-    frags.sort(key=lambda f: (-len(f.pattern), -len(f.source_groups), -len(f.trace_ids),
-                              f.pattern))
+    frags.sort(key=lambda f: (-len(f.pattern), -len({reason[s] for s in f.source_groups}),
+                              -len(f.trace_ids), f.pattern))
     return frags
 
 
@@ -256,6 +278,7 @@ class MacroProposer:
         cfg = _section(config, "proposer")
         self.menu = menu
         self.env_fingerprint = env_fingerprint
+        self.reason_by_source = _reason_map(config)
         self.min_len = int(cfg.get("min_len", 2))
         self.max_len = int(cfg.get("max_len", 3))
         self.min_sources = int(cfg.get("min_sources", 2))
@@ -286,8 +309,6 @@ class MacroProposer:
             for k, v in b:
                 if v != SLOT_PREFIX + k:
                     return "concrete_value"
-        if len(frag.source_groups) < self.min_sources:
-            return "few_sources"
         # O: every supporting occurrence must end the (accepted, closed) trace;
         # the stage-1 gate can only certify closed proofs.
         for tid in frag.trace_ids:
@@ -320,7 +341,7 @@ class MacroProposer:
         if len(traces_by_id) != len(traces):
             raise ValueError("duplicate trace ids")
         frags = find_fragments(traces, min_len=self.min_len, max_len=self.max_len,
-                               min_sources=self.min_sources)
+                               min_sources=self.min_sources, reason_by_source=self.reason_by_source)
         known_set = set(known)
         accepted: List[Fragment] = []
         out: List[Candidate] = []
@@ -397,6 +418,7 @@ class MacroGate:
 
     def __init__(self, config: Mapping[str, Any]) -> None:
         cfg = _section(config, "macro_gate")
+        self.reason_by_source = _reason_map(config)
         self.min_train_pass = int(cfg.get("min_train_pass", 2))
         self.min_train_sources = int(cfg.get("min_train_sources", 2))
         self.min_dev_pass = int(cfg.get("min_dev_pass", 1))
@@ -443,13 +465,14 @@ class MacroGate:
             ok = cert.kernel_verdict == "accept"
             if job.split == "train":
                 s["train_pass" if ok else "train_fail"] += 1
-                if ok:
-                    pass_sources.add(job.source_group)
+                if ok and job.source_group is not None:
+                    pass_sources.add(source_reason(job.source_group, self.reason_by_source))
             else:
                 s["dev_pass" if ok else "dev_fail"] += 1
                 if cert.kernel_verdict == "reject":
                     s["dev_reject"] += 1
-        pass_sources.discard(None)
+        if self.reason_by_source is not None:
+            s["independent_train_pass_sources"] = len(pass_sources)
         if s["train_pass"] < self.min_train_pass:
             reason = "train_pass_below_min"
         elif len(pass_sources) < self.min_train_sources:

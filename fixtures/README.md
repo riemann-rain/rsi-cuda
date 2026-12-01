@@ -509,8 +509,14 @@ the factored `ZMod 7` form of `tr_frob_02`.
   `src_recurrence` and `src_token_piles`) and "passes dev" (`dev_walk`) by
   labels only. Before any transfer probe is added, dev needs an invariant
   family whose invariance has a different reason, and macro parent sources
-  should count as distinct only when their mathematics differs. The code
-  does not act on this: the proposer counts the two parents as two sources.
+  should count as distinct only when their mathematics differs. The original stage1 config counts the two raw labels separately.
+  The opt-in `configs/stage1_source_reasons.json` groups the train sources
+  at both proposal and admission. Its only change to stage1 is the train
+  reason map. Each visible training trace examined for proposal has a
+  `proposal_origin` row in `library.jsonl` linking its certificate and task
+  to its raw and effective source, including runs with no candidates.
+  Unmapped train sources require explicit classification. Dev passes still
+  use the existing gate threshold. Candidate records retain their raw labels.
   Counted as one source, they leave the parents of A3's macro short of
   `min_sources = 2`, so A3 proposes and admits no macro: its 35 accepted
   macro uses with `configs/stage1.json` (each seed set) and its 10 with

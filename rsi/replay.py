@@ -1353,6 +1353,13 @@ class Simulator:
         if not traces:
             return
         pm.assert_train_only(traces)
+        reasons = self.config.get("proposer", {}).get("reason_by_source")
+        if reasons is not None:
+            for tr in traces:
+                self._library("proposal_origin", tr.trace_id, {
+                    "trace_id": tr.trace_id, "task_id": tr.task_id, "visible_ns": tr.visible_ns,
+                    "raw_source": tr.source_group,
+                    "effective_source": pm.source_reason(tr.source_group, reasons)})
         new = self.proposer.propose(traces, now_ns=sq.now, known=tuple(sorted(sq.candidates)))
         train_ids = sorted(t.task_id for t in self.catalog.values() if t.split == "train")
         dev_ids = sorted(t.task_id for t in self.catalog.values() if t.split == "dev")
