@@ -57,6 +57,10 @@ rsi.verifier.load_toolchain reads (see configs/lean_toolchain.example.json);
 inside the checkout only configs/<name>.local.json is accepted, which
 .gitignore ignores.
 
+A full successful reference check also reconstructs the first A3 invariant macro,
+checks its origins and gate instances and writes macro_admission.json, including
+a control with one missing gate result. --only skips this full-plan audit.
+
 Exit codes: 0 every selected case came out as expected (references accepted,
 trap rejected); 1 a case came out differently; 2 usage or configuration
 error, nothing was sent; 3 the pinned Lean executable is not available.
@@ -541,6 +545,16 @@ def cmd_check(args: argparse.Namespace) -> int:
                          "lean_pass_ns": sum(sum(r["pass_wall_ns"]) for r in rows)}}
     _write(report_dir / "lean_report.json",
            json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    if only is None and failures == 0:
+        from examples.lean_macro_admission import check_candidate
+        admission = check_candidate(REPO, store, probe)
+        _write(report_dir / "macro_admission.json", json.dumps(admission, indent=2, sort_keys=True) + "\n")
+        complete = admission.get("complete", {})
+        control = admission.get("missing_control", {})
+        if not complete.get("admission") or control.get("missing") != ["dev_walk_02"]:
+            _say("UNEXPECTED macro admission outcome; see macro_admission.json")
+            return EXIT_UNEXPECTED
+        _say("Retained macro admitted; incomplete gate evidence refused (macro_admission.json)")
     scope = "" if only is None else f" (--only: {len(only)} of {len(tasks)} tasks)"
     _say(f"{len(rows) - failures}/{len(rows)} cases as expected{scope}; {len(not_sent)} not "
          f"sent; {n_passes} Lean passes, {_seconds(cases_ns)} for the cases")

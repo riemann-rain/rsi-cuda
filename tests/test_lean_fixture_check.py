@@ -285,7 +285,14 @@ class CheckCommandTests(SyntheticProject):
         code, out, err, launched = self.check()
         self.assertEqual((code, err), (H.EXIT_OK, ""), out)
         n = len(self.reachable)
-        self.assertEqual(launched, 2 * n)                      # two passes per reference
+        self.assertEqual(launched, 2 * (n + 2 + 8))  # reference cases, origins, gate instances
+        audit = json.loads((self.root / "report/macro_admission.json").read_text())
+        gates = [r["certificate"] for r in audit["instances"]]
+        self.assertTrue(all(c["subject"] == "macro_gate" for c in gates))
+        deps = audit["complete"]["admission"]["dependency_ids"]
+        self.assertCountEqual(deps, [r["certificate"]["certificate_id"] for r in audit["origins"]]
+                              + [c["certificate_id"] for c in gates])
+        self.assertIsNone(audit["missing_control"]["admission"])
         rep = self.report()
         self.assertEqual([(r["task_id"], r["case"]) for r in rep["rows"]],
                          [(t, "reference") for t in self.reachable]
