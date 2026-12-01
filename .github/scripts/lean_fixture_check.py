@@ -554,6 +554,15 @@ def cmd_check(args: argparse.Namespace) -> int:
         if not complete.get("admission") or control.get("missing") != ["dev_walk_02"]:
             _say("UNEXPECTED macro admission outcome; see macro_admission.json")
             return EXIT_UNEXPECTED
+        from examples.lean_macro_use import check_downstream
+        downstream = check_downstream(store, probe, admission)
+        _write(report_dir / "macro_use.json", json.dumps(downstream, indent=2, sort_keys=True) + "\n")
+        target = downstream["target"]["certificate"]
+        if (not target or target["kernel_verdict"] != "accept"
+                or downstream["before_visibility"]["reason"] != "macro_not_visible_or_uncertified"
+                or downstream["changed_binding"]["reason"] != "target_expansion_mismatch"):
+            _say("UNEXPECTED downstream result; see macro_use.json")
+            return EXIT_UNEXPECTED
         _say("Retained macro admitted; incomplete gate evidence refused (macro_admission.json)")
     scope = "" if only is None else f" (--only: {len(only)} of {len(tasks)} tasks)"
     _say(f"{len(rows) - failures}/{len(rows)} cases as expected{scope}; {len(not_sent)} not "

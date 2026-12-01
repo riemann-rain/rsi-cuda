@@ -21,6 +21,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from rsi import schema as S
 from rsi import theorem as T
 from rsi import verifier as V
 
@@ -285,8 +286,16 @@ class CheckCommandTests(SyntheticProject):
         code, out, err, launched = self.check()
         self.assertEqual((code, err), (H.EXIT_OK, ""), out)
         n = len(self.reachable)
-        self.assertEqual(launched, 2 * (n + 2 + 8))  # reference cases, origins, gate instances
+        self.assertEqual(launched, 2 * (n + 2 + 8 + 1))  # reference cases, origins, gate instances
         audit = json.loads((self.root / "report/macro_admission.json").read_text())
+        use = json.loads((self.root / "report/macro_use.json").read_text())
+        target = use["target"]["certificate"]
+        self.assertEqual(target["artifact_hash"], S.Artifact.from_dict(use["artifact"]).artifact_hash())
+        self.assertEqual(target["macro_certificate_id"], audit["complete"]["admission"]["certificate_id"])
+        self.assertEqual(set(target["origin_trace_ids"]),
+                         {r["certificate"]["certificate_id"] for r in audit["origins"]})
+        self.assertIsNone(use["changed_binding"]["certificate"])
+        self.assertIsNone(use["before_visibility"]["certificate"])
         gates = [r["certificate"] for r in audit["instances"]]
         self.assertTrue(all(c["subject"] == "macro_gate" for c in gates))
         deps = audit["complete"]["admission"]["dependency_ids"]
