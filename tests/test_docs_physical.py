@@ -19,8 +19,8 @@ from rsi.resource import LAYOUT_ARM_LABELS, LAYOUT_SWITCHES, LAYOUT_TABLE
 
 REPO = Path(__file__).resolve().parents[1]
 READMES = ("README.md", "README.zh-CN.md")
-SECTION_HEADS = {"README.md": "## The physical layer (stage `physical_factorial`, first half)",
-                 "README.zh-CN.md": "## 物理层（阶段 `physical_factorial`，前半部分）"}
+SECTION_HEADS = {"README.md": "## The physical layer (stage `physical_factorial`)",
+                 "README.zh-CN.md": "## 物理层（阶段 `physical_factorial`）"}
 OPTIONAL = ("torch", "transformers", "tokenizers", "safetensors")
 COMMAND = re.compile(r"python -X utf8 -B -m rsi physical [^`\n]*")
 
@@ -75,7 +75,7 @@ class PhysicalDocsTests(unittest.TestCase):
 
     def test_readmes_name_the_command_and_its_exit_codes(self):
         actions = physical_actions()
-        self.assertEqual(sorted(actions), ["compare", "pin", "run"])
+        self.assertEqual(sorted(actions), ["compare", "factorial", "pin", "run"])
         for name in READMES:
             body = section(name)
             for code in UNAVAILABLE_CODES:

@@ -24,9 +24,9 @@ to read it. The choices this repository makes where a requirement leaves
 room, or where it does not meet a requirement as stated, are listed with
 their reasons in section 12. What is not implemented is listed in
 section 13, and what the Lean check relies on, with the way each failure
-shows, in section 14. Section 15 describes the first half of stage
-`physical_factorial`: the physical command, its modules, records,
-boundaries and measurement method, and what is left for the second half. The status words below have these meanings:
+shows, in section 14. Section 15 describes the physical stage, its
+frozen-trace factorial analysis and the remaining work. The status words
+below have these meanings:
 
 - **done**: implemented and covered by the test suite.
 - **Lean path**: implemented, with its pure parts covered by the test suite.
@@ -89,7 +89,7 @@ Constraints that hold throughout:
 | replay | controllable clock, event replay, offline diagnosis | `rsi/replay.py` | done |
 | metrics | intent-to-treat, paired, by-family, frontier | `rsi/metrics.py` | done; `frontier` rows only, no plot |
 | (command line) | the six entry points | `rsi/cli.py`, `rsi/__main__.py` | done |
-| physical layer | backend interface, layout executor, toy and torch backends, model pin, host memory, workload, session driver, summary | `rsi/backend.py`, `executor.py`, `toy_backend.py`, `torch_backend.py`, `modelpin.py`, `hostmem.py`, `workload.py`, `physical.py`, `physmetrics.py` | first half done (section 15); the torch backend is covered by tests only where the optional libraries are installed |
+| physical layer | backend interface, layout executor, toy and torch backends, model pin, host memory, workload, session driver, summary | `rsi/backend.py`, `executor.py`, `toy_backend.py`, `torch_backend.py`, `modelpin.py`, `hostmem.py`, `workload.py`, `physical.py`, `physmetrics.py`, `factorial.py` | single-session measurements and paired A2/A3 analysis (section 15); the torch backend is covered by tests only where the optional libraries are installed |
 
 ## 3. Data objects
 
@@ -150,7 +150,7 @@ strings, and times are integer nanoseconds.
 | A2 online update, fixed actions | `router.OnlineFixedMenuRouter` | done |
 | A3 verified new macro admissions | `router.GrowLibraryRouter` | done |
 | A4 macro use masked or selection frozen | `router.MaskedMacroRouter` raises `NotImplementedError` | not implemented |
-| B0/B1 physical layout | labels of the layouts `on_demand` (B0) and `prefetch_deps` (B1) in the physical command (section 15). They stay in `schema.RESERVED_ARMS`, so `run-arm --arm B0\|B1` exits 3; `resource.PhysicalLayout` keeps its two members for the simulated T08 and `run-arm --layout` | first half done as layouts of the physical command; crossing with logic arms not implemented |
+| B0/B1 physical layout | labels of the layouts `on_demand` (B0) and `prefetch_deps` (B1) in the physical command (section 15). They stay in `schema.RESERVED_ARMS`, so `run-arm --arm B0\|B1` exits 3; `resource.PhysicalLayout` keeps its two members for the simulated T08 and `run-arm --layout` | used for single-trace measurements and paired A2/A3 analysis |
 | M0/M1 updater comparison | `schema.RESERVED_ARMS`; manifest `factors` is the declaration point | not implemented |
 
 The arms share the initial material (fixtures, menu, costs, arrivals,
@@ -273,7 +273,7 @@ Other test files:
 | M1 evidence chain replayable | reached on the fake clock: replay, invariants, crash/resume, reproduction |
 | M2 fixed-library contrast fair | prepared: paired manifests, shared arrivals and common random numbers. The contrast fixtures are recorded with a gap (A2-A1 and A3-A2 have no positive train task), and no arm's attempt is checked by Lean. |
 | M3 new macro used on held-out and independently verified | not reached: no held-out task can instantiate a macro with the committed fixtures, no run of an arm starts a Lean process, and `LeanVerifier` refuses macro steps |
-| M4 physical A/B of the same logic | first half: the same frozen workload under the layouts B0 and B1 (and `recompute`), with the identity rule and a same-layout control, on the toy backend (simulated, in the tests) and the torch backend (measured; no workflow runs it, and no device result is part of the repository); the crossing with logic arms is not implemented |
+| M4 physical A/B of the same logic | within each frozen trace, B0/B1 timing and same-layout control with bit-identical logical outputs. The factorial report pairs A2 and A3 traces by sequence and cycle. CI exercises the toy backend. A torch session measures timings on its local device. |
 | M5 attribution between two updater rounds | not implemented |
 
 ## 11. Experiment contract
@@ -1148,10 +1148,8 @@ Documentation and CI:
   tuning, such as new train families or letting dev tasks arrive.
 - Stages `fixed_library_online` and `verified_library_growth` with real
   verification. A2 and A3 exist only on the fake clock.
-- Stage `physical_factorial` beyond its first half (section 15, "Left for
-  the second half"). The first half measures a frozen scoring workload
-  under three layouts; it crosses no layout with a logic arm, and B0/B1 are
-  not arms of `run-arm`.
+- Physical deadlines, proof delivery, closed-loop model choices and other
+  physical measurements listed in section 15 under "Remaining work".
 - Stage `meta_rule_comparison`: arms M0/M1.
 - Arm A4: macro masking and frozen-selection replay.
 - The online held-out-feedback layer (`eval_feedback = "online"`).
@@ -1230,13 +1228,13 @@ of it would show.
   says what a run used: the SHA-256 of the executable, the hash of
   `lake-manifest.json` and the `.olean` digest.
 
-## 15. Physical layer (stage `physical_factorial`, first half)
+## 15. Physical layer (stage `physical_factorial`)
 
-The physical command (`python -m rsi physical pin|run|compare`) executes
-one frozen scoring workload, derived from a simulated logic trace, under
-several execution layouts, checks that the logical outputs are
-bit-identical, and compares physical cost against a same-layout control.
-The logic is held fixed and no verdict is produced. The README section
+The physical command (`python -m rsi physical`) replays frozen scoring
+workloads derived from simulated logic traces. Within a trace, it checks
+for bit-identical outputs across layouts and compares cost against a
+same-layout control. Across A2 and A3 traces, it pairs the timing effects
+of prefetch. No verifier runs during scoring. The README section
 "The physical layer" gives the commands, exit codes, metric definitions
 and the classification rule; this section maps them to the code.
 
@@ -1256,6 +1254,7 @@ library outside the standard library.
 | `rsi/workload.py` | standard library | the text workload (requests, prompt segments, candidates), tokenisation and the token workload (a ceiling or the model's position limit that is exceeded raises `CeilingExceeded`, reason code `workload_ceiling`: the session is refused before anything is measured), exact selection |
 | `rsi/physical.py` | standard library | the physical config and its digest, the effective config, the schedule (Latin squares, regimes), the block runner `run_block`, the session driver and the session directory |
 | `rsi/physmetrics.py` | standard library | identity verdict, contrasts and their labels, the required metrics per cell, `summary.json` and `summary.md`, and `compare_sessions` |
+| `rsi/factorial.py` | standard library | validates a pair of A2/A3 sessions and derives the timing interaction from matched blocks |
 
 Physical-layer parts of other modules: `rsi/schema.py` (the record classes `ScoreRequest`,
 `ChoiceRecord`, `ChunkRecord`, `BlockRecord`, the vocabularies and the two
@@ -1328,6 +1327,18 @@ re-derives the summary of each session from its files and re-checks the
 digests that need no device (committed config, code and fixtures, schedule,
 text, per-pass hashes, record schemas, manifests equal outside the
 factors). It never pools sessions.
+
+The separate `physical factorial` command reads one A2 and one A3 session.
+Each arm can produce a different menu, request count and library history.
+The equality check applies across the layouts of one arm. Pairing uses the
+regime, cycle and sequence shared by the two schedules. Within each unit
+the report averages each cell's block statistic, subtracts B0 from B1 in
+each arm, and subtracts the A2 difference from the A3 difference. Thus the
+median summarises paired unit interactions. The report gives the
+same-layout twin differences separately for each arm as a descriptive
+noise reference. The paced regime calibrates each arm against its own pilot.
+A pair can describe either simulated toy costs or measured costs on one
+machine. It gives no estimate of proof delivery or closed-loop performance.
 
 ### Measurement method
 
@@ -1411,8 +1422,9 @@ checked, but it must report offline mode.
 ### Tests
 
 The toy backend and every standard-library module are covered on every
-platform of the test workflow, which also runs two toy sessions and
-compares them byte for byte. T08 on the toy backend
+platform of the test workflow. The workflow compares two A3 toy sessions
+byte for byte and generates the factorial report from full A2 and A3 toy
+sessions. T08 on the toy backend
 (`test_T08_layouts_only_toy`) checks that all cells are bit-identical and
 that moving the dependency passes off the path changes no total; planted
 executor faults (`tests/executor_faults.py`) must give
@@ -1424,35 +1436,31 @@ in 16-bit floats must give bit-identical layouts) and `PinnedModelTier`
 (also a model pin; the verdict of a reduced smoke session is reported, not
 asserted). No job installs the optional libraries.
 
-### Left for the second half
+### Remaining work
 
-1. Crossing the layouts with the logic arms A2 and A3, and the interaction
-   contrast. `logic.arm` is a parameter, a cell is (manifest `arm`,
-   `factors.layout`), and every request carries `source_decision_id`.
-2. Deadlines and delivery under a layout, evaluated from measured latency
+1. Deadlines and delivery under a layout, evaluated from measured latency
    in the paced regime as a derived physical outcome.
-3. A closed loop in which the model's choice drives a router.
-4. Lean in the loop: `verifier_cpu_ms`, the check queue and check results
+2. A closed loop in which the model's choice drives a router.
+3. Lean in the loop: `verifier_cpu_ms`, the check queue and check results
    per layout.
-5. Layouts that change shapes (candidate batching, a shared candidate
+4. Layouts that change shapes (candidate batching, a shared candidate
    trie) with a declared tolerance and tie band, using the recorded
    margins.
-6. More dependency scopes and triggers: task-scope state, prefetch at task
+5. More dependency scopes and triggers: task-scope state, prefetch at task
    arrival, speculative preparation, pinned staging, a host tier for
    key/value state.
-7. A same-duration idle control for the low-power confound of the paced
+6. A same-duration idle control for the low-power confound of the paced
    regime.
-8. Kernel-level busy time, utilisation and energy; dedicated against
+7. Kernel-level busy time, utilisation and energy; dedicated against
    shared device memory; power source and process priority.
-9. A second base model from an independent source, reported per model.
-10. A torch-on-CPU job in the test workflow with hash-pinned packages.
-11. The resource-against-delivery figure, and any calibration of the
+8. A second base model from an independent source, reported per model.
+9. A torch-on-CPU job in the test workflow with hash-pinned packages.
+10. The resource-against-delivery figure, and any calibration of the
     simulator's cost constants from measurements.
-12. How often the model's choice agrees with the router's (a logical
+11. How often the model's choice agrees with the router's (a logical
     statistic).
 
-What the first half cannot show: an effect of a layout on delivery or
-outcomes, any change in ability, a cost that holds beyond one machine, one
-model and one trace, and, in a `--smoke` session, the `library_change`
-prefetch, because every `library_change` of the committed trace comes after
-the eighth request of its sequence.
+The scoring workload ends at the model's choice. Proof delivery, changes in
+ability and costs on other devices require further experiments. Smoke
+sessions on the committed A3 trace end before the first `library_change`
+prefetch of each sequence.

@@ -31,7 +31,8 @@ libraries (see "The physical layer"). Mechanically, it does the following:
   logical outputs are bit-identical across layouts and compares physical
   cost against a same-layout control. A toy backend gives simulated costs;
   an optional torch backend scores with a locally pinned model and gives
-  measured physical costs on one machine.
+  measured physical costs on one machine. A separate report pairs the A2 and A3 traces to show
+  how much the cost of prefetching changes when the selector can use macros.
 
 The arms differ in one factor each:
 
@@ -63,15 +64,13 @@ The arms differ in one factor each:
 - The arms do not use Lean. Their runs use the stage-1 checker and the fake
   clock, so every outcome number stays simulated, and the Lean check says
   nothing about any of them.
-- Stage `physical_factorial` has its first half: the physical command
-  (`python -m rsi physical`) with a toy backend and a torch backend, the
-  three layouts `recompute`, `on_demand` (B0) and `prefetch_deps` (B1), the
-  identity rule, the same-layout control and the two regimes. The toy path
-  is covered by the tests on every platform of the test workflow. No
-  workflow runs the torch path: its tests run only where the optional
-  libraries, a device and a model pin are present, and no device result is
-  part of the repository. The second half, which crosses layouts with logic arms, is
-  not implemented. See "The physical layer".
+- Stage `physical_factorial` replays a frozen trace under `recompute`,
+  `on_demand` (B0) and `prefetch_deps` (B1). It checks logical identity
+  across layouts, compares costs with a same-layout control and pairs A2
+  and A3 sessions to estimate the interaction of arm and layout. The test
+  workflow exercises the toy backend. Device measurements require the
+  optional torch backend, a local pinned model and a compatible device.
+  See "The physical layer".
 
 Known gaps (the full lists are in [docs/architecture.md](docs/architecture.md),
 sections 13 and 14):
@@ -181,15 +180,13 @@ sections 13 and 14):
 - The files of this repository state no result of a workflow run. What the
   test workflow and the Lean workflow showed for a commit is on the
   repository's Actions page.
-- The physical layer runs its first half only. The second half adds the
-  crossing of layouts with the logic arms A2 and A3, deadlines and delivery
-  evaluated from measured latency, a closed loop in which the model's
-  choice drives a router, Lean in the loop, layouts that change shapes, and
-  kernel-level busy time and energy. No measured value is committed. The
-  first half cannot show a delivery or outcome effect of a layout, any
-  change in ability, or a cost that holds beyond one machine, one model and
-  one trace; with `--smoke` it never exercises the `library_change`
-  prefetch.
+- The physical layer replays decisions from the simulated router. Deadlines
+  and proof delivery under measured latency, feedback from model choices
+  into the router, Lean verification in the loop, layouts that change
+  shapes, and kernel-level busy time and energy remain open. With
+  `--smoke` the committed A3 trace ends before its first `library_change`
+  prefetch. No measured value is committed.
+
 
 ## Requirements
 
@@ -216,7 +213,7 @@ run; it varies by machine and Python version.
 
 | # | command | time (order of magnitude; varies by machine) | what it does |
 |---|---|---|---|
-| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | minutes | 698 tests; prints `OK (skipped=21)`. The skips are the live Lean test, which needs a toolchain record (see "The toolchain record"); one platform-specific process-limit test (the POSIX rlimit test on Windows, the Windows job-object test elsewhere); the optional deny-list check, which runs only when `RSI_LEAN_DENY_FILE` is set (see "Safety"); and 18 tests of the torch backend, which need the optional libraries, and some of them `RSI_PHYSICAL_DEVICE_TESTS=1`, a device and a model pin (see "Tests of the torch backend"). Where the account cannot create symbolic links, one test of the model pin is skipped too, and the suite prints `OK (skipped=22)`. With a usable toolchain record the live test starts two Lean processes, and the suite prints one skip fewer. |
+| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | minutes | Runs the full suite; a standard run prints `OK (skipped=21)`. The skips are the live Lean test, which needs a toolchain record (see "The toolchain record"); one platform-specific process-limit test (the POSIX rlimit test on Windows, the Windows job-object test elsewhere); the optional deny-list check, which runs only when `RSI_LEAN_DENY_FILE` is set (see "Safety"); and 18 tests of the torch backend, which need the optional libraries, and some of them `RSI_PHYSICAL_DEVICE_TESTS=1`, a device and a model pin (see "Tests of the torch backend"). Where the account cannot create symbolic links, one test of the model pin is skipped too, and the suite prints `OK (skipped=22)`. With a usable toolchain record the live test starts two Lean processes, and the suite prints one skip fewer. |
 | 2 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set fixed --repeat 2` | 10 s | 8 runs: A0-A3, two repeats each, about 1 s per run. It compares the record hashes of repeat 0 and repeat 1 for every arm. |
 | 3 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set alt --repeat 2` | 10 s | The same with the second seed set. |
 | 4 | `python -X utf8 -B -m rsi replay runs/A3-fixed-77365ff40b4f-r0` | 0.6 s | Rebuilds the run from its logs, checks invariants I1-I12 and recomputes the hashes. |
@@ -276,7 +273,7 @@ Notes on these commands:
 | `replay` | `<run_dir>` | 0 invariants hold and hashes match; 1 otherwise |
 | `run-arm` | `--config FILE --arm A0\|A1\|A2\|A3\|all [--seed-set fixed\|alt] [--repeat N] [--runs-root DIR] [--crash-after TYPE:N] [--layout on_demand\|prefetch_deps]` | 0 runs written and repeats identical; 1 mismatch (the first differing record is printed), or an unreadable or invalid config; 3 reserved arm (A4, B0, B1, M0, M1) |
 | `summarize` | `<run_dir>... --out DIR` | 0 summary written; 1 refused: two runs of one arm, a reserved arm, or manifests that differ outside the factor fields (arm, run id) |
-| `physical` | `pin`, `run` or `compare`, with the options of "Commands" under "The physical layer" | `pin`: 0 written; 1 refused model directory. `run`: 0 complete with label `physical`; 1 a logical difference, an incomplete session or an invalid config; 3 nothing measured. `compare`: 0 confirmed; 1 a problem. 2 usage for all three |
+| `physical` | `pin`, `run`, `compare` or `factorial`, with the options of "Commands" under "The physical layer" | `pin`: 0 written; 1 refused model directory. `run`: 0 complete with label `physical`; 1 a logical difference, an incomplete session or an invalid config; 3 nothing measured. `compare`: 0 confirmed; 1 a problem. `factorial`: 0 pair analysed; 1 invalid pair or failed validation. 2 usage for all four |
 
 B0 and B1 are layout labels of the `physical` command, not values of
 `run-arm --arm`. `replay`, `validate-manifest` and `summarize` answer a
@@ -321,7 +318,7 @@ and the others are extension points.
 | `pinned_lean` | Implemented for the fixtures' reference proofs only. The Lean workflow compiles all 34 hidden reference files under the pinned toolchain and sends the 28 references that an arm can reproduce, and the `native_decide` trap, through `LeanVerifier`; `verify --verifier lean` checks one artifact when a toolchain record is supplied. No arm runs under Lean: every committed config keeps `lean.enabled: false`, the config loader rejects this stage, and `LeanVerifier` refuses macro steps. So every outcome number stays simulated. |
 | `fixed_library_online` | Not implemented with real verification. A2 exists only on the fake clock. |
 | `verified_library_growth` | Not implemented with real verification. A3 exists only on the fake clock. |
-| `physical_factorial` | First half implemented: `physical run` executes one frozen scoring workload under the layouts `recompute`, `on_demand` (label B0) and `prefetch_deps` (label B1), checks bit identity, and classifies each contrast against a same-layout control, on the toy backend (simulated) or the torch backend (measured on one machine). Not run: the crossing of layouts with logic arms, deadlines and delivery under a layout, a closed loop, and Lean in the loop. B0 and B1 are not values of `run-arm --arm` (exit 3). |
+| `physical_factorial` | `physical run` checks bit identity across `recompute`, `on_demand` (B0) and `prefetch_deps` (B1) and compares costs against a same-layout control. `physical factorial` compares the B1–B0 timing differences between frozen A2 and A3 traces. The toy backend simulates costs and the torch backend measures them on one machine. Deadlines, proof delivery and closed-loop routing remain open. B0 and B1 are layout labels (`run-arm --arm B0` exits 3). |
 | `meta_rule_comparison` | Not implemented. M0/M1 are reserved. |
 
 Arm A4 (macro use masked, or selection frozen) and the online
@@ -624,12 +621,12 @@ from one run per arm:
   `cross_task_learning` flag;
 - tasks infeasible under the budget, the flags and the "Not claimed" list.
 
-## The physical layer (stage `physical_factorial`, first half)
+## The physical layer (stage `physical_factorial`)
 
-The entry point `python -m rsi physical` runs one frozen scoring workload
-under several execution layouts and compares their physical cost. The logic
-is held fixed: no arm runs, no verdict is produced, and no number of this
-layer says anything about reasoning ability.
+The entry point `python -m rsi physical` replays each frozen scoring workload
+under several execution layouts. A paired report compares how prefetching
+changes cost on traces produced by A2 and A3. All model choices are scored
+offline.
 
 ### The question and what is not claimed
 
@@ -827,6 +824,7 @@ gives reference values for a device.
 python -X utf8 -B -m rsi physical pin --model-dir DIR [--out configs/model.local.json] [--dtype float16] [--prepend-token-ids 1,2]
 python -X utf8 -B -m rsi physical run --config configs/physical.json --backend toy|torch [--device cuda|cpu] [--model-config FILE] [--session N] [--runs-root runs] [--layouts NAME,NAME] [--smoke]
 python -X utf8 -B -m rsi physical compare SESSION_DIR [SESSION_DIR ...] [--out DIR] [--config FILE]
+python -X utf8 -B -m rsi physical factorial A2_SESSION A3_SESSION --out DIR
 ```
 
 | command | options | exit codes |
@@ -834,6 +832,7 @@ python -X utf8 -B -m rsi physical compare SESSION_DIR [SESSION_DIR ...] [--out D
 | `physical pin` | `--model-dir DIR` (required; a local directory outside the repository); `--out FILE` (default `configs/model.local.json`; inside the repository only `configs/<name>.local.json` or a path under `runs/`); `--dtype` (only `float16`); `--prepend-token-ids` (comma-separated integers, default none) | 0 pin written; 1 refused model directory (a file that is not allowed, a directory inside the repository, a missing required file); 2 usage |
 | `physical run` | `--config FILE` (required); `--backend toy\|torch` (required); `--device cuda\|cpu` (torch backend, default `cuda`; ignored by the toy backend); `--model-config FILE` (torch only, default `configs/model.local.json`); `--session N` (default 0); `--runs-root DIR` (default `runs`); `--layouts NAME,NAME` (restrict the cells to these layouts; the twin stays with `on_demand`); `--smoke` (the first 8 requests of every sequence, one cycle of the first regime, no paced blocks) | 0 session complete with identity label `physical`, whatever the layouts cost; 1 `logical_difference`, `nondeterministic_device`, an invalid config, an incomplete session, or an error after measurement began; 2 usage (an existing non-empty session directory, an unknown layout name, a runs root inside the repository that is not under `runs/`); 3 nothing was measured (one of the reason codes below, or a reserved value) |
 | `physical compare` | one or more session directories; `--config FILE` (needed when a session ran from a config outside `configs/`); `--out DIR` (writes `compare.json` and `compare.md`) | 0 every session re-derives and has label `physical`; 1 a mismatch, an incomplete session or another label; 2 usage |
+| `physical factorial` | two session directories, one per arm, in either order. `--out DIR` writes `factorial.json` and `factorial.md` | 0 paired report written; 1 validation or matching failed; 2 usage |
 
 Reason codes of exit 3: `backend_missing`, `device_unavailable`,
 `stack_unsupported`, `clock_too_coarse`, `environment_refused`,
@@ -857,6 +856,41 @@ The other entry points answer a physical directory with a pointer to
 `physical compare` and exit 2: `replay` on a cell, `validate-manifest` on a
 cell manifest, and `summarize` on cells (it needs `--out` to reach that
 check). `run-arm --arm B0` and `--arm B1` exit 3.
+
+### Does adding macros change the cost of prefetching?
+
+A2 updates its selector over a fixed menu. A3 also admits checked macros.
+Generate one toy session per arm from the repository root. If quick-start
+row 14 already generated the A3 session, reuse it and skip the second command.
+
+```
+python -X utf8 -B -m rsi physical run --config configs/physical_a2.json --backend toy --session 0
+python -X utf8 -B -m rsi physical run --config configs/physical.json --backend toy --session 0
+python -X utf8 -B -m rsi physical factorial runs/physical/501fdecff7c9-s0 runs/physical/bde490a9fe06-s0 --out runs/physical-factorial
+```
+
+Use the same session index, backend, model, software environment and schedule
+for the pair. Each arm supplies its own frozen sequence of scoring requests. Within each
+arm, B0 loads dependencies on demand and B1 prefetches them. For each
+regime, cycle and input sequence $u$, let $t_{a,b,u}$ be the mean of a
+timing statistic over the scheduled blocks for arm $a$ and layout $b$.
+The interaction, in nanoseconds, is
+
+$$
+I_u = (t_{A3,B1,u} - t_{A3,B0,u}) - (t_{A2,B1,u} - t_{A2,B0,u}).
+$$
+
+A negative value means prefetching saved more time (or added less time)
+on A3's trace than on A2's. The report gives the paired differences and
+their median. For each arm it also gives the largest absolute difference
+between two runs of B0 as a measure of within-arm variability. If a
+scheduled unit lacks a required timing or control, the report marks that
+statistic's median unavailable. In the paced regime each arm uses its own
+pilot calibration. Requests,
+menus and trace lengths can differ between arms. Interpret the interaction
+as a timing comparison for this workload pair. The router's decisions were
+recorded before scoring, so proof delivery and reasoning ability remain
+open questions. The example uses simulated costs.
 
 ### Where a session writes
 
@@ -1204,6 +1238,7 @@ problem.
   - `physical.json`: the committed config of the physical command
     (workload, cells, schedule, pace, execution, budget, analysis, and the
     cost constants of the toy backend);
+  - `physical_a2.json`: the same physical experiment with logic arm A2;
   - `model.example.json`: a template of the local model pin, with
     placeholders.
 - `fixtures/`: see [fixtures/README.md](fixtures/README.md).
@@ -1254,9 +1289,9 @@ problem.
 - `.github/workflows/tests.yml`: the test workflow, on the triggers `push`,
   `pull_request` and `workflow_dispatch`. It runs the test suite and the
   five stage-1 entry points on the committed fixtures, compares the record
-  files of the repeats byte for byte, runs two toy sessions of the physical
-  command and compares them byte for byte, runs `physical compare`, and
-  checks that the generators reproduce the committed files. It neither
+  files of the repeats byte for byte, compares two A3 toy sessions, and
+  pairs one with a full A2 toy session. It uploads the simulated factorial
+  report and checks that the generators reproduce the committed files. It neither
   installs nor starts Lean, and it installs none of the optional
   libraries.
 - `.github/workflows/lean.yml` and `.github/scripts/lean_fixture_check.py`:

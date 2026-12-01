@@ -11,6 +11,8 @@
 #     fake clock; no model and no device), compared byte for byte, then
 #     physical compare, and the exit codes of the torch backend without a
 #     model pin, of run-arm with the layout label B0, and of replay on a cell;
+#   - a full A2 toy session paired with the first A3 session to produce
+#     the frozen-trace factorial report;
 #   - an unchanged-checkout check.
 # No step installs the optional libraries of the torch backend, so the tests
 # that need them are skipped.
@@ -205,6 +207,13 @@ jobs:
           code 2 $PY -m rsi replay "$(ls -d runs/physical/*-s0)/on_demand"
           test -z "$(ls -d runs/physical/*-s9 2>/dev/null)"
 
+      - name: Cross the A2 and A3 toy traces with the B0 and B1 layouts
+        run: |
+          $PY -m rsi physical run --config configs/physical_a2.json --backend toy --session 0 --runs-root runs/factorial-a2
+          $PY -m rsi physical factorial runs/factorial-a2/physical/*-s0 runs/physical/*-s0 --out runs/physical-factorial
+          head -n 1 runs/physical-factorial/factorial.md | grep -q '^SIMULATED PHYSICAL:'
+          test -s runs/physical-factorial/factorial.json
+
       - name: Unchanged checkout (generators reproduce committed files; nothing new tracked)
         run: |
           $PY fixtures/_gen/generate.py --out fixtures
@@ -222,4 +231,5 @@ jobs:
             runs/summary-*/
             runs/*/hashes.json
             runs/tight/*/hashes.json
+            runs/physical-factorial/
           if-no-files-found: ignore
