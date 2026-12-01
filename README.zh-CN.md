@@ -68,7 +68,7 @@ Python 3.10 或更高版本。核心部分、每个阶段 1 命令以及物理�
 
 | # | 命令 | 时间（数量级；随机器而变） | 作用 |
 |---|---|---|---|
-| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 数分钟 | 698 个测试，输出 `OK (skipped=21)`。跳过的是实时 Lean 测试（它需要一份工具链记录，见「工具链记录」）、一个平台相关的进程限制测试（Windows 上跳过 POSIX rlimit 测试，其他平台跳过 Windows 作业对象测试）、可选的拒用词表检查（只有设置了 `RSI_LEAN_DENY_FILE` 才运行，见「安全」），以及 torch 后端的 18 个测试，它们需要可选库，其中一些还需要 `RSI_PHYSICAL_DEVICE_TESTS=1`、一台设备和一个模型固定文件（见「torch 后端的测试」）。账户无法创建符号链接时，模型固定文件的一个测试也被跳过，测试套件输出 `OK (skipped=22)`。有可用的工具链记录时，实时 Lean 测试会启动两个 Lean 进程，测试套件少跳过一个。 |
+| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | 数分钟 | 运行全部测试；常规配置的输出为 `OK (skipped=21)`。跳过的是实时 Lean 测试（它需要一份工具链记录，见「工具链记录」）、一个平台相关的进程限制测试（Windows 上跳过 POSIX rlimit 测试，其他平台跳过 Windows 作业对象测试）、可选的拒用词表检查（只有设置了 `RSI_LEAN_DENY_FILE` 才运行，见「安全」），以及 torch 后端的 18 个测试，它们需要可选库，其中一些还需要 `RSI_PHYSICAL_DEVICE_TESTS=1`、一台设备和一个模型固定文件（见「torch 后端的测试」）。账户无法创建符号链接时，模型固定文件的一个测试也被跳过，测试套件输出 `OK (skipped=22)`。有可用的工具链记录时，实时 Lean 测试会启动两个 Lean 进程，测试套件少跳过一个。 |
 | 2 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set fixed --repeat 2` | 10 秒 | 8 次运行：A0–A3 各重复两次，每次约 1 秒。对每个臂比较第 0 次与第 1 次重复的记录哈希。 |
 | 3 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set alt --repeat 2` | 10 秒 | 同上，换用第二套种子。 |
 | 4 | `python -X utf8 -B -m rsi replay runs/A3-fixed-77365ff40b4f-r0` | 0.6 秒 | 从日志重建这次运行，检查不变量 I1–I12，并重算哈希。 |
@@ -401,6 +401,10 @@ python -m pip install -e ".[torch]"
 ```
 
 该依赖组列出 torch 2、transformers 5、tokenizers 0 和 safetensors 0，即适配器支持的主版本；其他主版本会被拒绝（`stack_unsupported`）。它不带设备构建标记。运行时不下载任何东西：模型目录在本地，离线变量在第一次导入之前设置，并且当 hub 库不报告离线模式时后端拒绝启动。用 `physical pin` 写出固定文件（或把 `configs/model.example.json` 复制为 `configs/model.local.json` 并填写）。
+
+### 比较评分器与路由器的选择
+
+在生成物理会话的代码版本中运行 `python -X utf8 -B examples/router_agreement.py SESSION`。JSON 报告对每个已评分的请求只计一次，分别统计单选和多选。菜单同时提供基础动作和宏时，报告会统计评分器和路由器各选了多少次宏，以及评分器选中的基础动作有多少次与某个候选宏的开头具有相同的动作和参数。这些选择来自冻结轨迹。要判断单独执行第一步是否会改变最终证明，还需要让路由器实际执行后续步骤。
 
 ### torch 后端的测试
 

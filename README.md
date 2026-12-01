@@ -216,7 +216,7 @@ run; it varies by machine and Python version.
 
 | # | command | time (order of magnitude; varies by machine) | what it does |
 |---|---|---|---|
-| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | minutes | 698 tests; prints `OK (skipped=21)`. The skips are the live Lean test, which needs a toolchain record (see "The toolchain record"); one platform-specific process-limit test (the POSIX rlimit test on Windows, the Windows job-object test elsewhere); the optional deny-list check, which runs only when `RSI_LEAN_DENY_FILE` is set (see "Safety"); and 18 tests of the torch backend, which need the optional libraries, and some of them `RSI_PHYSICAL_DEVICE_TESTS=1`, a device and a model pin (see "Tests of the torch backend"). Where the account cannot create symbolic links, one test of the model pin is skipped too, and the suite prints `OK (skipped=22)`. With a usable toolchain record the live test starts two Lean processes, and the suite prints one skip fewer. |
+| 1 | `python -X utf8 -B -m unittest discover -s tests -t .` | minutes | Runs the full suite; a standard run prints `OK (skipped=21)`. The skips are the live Lean test, which needs a toolchain record (see "The toolchain record"); one platform-specific process-limit test (the POSIX rlimit test on Windows, the Windows job-object test elsewhere); the optional deny-list check, which runs only when `RSI_LEAN_DENY_FILE` is set (see "Safety"); and 18 tests of the torch backend, which need the optional libraries, and some of them `RSI_PHYSICAL_DEVICE_TESTS=1`, a device and a model pin (see "Tests of the torch backend"). Where the account cannot create symbolic links, one test of the model pin is skipped too, and the suite prints `OK (skipped=22)`. With a usable toolchain record the live test starts two Lean processes, and the suite prints one skip fewer. |
 | 2 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set fixed --repeat 2` | 10 s | 8 runs: A0-A3, two repeats each, about 1 s per run. It compares the record hashes of repeat 0 and repeat 1 for every arm. |
 | 3 | `python -X utf8 -B -m rsi run-arm --config configs/stage1.json --arm all --seed-set alt --repeat 2` | 10 s | The same with the second seed set. |
 | 4 | `python -X utf8 -B -m rsi replay runs/A3-fixed-77365ff40b4f-r0` | 0.6 s | Rebuilds the run from its logs, checks invariants I1-I12 and recomputes the hashes. |
@@ -900,6 +900,10 @@ variables are set before the first import, and the backend refuses to
 start when the hub library does not report offline mode. Write the pin
 with `physical pin` (or copy `configs/model.example.json` to
 `configs/model.local.json` and fill it in).
+
+### Comparing scorer and router choices
+
+Run `python -X utf8 -B examples/router_agreement.py SESSION` in the checkout that produced the physical session. The JSON report counts each scored request once across layouts. It separates forced choices from multi-option decisions. When a menu offers both a base action and a macro, it reports how often each selector chose a macro and how often the scorer chose a base action that starts an offered macro with the same arguments. These are choices on a frozen trace. To learn whether selecting the first step leads to a different proof, the router must execute the continuation.
 
 ### Tests of the torch backend
 
