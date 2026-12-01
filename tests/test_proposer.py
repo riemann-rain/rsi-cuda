@@ -279,6 +279,53 @@ class Gate(unittest.TestCase):
                       env_fingerprint=ENV)
 
 
+class SourceReasons(unittest.TestCase):
+    def setUp(self):
+        self.cfg = config()
+        self.cfg["proposer"]["reason_by_source"] = {
+            "src_a": "translation_kernel", "src_b": "translation_kernel",
+            "src_swap": "product_symmetry"}
+        self.pr = P.MacroProposer(MENU, self.cfg, ENV, binder=fake_binder)
+        self.gate = P.MacroGate(self.cfg)
+        self.translations = affine_and_piles()
+
+    def decide(self, cand, traces):
+        dev = view(task_id="syn_dev", statement=PILES_STATEMENT, features=("has_iterate",))
+        jobs = self.gate.plan_jobs(cand, [(t.view, t.source_group) for t in traces],
+                                   [dev], self.pr)
+        return self.gate.decide(cand, [(j, gate_cert(j.task_id)) for j in jobs])
+
+    def test_equivalent_train_passes_do_not_supply_two_reasons(self):
+        self.assertEqual(self.pr.propose(self.translations, now_ns=0), [])
+        # Supply the raw baseline candidate to exercise admission independently.
+        cand, = proposer().propose(self.translations, now_ns=0)
+        dec = self.decide(cand, self.translations)
+        self.assertEqual(dec.reason_code, "train_sources_below_min")
+        self.assertEqual(dec.summary["train_pass"], 2)
+        self.assertEqual(dec.summary["independent_train_pass_sources"], 1)
+        self.assertEqual(dec.summary["dev_pass"], 1)
+
+    def test_translation_and_product_symmetry_survive_both_thresholds(self):
+        # The swap preserves xy by commutativity. It fixes (0,0) and moves (1,0),
+        # whereas a translation fixing (0,0) is the identity.
+        swap = trace("syn_swap", "q=prod;Q=fun p => p.1 * p.2;T=Int x Int;"
+                     "f=fun p => (p.2, p.1);x=(5, 7);unfold=dsimp only;tac=ring",
+                     INV3, source="src_swap")
+        traces = [self.translations[0], swap]
+        cand, = self.pr.propose(traces, now_ns=0)
+        self.assertEqual(cand.source_groups, ("src_a", "src_swap"))
+        self.assertEqual(set(cand.parent_trace_ids), {t.trace_id for t in traces})
+        dec = self.decide(cand, traces)
+        self.assertTrue(dec.admitted)
+        self.assertEqual(dec.summary["independent_train_pass_sources"], 2)
+
+    def test_unreviewed_source_cannot_satisfy_independence(self):
+        del self.cfg["proposer"]["reason_by_source"]["src_b"]
+        pr = P.MacroProposer(MENU, self.cfg, ENV, binder=fake_binder)
+        with self.assertRaisesRegex(ValueError, "unmapped train source"):
+            pr.propose(self.translations, now_ns=0)
+
+
 class MacroUseSummary(unittest.TestCase):
     """T16 input: a one-off extraction is never reported as cross-task learning."""
 
