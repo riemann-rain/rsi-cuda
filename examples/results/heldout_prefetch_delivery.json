@@ -1,0 +1,388 @@
+{
+  "input_digest": "5d297339ff6149e3202a64cce97e699c870cd5426fecd4bf73adf9074bbc2d83",
+  "window": {
+    "prefix_sha256": "7a53cdf295a7af51105abab97709ad71e73e1a3098502e70b4ea66fbcd61e3dc",
+    "macro_id": "mac-680c167421c837e14eb2bf83",
+    "publication_ns": 928760000,
+    "arrival_ns": 9400000000,
+    "measured_joint_prefetch_ns": 8329021280,
+    "dedicated_worker_slack_ns": 142218720,
+    "longest_shared_idle_interval_ns": [
+      2514414000,
+      4500000000
+    ],
+    "longest_shared_idle_ns": 1985586000,
+    "total_shared_idle_ns": 6639086000
+  },
+  "history": [
+    {
+      "version": 0,
+      "at_ns": 0,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "50560655055a6ff946d75d7b3bb7bb1925335527c99e8f47b9189dfb11f3364c",
+      "macro_ids": [],
+      "trigger": "sequence_start"
+    },
+    {
+      "version": 1,
+      "at_ns": 62300000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "50560655055a6ff946d75d7b3bb7bb1925335527c99e8f47b9189dfb11f3364c",
+      "macro_ids": [],
+      "trigger": null
+    },
+    {
+      "version": 2,
+      "at_ns": 495460000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "50560655055a6ff946d75d7b3bb7bb1925335527c99e8f47b9189dfb11f3364c",
+      "macro_ids": [],
+      "trigger": null
+    },
+    {
+      "version": 3,
+      "at_ns": 873760000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "50560655055a6ff946d75d7b3bb7bb1925335527c99e8f47b9189dfb11f3364c",
+      "macro_ids": [],
+      "trigger": null
+    },
+    {
+      "version": 4,
+      "at_ns": 928760000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": "library_change"
+    },
+    {
+      "version": 5,
+      "at_ns": 1163940000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 6,
+      "at_ns": 1455000000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 7,
+      "at_ns": 1950170000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 8,
+      "at_ns": 1995620000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 9,
+      "at_ns": 2193988000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 10,
+      "at_ns": 2376644000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 11,
+      "at_ns": 4575316000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 12,
+      "at_ns": 5390340000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 13,
+      "at_ns": 5595010000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 14,
+      "at_ns": 5932644000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 15,
+      "at_ns": 6332350000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 16,
+      "at_ns": 7156960000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 17,
+      "at_ns": 7507280000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 18,
+      "at_ns": 7855260000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 19,
+      "at_ns": 8231900000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 20,
+      "at_ns": 8931950000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    },
+    {
+      "version": 21,
+      "at_ns": 9208712000,
+      "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+      "lib_key": "f2ccd75ed097ad4e453ee403d3bae123e16de7c74dd973cb54667f5564c81f47",
+      "macro_ids": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "trigger": null
+    }
+  ],
+  "cases": {
+    "dedicated": {
+      "available_ns": 8471240000,
+      "layout": "B1",
+      "schedule": {
+        "added_first_score_ns": 11363192642,
+        "first_request": {
+          "decision_id": "dec-a35f522e916798a6a690b5c0",
+          "submitted_ns": 9400000000
+        },
+        "requests": 1,
+        "first_choice": null,
+        "first_choice_after_ns": null,
+        "score_slot_ns": 280000000,
+        "status_at_deadline": "running",
+        "free_slots_after_stop": [
+          {
+            "at_ns": 9680000000,
+            "free_slots": 1
+          }
+        ],
+        "choices": 0,
+        "completed": 0,
+        "applied": 0,
+        "artifacts": [],
+        "attempts": [
+          "timed_out"
+        ],
+        "outcome": "timed_out",
+        "closed_after_ns": 280000000
+      }
+    },
+    "shared": {
+      "available_ns": 1985586000,
+      "layout": "B0",
+      "schedule": {
+        "added_first_score_ns": 20568461333,
+        "first_request": {
+          "decision_id": "dec-a35f522e916798a6a690b5c0",
+          "submitted_ns": 9400000000
+        },
+        "requests": 1,
+        "first_choice": null,
+        "first_choice_after_ns": null,
+        "score_slot_ns": 280000000,
+        "status_at_deadline": "running",
+        "free_slots_after_stop": [
+          {
+            "at_ns": 9680000000,
+            "free_slots": 1
+          }
+        ],
+        "choices": 0,
+        "completed": 0,
+        "applied": 0,
+        "artifacts": [],
+        "attempts": [
+          "timed_out"
+        ],
+        "outcome": "timed_out",
+        "closed_after_ns": 280000000
+      }
+    },
+    "exact_fit": {
+      "available_ns": 8329021280,
+      "layout": "B1",
+      "schedule": {
+        "added_first_score_ns": 11363192642,
+        "first_request": {
+          "decision_id": "dec-a35f522e916798a6a690b5c0",
+          "submitted_ns": 9400000000
+        },
+        "requests": 1,
+        "first_choice": null,
+        "first_choice_after_ns": null,
+        "score_slot_ns": 280000000,
+        "status_at_deadline": "running",
+        "free_slots_after_stop": [
+          {
+            "at_ns": 9680000000,
+            "free_slots": 1
+          }
+        ],
+        "choices": 0,
+        "completed": 0,
+        "applied": 0,
+        "artifacts": [],
+        "attempts": [
+          "timed_out"
+        ],
+        "outcome": "timed_out",
+        "closed_after_ns": 280000000
+      }
+    },
+    "short_one_ns": {
+      "available_ns": 8329021279,
+      "layout": "B0",
+      "schedule": {
+        "added_first_score_ns": 20568461333,
+        "first_request": {
+          "decision_id": "dec-a35f522e916798a6a690b5c0",
+          "submitted_ns": 9400000000
+        },
+        "requests": 1,
+        "first_choice": null,
+        "first_choice_after_ns": null,
+        "score_slot_ns": 280000000,
+        "status_at_deadline": "running",
+        "free_slots_after_stop": [
+          {
+            "at_ns": 9680000000,
+            "free_slots": 1
+          }
+        ],
+        "choices": 0,
+        "completed": 0,
+        "applied": 0,
+        "artifacts": [],
+        "attempts": [
+          "timed_out"
+        ],
+        "outcome": "timed_out",
+        "closed_after_ns": 280000000
+      }
+    },
+    "stale_key": {
+      "available_ns": 8471240000,
+      "layout": "B0",
+      "schedule": {
+        "added_first_score_ns": 20568461333,
+        "first_request": {
+          "decision_id": "dec-a35f522e916798a6a690b5c0",
+          "submitted_ns": 9400000000
+        },
+        "requests": 1,
+        "first_choice": null,
+        "first_choice_after_ns": null,
+        "score_slot_ns": 280000000,
+        "status_at_deadline": "running",
+        "free_slots_after_stop": [
+          {
+            "at_ns": 9680000000,
+            "free_slots": 1
+          }
+        ],
+        "choices": 0,
+        "completed": 0,
+        "applied": 0,
+        "artifacts": [],
+        "attempts": [
+          "timed_out"
+        ],
+        "outcome": "timed_out",
+        "closed_after_ns": 280000000
+      }
+    }
+  }
+}
