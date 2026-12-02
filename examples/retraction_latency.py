@@ -17,7 +17,7 @@ ARCHIVE = Path(__file__).resolve().parent / "results/heldout_qwen_cpu.zip"
 SHA256 = "2ccc213c5e10f8624e5483407921607796201da375673dc0975aeb450def10d6"
 
 
-def scenario(root, archived, delay):
+def scenario(root, archived, delay, *, masked=True):
     pair.prepare(root)
     pair.add_task(root / "fixtures", 1)
     config = root / "configs/independent_train.json"
@@ -80,7 +80,7 @@ def scenario(root, archived, delay):
                 self._launch_first(att, choice, planning)
 
     with patch.object(replay, "Simulator", Timed), patch.object(router.GrowLibraryRouter, "choose", recorded_choice):
-        arm = pair.run(root, config, masked=True)
+        arm = pair.run(root, config, masked=masked)
     for field in ("prefix_sha256", "arrival", "library"):
         if arm[field] != archived[field]:
             raise ValueError(f"changed initial condition: {field}")

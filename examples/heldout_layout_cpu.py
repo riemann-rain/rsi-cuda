@@ -36,11 +36,7 @@ def cell(engine, label, request, deps, menu):
         runner.release()
 
 
-def measure(root, pin, tokenizer):
-    request, deps, report = reconstruct(tokenizer)
-    with ZipFile(ARCHIVE) as z:
-        archived = json.loads(z.read("model.json"))
-        arm = json.loads(z.read("pair.json"))["masked"]
+def measure_cells(root, pin, request, deps, report, archived):
     cfg = physical.load_physical_config(ROOT / "configs/physical.json")
     model = backend.make_backend("torch", device="cpu", model_config=pin, repo_root=ROOT,
                                  execution=cfg["execution"], budget=cfg["budget"], toy=cfg["toy"])
@@ -59,6 +55,15 @@ def measure(root, pin, tokenizer):
     if not closed["model_files_unchanged"]:
         raise ValueError("model files changed during measurement")
 
+    return rows
+
+
+def measure(root, pin, tokenizer):
+    request, deps, report = reconstruct(tokenizer)
+    with ZipFile(ARCHIVE) as z:
+        archived = json.loads(z.read("model.json"))
+        arm = json.loads(z.read("pair.json"))["masked"]
+    rows = measure_cells(root, pin, request, deps, report, archived)
     for row in rows:
         row["matches_B0_bits"] = row["bits"] == rows[0]["bits"]
         row["matches_reference_bits"] = row["bits_sha256"] == report["reference_bits_digest"]
