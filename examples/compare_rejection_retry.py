@@ -6,6 +6,7 @@ from pathlib import Path
 
 from examples.heldout_retraction.pair import read_jsonl
 from rsi import replay
+from examples.native_verification_reuse import audit
 
 
 def load(root):
@@ -30,7 +31,7 @@ def collect(rows, cohort):
                         retry_planning_ns=sum(a["planning_ns"] for a in retries))
 
 
-def compare(control, intervention):
+def compare(control, intervention, *, original=None):
     old, new = load(control), load(intervention)
     def training(rows):
         return [f for f in rows["feedback"] if f["writeback"]]
@@ -40,7 +41,8 @@ def compare(control, intervention):
         return [r for r in rows["library"] if r["record_type"] != "index_version"]
     if learned(old) != learned(new):
         raise ValueError("trained library changed")
-    cohort = {(f["seq_id"], f["task_id"]) for f in old["feedback"] if
+    reference = load(original) if original is not None else old
+    cohort = {(f["seq_id"], f["task_id"]) for f in reference["feedback"] if
               f["status"] == "kernel_reject" and f["service_ns"] == 0 and not f["writeback"]}
     before, totals_old = collect(old, cohort)
     after, totals_new = collect(new, cohort)
@@ -59,10 +61,15 @@ def compare(control, intervention):
             continue
         key = change["sequence"], change["task"]
         for name, rows in (("before", old), ("after", new)):
-            att = next(a for a in reversed(rows["attempts"]) if (a["seq_id"], a["task_id"]) == key and a["artifact_hash"])
+            att = next(a for a in reversed(rows["attempts"]) if (a["seq_id"], a["task_id"]) == key)
+            if att["artifact_hash"] is None:
+                change[name + "_proof"] = None
+                continue
             art = next(x for x in rows["artifacts"] if x["artifact_hash"] == att["artifact_hash"])
             change[name + "_proof"] = dict(attempt=att["attempt_id"], steps=art["steps"], artifact=att["artifact_hash"])
-    masked = [d for d in new["decisions"] if "prior_bound_rejection" in d["excluded"].values()]
+    reason = "unchanged_goal_rejection" if original is not None else "prior_bound_rejection"
+    masked = [d for d in new["decisions"] if reason in d["excluded"].values()]
+    observed_steps = json.loads((intervention / "retry_steps.json").read_text()) if original is not None else []
     firsts = []
     for seq in sorted({d["seq_id"] for d in masked}):
         d = next(d for d in masked if d["seq_id"] == seq)
@@ -77,19 +84,34 @@ def compare(control, intervention):
             paths.append(dict(first=decisions[i]["chosen"], choices=[x["chosen"] for x in decisions
                               if x["attempt_id"] == d["attempt_id"]], applied=art["steps"] if art else None,
                               artifact=a["artifact_hash"], status=a["status"]))
+        if original is not None:
+            paths[1]["completed_steps"] = [s for s in observed_steps if s["attempt"] == d["attempt_id"]]
         if prefixes[0] != prefixes[1]:
             raise ValueError("decisions already differ before first exclusion")
         firsts.append(dict(sequence=seq, task=d["task_id"], decision=d["decision_id"], prefix_decisions=len(prefixes[0]),
                            before=paths[0], after=paths[1]))
-    return dict(baseline=totals_old, intervention=totals_new, filtered_decisions=len(masked),
+    report = dict(baseline=totals_old, intervention=totals_new, filtered_decisions=len(masked),
                 empty_menu=sum(not d["menu"] for d in masked), first_divergences=firsts,
                 changed_deliveries=changes, changed_outside_cohort=sum(
                     (c["sequence"], c["task"]) not in cohort for c in changes))
+    if original is not None:
+        _, report["original"] = collect(reference, cohort)
+        report["cohort_size"] = len(cohort)
+        report["empty_choices"] = dict(Counter(d["chosen"] for d in masked if not d["menu"]))
+        for label, rows in (("original", reference), ("baseline", old), ("intervention", new)):
+            # Distinguish shared completed jobs from repeated attempt feedback.
+            root = {"original": original, "baseline": control, "intervention": intervention}[label]
+            jobs = audit(root)
+            report[label]["deliveries_by_verdict_and_reuse"] = jobs["deliveries"]
+            report[label]["stop_choices"] = dict(Counter(d["reason_code"] for d in rows["decisions"]
+                                                         if d["chosen"] == "STOP"))
+    return report
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("baseline", type=Path)
     p.add_argument("intervention", type=Path)
+    p.add_argument("--original", type=Path, help="use the original #38 cohort to compare #42 against #44")
     args = p.parse_args()
-    print(json.dumps({a: compare(args.baseline/a, args.intervention/a) for a in ("A2", "A3")}, indent=2))
+    print(json.dumps({a: compare(args.baseline/a, args.intervention/a, original=args.original/a if args.original else None) for a in ("A2", "A3")}, indent=2))

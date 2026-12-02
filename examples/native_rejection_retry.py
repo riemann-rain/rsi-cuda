@@ -1,6 +1,6 @@
 """Run the preregistered task-local rejection filter before native A2/A3 selection."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from functools import partial
 import json
 from pathlib import Path
@@ -12,7 +12,13 @@ from rsi import replay, schema
 
 
 def prior_rejection(sim, ctx, option):
-    if ctx.step_index or ctx.view.phase != "eval" or option.macro is not None or len(option.steps) != 1:
+    if ctx.step_index:
+        return None
+    return matched_base_rejection(sim, ctx, option)
+
+
+def matched_base_rejection(sim, ctx, option):
+    if ctx.view.phase != "eval" or option.macro is not None or len(option.steps) != 1:
         return None
     # Predict only the identity of this bound one-step candidate, without
     # executing it or looking up any future result of the current attempt.
@@ -37,12 +43,19 @@ def prior_rejection(sim, ctx, option):
     return prior
 
 
+def unchanged(sim, task, att):
+    return (att.state == sim._graph(task.task_id).start and not att.applied
+            and att.used_macro_id is None)
+
+
 @contextmanager
-def filtered_retries():
+def filtered_retries(*, later=False):
     decide = replay.Simulator._decide
 
     def filter_decision(sim, task, att):
-        if att.decision_ids or task.arrival.phase != "eval" or att.attempt_no < 2:
+        if task.arrival.phase != "eval" or att.attempt_no < 2:
+            return decide(sim, task, att)
+        if att.decision_ids and not (later and unchanged(sim, task, att)):
             return decide(sim, task, att)
         original = sim.router._options
 
@@ -50,11 +63,11 @@ def filtered_retries():
             menu, excluded, evidence = original(ctx)
             keep = []
             for option in menu:
-                prior = prior_rejection(sim, ctx, option)
+                prior = matched_base_rejection(sim, ctx, option)
                 if prior is None:
                     keep.append(option)
                 else:
-                    excluded[option.option_id] = "prior_bound_rejection"
+                    excluded[option.option_id] = "unchanged_goal_rejection" if ctx.step_index else "prior_bound_rejection"
                     evidence.append(prior.event_id)
             return keep, excluded, evidence
 
@@ -65,15 +78,36 @@ def filtered_retries():
         yield
 
 
-def run(root, archive, baseline):
+@contextmanager
+def record_retry_steps(rows):
+    complete = replay.Simulator._on_segment
+
+    def observe(sim, attempt_id, token):
+        att = sim.sq.attempts[attempt_id]
+        if (att.attempt_no > 1 and att.token == token and att.status == "running" and not att.stop_pending
+                and sim.sq.tasks[att.task_id].arrival.phase == "eval"):
+            for step, outcome, before in att.segment:
+                rows.append(dict(sequence=sim.sq.seq_id, task=att.task_id, attempt=attempt_id,
+                                 decision=att.decision_ids[-1], step=step.to_dict(), at_ns=sim.sq.now,
+                                 before=before, after=outcome.kind, applied=outcome.applied))
+        return complete(sim, attempt_id, token)
+
+    with patch.object(replay.Simulator, "_on_segment", observe):
+        yield
+
+
+def run(root, archive, baseline, *, later=False):
     root.mkdir(parents=True, exist_ok=False)
     records = queue.audit(archive)["records"]
     result = {}
     for arm, filename in (("A2", "heldout_a2_cpu.json"), ("A3", "heldout_available_cpu.json")):
         measured = json.loads(queue.race.ARCHIVE.with_name(filename).read_text())
-        with late.extended_window(), filtered_retries(), patch.object(
+        steps = []
+        with record_retry_steps(steps) if later else nullcontext(), late.extended_window(), filtered_retries(later=later), patch.object(
                 queue.race, "match", partial(queue.race.match, paired_baseline=baseline / arm)):
             result[arm] = queue.run(root / arm, archive, arm, measured, records, queue.race.CUTOFF_NS, "historical")
+        if later:
+            queue.save(root / arm / "retry_steps.json", steps)
     queue.save(root / "report.json", result)
 
 
@@ -82,5 +116,6 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("archive", type=Path)
     parser.add_argument("baseline", type=Path)
+    parser.add_argument("--unchanged-goal", action="store_true", help="also filter eligible later retry decisions")
     args = parser.parse_args()
-    run(args.root.resolve(), args.archive, args.baseline)
+    run(args.root.resolve(), args.archive, args.baseline, later=args.unchanged_goal)
