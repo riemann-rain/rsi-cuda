@@ -54,6 +54,7 @@ on:
       - "rsi/**"
       - "examples/dev_product/**"
       - "examples/independent_train/**"
+      - "examples/heldout_retraction/**"
       - ".github/scripts/**"
       - ".github/workflows/lean.yml"
 
@@ -144,6 +145,16 @@ jobs:
         run: |
           $PY -m examples.independent_train.lean_gate --toolchain "$RUNNER_TEMP/dev-product-toolchain.json" \
             --out "$RUNNER_TEMP/lean-report/independent-train"
+
+      - name: Check the preregistered held-out pair and its falsifier
+        run: |
+          pair="$RUNNER_TEMP/heldout-pair"
+          out="$RUNNER_TEMP/lean-report/heldout-retraction"
+          $PY -m examples.heldout_retraction.pair "$pair"
+          $PY -m examples.heldout_retraction.check --pair "$pair" --out "$out" \
+            --gate "$RUNNER_TEMP/lean-report/independent-train/report.json" \
+            --toolchain "$RUNNER_TEMP/dev-product-toolchain.json"
+          cp "$pair/pair.json" "$out/pair.json"
 
       - name: Compile every hidden reference file directly (lake env lean, two at a time)
         # Also after a failure of the step above: a file that compiles here but
