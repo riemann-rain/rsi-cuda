@@ -15,14 +15,16 @@ from rsi import physical, theorem, workload
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def reconstruct(tokenizer_path):
+def reconstruct(tokenizer_path, arm_name="masked"):
+    if arm_name not in ("masked", "available"):
+        raise ValueError("unknown archived arm")
     from tokenizers import Tokenizer
 
     if hashlib.sha256(ARCHIVE.read_bytes()).hexdigest() != SHA256:
         raise ValueError("wrong held-out evidence archive")
     with ZipFile(ARCHIVE) as z, TemporaryDirectory() as tmp:
         model = json.loads(z.read("model.json"))["model"]
-        arm = json.loads(z.read("pair.json"))["masked"]
+        arm = json.loads(z.read("pair.json"))[arm_name]
         tokenizer_bytes = tokenizer_path.read_bytes()
         if hashlib.sha256(tokenizer_bytes).hexdigest() != model["tokenizer_sha256"]:
             raise ValueError("tokenizer differs from the recorded model")
@@ -50,9 +52,9 @@ def reconstruct(tokenizer_path):
         limits = physical.load_physical_config(ROOT / "configs/physical.json")["workload"]
         req, deps, digest = request_inputs(encoder, limits, menu, store.spec(TARGET), ctx, options,
                                            decision["decision_id"])
-    if digest != score["input_digest"]:
+    if (arm_name == "masked" or score["input_digest"] is not None) and digest != score["input_digest"]:
         raise ValueError("reconstructed token IDs differ from the archived request")
-    return req, deps, dict(input_digest=digest, request_id=req.request_id, env_tokens=len(deps[req.env_key].ids),
+    return req, deps, dict(input_digest=digest, historical_input_digest=score["input_digest"], request_id=req.request_id, env_tokens=len(deps[req.env_key].ids),
                            library_tokens=len(deps[req.lib_key].ids), task_tokens=len(req.task_ids),
                            candidate_tokens=[len(ids) for ids in req.candidate_ids], menu=score["menu"],
                            reference_bits_digest=score["bits_digest"], reference_winner=score["chosen"])
@@ -61,5 +63,7 @@ def reconstruct(tokenizer_path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tokenizer", type=Path)
-    _, _, report = reconstruct(parser.parse_args().tokenizer)
+    parser.add_argument("--arm", choices=("masked", "available"), default="masked")
+    args = parser.parse_args()
+    _, _, report = reconstruct(args.tokenizer, args.arm)
     print(json.dumps(report, indent=2))
