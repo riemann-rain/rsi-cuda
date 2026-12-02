@@ -7,7 +7,7 @@ from pathlib import Path
 from examples.heldout_retraction.pair import SEQ, TARGET, read_jsonl
 
 
-def audit(root):
+def audit(root, *, deliveries=None):
     pair, = json.loads((root / "pair.json").read_text()).values()
     run = root / pair["run"]
     def rows(name):
@@ -66,7 +66,9 @@ def audit(root):
         cert = certs[ck]
         start, finish = starts[key], finished[key]
         task = arrivals[seq, f["task_id"]]
-        if (not (att["artifact_hash"] == cert["artifact_hash"] == start["artifact_hash"])
+        if (finish["verdict"] != cert["kernel_verdict"]
+                or {"proved": "accept", "kernel_reject": "reject", "infra_error": "infra_error"}.get(f["status"]) != cert["kernel_verdict"]
+                or not (att["artifact_hash"] == cert["artifact_hash"] == start["artifact_hash"])
                 or not (att["task_id"] == cert["task_id"] == f["task_id"])
                 or att["certificate_id"] != f["evidence_id"]
                 or task["theorem_fingerprint"] != cert["theorem_fingerprint"]
@@ -85,6 +87,8 @@ def audit(root):
         counts[label] += 1
         if (seq, f["task_id"]) == (SEQ, TARGET):
             target[label] += 1
+        if deliveries is not None:
+            deliveries[seq, aid] = dict(kind=kind, feedback=f, validation=key[1], reason=cert["reason_code"])
         delivered.add(key)
         examples.setdefault(label, dict(validation=key[1], feedback=f["event_id"], task=f["task_id"],
                                         attempt=aid, certificate=f["evidence_id"], sequence=seq))
