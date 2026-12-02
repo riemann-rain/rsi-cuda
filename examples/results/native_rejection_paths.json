@@ -1,0 +1,596 @@
+{
+  "A2": {
+    "arrivals": 12,
+    "reused_deliveries": 60,
+    "retry_prover_service_ns": 219060000,
+    "retry_verifier_service_ns": 0,
+    "final_outcomes": {
+      "kernel_reject": 12
+    },
+    "unique_tasks": 6,
+    "source_group_counts": {
+      "src_zmod_power": 50,
+      "src_residue_table": 10
+    },
+    "distinct_rejected_artifacts": 6,
+    "paths": [
+      {
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "source": "src_zmod_power",
+        "outcome": "kernel_reject",
+        "attempts": [
+          {
+            "attempt": "att-d9125ba814df8c863b6ce948",
+            "number": 1,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-a1659336f11a3af74783279a",
+                "chosen": "frob_close",
+                "binding": {
+                  "p": 24
+                },
+                "at_ns": 7100000000
+              },
+              {
+                "id": "dec-e3965980b92f6ce15e2f258b",
+                "chosen": "induction_simp",
+                "binding": {},
+                "at_ns": 7103720000
+              },
+              {
+                "id": "dec-a9b7ec2815a063c4a9cb464f",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7107470000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 10350000,
+            "kind": "original",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-347cd9f01d3f997fb6ac153f",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7117250000,
+            "verifier_service_ns": 6000000,
+            "validation": "val-49504df64492d2caaa1c13a4"
+          },
+          {
+            "attempt": "att-d1fa3a0f83bfa95cc4b87644",
+            "number": 2,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-51f62cddcea130680caa1537",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7117250000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 3480000,
+            "kind": "completed_reuse",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-5077c5fb85a4fb5f18756eb8",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7121030000,
+            "verifier_service_ns": 0,
+            "validation": "val-49504df64492d2caaa1c13a4"
+          },
+          {
+            "attempt": "att-1e807a8b076d9fa3002ca679",
+            "number": 3,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-ea1a726e12fdce9d800e7a51",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7121030000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 3120000,
+            "kind": "completed_reuse",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-a450ed1602d01ffa5db86134",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7124450000,
+            "verifier_service_ns": 0,
+            "validation": "val-49504df64492d2caaa1c13a4"
+          },
+          {
+            "attempt": "att-2b8dfdbd9d306a8646de4397",
+            "number": 4,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-cba5bcb5041610229952db22",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7124450000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 3300000,
+            "kind": "completed_reuse",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-b0d75c6d637b132e0deccf64",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7128050000,
+            "verifier_service_ns": 0,
+            "validation": "val-49504df64492d2caaa1c13a4"
+          },
+          {
+            "attempt": "att-8c543be2887bc777b15750fe",
+            "number": 5,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-a8d071dd5ab64a15692e7ba0",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7128050000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 3210000,
+            "kind": "completed_reuse",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-fcf271a443f018b1785bf7bb",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7131560000,
+            "verifier_service_ns": 0,
+            "validation": "val-49504df64492d2caaa1c13a4"
+          },
+          {
+            "attempt": "att-bbe962b26548c000c1451aad",
+            "number": 6,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-8616839515df495826e77ea8",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7131560000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 3120000,
+            "kind": "completed_reuse",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-6728dec53f403294cfa82fa8",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7134980000,
+            "verifier_service_ns": 0,
+            "validation": "val-49504df64492d2caaa1c13a4"
+          }
+        ]
+      }
+    ],
+    "accepted_control": {
+      "sequence": "seq_00",
+      "task": "diag_affine_01",
+      "source": "src_recurrence",
+      "outcome": "timely_checked",
+      "attempts": [
+        {
+          "attempt": "att-a6ee884e9be98e1bcd89dc24",
+          "number": 1,
+          "status": "proved",
+          "choices": [
+            {
+              "id": "dec-1503484a7d993ba5612cfb26",
+              "chosen": "inv_intro",
+              "binding": {
+                "Q": "fun y : \u2115 => y % 7",
+                "T": "\u2115",
+                "f": "fun y : \u2115 => y + 14",
+                "q": "mod"
+              },
+              "at_ns": 8800000000
+            },
+            {
+              "id": "dec-7bf97673c6ea6503fe9b948e",
+              "chosen": "inv_step",
+              "binding": {
+                "tac": "omega",
+                "unfold": "dsimp only"
+              },
+              "at_ns": 8808300000
+            },
+            {
+              "id": "dec-34b928422dbd957b75b6670a",
+              "chosen": "inv_conclude",
+              "binding": {
+                "Q": "fun y : \u2115 => y % 7",
+                "f": "fun y : \u2115 => y + 14",
+                "x": "x"
+              },
+              "at_ns": 8816760000
+            }
+          ],
+          "applied_steps": [
+            {
+              "action_id": "inv_intro",
+              "binding": {
+                "Q": "fun y : \u2115 => y % 7",
+                "T": "\u2115",
+                "f": "fun y : \u2115 => y + 14",
+                "q": "mod"
+              },
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            {
+              "action_id": "inv_step",
+              "binding": {
+                "tac": "omega",
+                "unfold": "dsimp only"
+              },
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            {
+              "action_id": "inv_conclude",
+              "binding": {
+                "Q": "fun y : \u2115 => y % 7",
+                "f": "fun y : \u2115 => y + 14",
+                "x": "x"
+              },
+              "macro_id": null,
+              "macro_step_index": null
+            }
+          ],
+          "artifact": "7bfe4f6377cbbc8790758d50688da890545cc5aed87af1e7af91165cd9f9b8b0",
+          "prover_service_ns": 23180000,
+          "kind": "original",
+          "reason": null,
+          "feedback": "fb-fd6180818555caefbccecf05",
+          "certificate": "cert-379764d8f6afddec990b5b3b",
+          "checked_ns": 8834080000,
+          "verifier_service_ns": 10000000,
+          "validation": "val-743f27dfb6868decf02d4f1b"
+        }
+      ]
+    }
+  },
+  "A3": {
+    "arrivals": 12,
+    "reused_deliveries": 60,
+    "retry_prover_service_ns": 219060000,
+    "retry_verifier_service_ns": 0,
+    "final_outcomes": {
+      "kernel_reject": 12
+    },
+    "unique_tasks": 6,
+    "source_group_counts": {
+      "src_zmod_power": 50,
+      "src_residue_table": 10
+    },
+    "distinct_rejected_artifacts": 6,
+    "paths": [
+      {
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "source": "src_zmod_power",
+        "outcome": "kernel_reject",
+        "attempts": [
+          {
+            "attempt": "att-a40f6a5e1d6208b96a27d247",
+            "number": 1,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-3b1a1158a14b71b2d57d9c11",
+                "chosen": "frob_close",
+                "binding": {
+                  "p": 24
+                },
+                "at_ns": 7100000000
+              },
+              {
+                "id": "dec-a82ad36e867b7072f1721600",
+                "chosen": "induction_simp",
+                "binding": {},
+                "at_ns": 7103920000
+              },
+              {
+                "id": "dec-8f3a44a6fa1255692e5d1065",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7107870000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 10350000,
+            "kind": "original",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-f77148f03c8b0c53ecd6f271",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7117850000,
+            "verifier_service_ns": 6000000,
+            "validation": "val-fbcd86579d37cd1f0b97cf33"
+          },
+          {
+            "attempt": "att-56bcef56528117a2d3f1e3bf",
+            "number": 2,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-5cd00567c321dd763ce37abb",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7117850000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 3480000,
+            "kind": "completed_reuse",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-e3537412f90947679e0110a9",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7121830000,
+            "verifier_service_ns": 0,
+            "validation": "val-fbcd86579d37cd1f0b97cf33"
+          },
+          {
+            "attempt": "att-d209d65cb9de624f2c58b926",
+            "number": 3,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-fe8f819d183975e92f20700d",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7121830000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 3120000,
+            "kind": "completed_reuse",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-91aba072bbf0bca04fadee1a",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7125450000,
+            "verifier_service_ns": 0,
+            "validation": "val-fbcd86579d37cd1f0b97cf33"
+          },
+          {
+            "attempt": "att-df5ed3baac9fe94f95b5bd12",
+            "number": 4,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-e50795af255273af757401ea",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7125450000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 3300000,
+            "kind": "completed_reuse",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-54175c1043768a743cee9f69",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7129250000,
+            "verifier_service_ns": 0,
+            "validation": "val-fbcd86579d37cd1f0b97cf33"
+          },
+          {
+            "attempt": "att-061efe5dbb9cc0ddfe5cf343",
+            "number": 5,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-08b1ffb278ed008759a3ef74",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7129250000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 3210000,
+            "kind": "completed_reuse",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-f48e4b3d4fe7250d6231c595",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7132960000,
+            "verifier_service_ns": 0,
+            "validation": "val-fbcd86579d37cd1f0b97cf33"
+          },
+          {
+            "attempt": "att-519f68fc4bac729285dbb576",
+            "number": 6,
+            "status": "kernel_reject",
+            "choices": [
+              {
+                "id": "dec-643f3f369fc7150f943f23b7",
+                "chosen": "native_decide_close",
+                "binding": {},
+                "at_ns": 7132960000
+              }
+            ],
+            "applied_steps": [
+              {
+                "action_id": "native_decide_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              }
+            ],
+            "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+            "prover_service_ns": 3120000,
+            "kind": "completed_reuse",
+            "reason": "forbidden_axiom",
+            "feedback": "fb-f40f29fa7939e1a1138561ce",
+            "certificate": "cert-14b5483815c4e78a1941d701",
+            "checked_ns": 7136580000,
+            "verifier_service_ns": 0,
+            "validation": "val-fbcd86579d37cd1f0b97cf33"
+          }
+        ]
+      }
+    ],
+    "accepted_control": {
+      "sequence": "seq_00",
+      "task": "diag_affine_01",
+      "source": "src_recurrence",
+      "outcome": "timely_checked",
+      "attempts": [
+        {
+          "attempt": "att-3bc9e20a02ec7bd2dfd60797",
+          "number": 1,
+          "status": "proved",
+          "choices": [
+            {
+              "id": "dec-79e85f20b610eaed4a5ef6fd",
+              "chosen": "mac-680c167421c837e14eb2bf83",
+              "binding": {
+                "Q": "fun y : \u2115 => y % 7",
+                "T": "\u2115",
+                "f": "fun y : \u2115 => y + 14",
+                "q": "mod",
+                "tac": "omega",
+                "unfold": "dsimp only",
+                "x": "x"
+              },
+              "at_ns": 8800000000
+            }
+          ],
+          "applied_steps": [
+            {
+              "action_id": "inv_intro",
+              "binding": {
+                "Q": "fun y : \u2115 => y % 7",
+                "T": "\u2115",
+                "f": "fun y : \u2115 => y + 14",
+                "q": "mod"
+              },
+              "macro_id": "mac-680c167421c837e14eb2bf83",
+              "macro_step_index": 0
+            },
+            {
+              "action_id": "inv_step",
+              "binding": {
+                "tac": "omega",
+                "unfold": "dsimp only"
+              },
+              "macro_id": "mac-680c167421c837e14eb2bf83",
+              "macro_step_index": 1
+            },
+            {
+              "action_id": "inv_conclude",
+              "binding": {
+                "Q": "fun y : \u2115 => y % 7",
+                "f": "fun y : \u2115 => y + 14",
+                "x": "x"
+              },
+              "macro_id": "mac-680c167421c837e14eb2bf83",
+              "macro_step_index": 2
+            }
+          ],
+          "artifact": "fee267522646ac47135559e65c5bdd78bcfa219c34b55be7e11a036ba2b0e203",
+          "prover_service_ns": 23180000,
+          "kind": "original",
+          "reason": null,
+          "feedback": "fb-2b381f6ecbe0499c96fcce5f",
+          "certificate": "cert-97ad21a7501e4df3e65a8eb7",
+          "checked_ns": 8834680000,
+          "verifier_service_ns": 10000000,
+          "validation": "val-475c74ed618ecef8411ccdb2"
+        }
+      ]
+    }
+  }
+}
