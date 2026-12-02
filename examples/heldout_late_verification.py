@@ -1,5 +1,6 @@
 """Observe the #36 target verification through slot release on a longer clock."""
 import argparse
+from contextlib import contextmanager
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -12,7 +13,8 @@ PAIRED_FIELDS = ("prefix_sha256", "policy", "choices", "atomic", "native_hash",
                  "scheduled_finish_ns", "at_deadline")
 
 
-def observe(root, archive, arm, measured, records, baseline):
+@contextmanager
+def extended_window():
     run_sequence = queue.replay.Simulator.run_sequence
 
     def longer_target(sim, seq_id, arrivals):
@@ -22,6 +24,11 @@ def observe(root, archive, arm, measured, records, baseline):
             return run_sequence(sim, seq_id, arrivals)
 
     with patch.object(queue.replay.Simulator, "run_sequence", longer_target):
+        yield
+
+
+def observe(root, archive, arm, measured, records, baseline):
+    with extended_window():
         row = queue.run(root, archive, arm, measured, records, queue.race.CUTOFF_NS, "historical")
     for key in PAIRED_FIELDS:
         if row[key] != baseline[key]:
