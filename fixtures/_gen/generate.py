@@ -522,7 +522,7 @@ def _json_text(obj: Any) -> str:
     return json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
 
 
-def build() -> Dict[str, str]:
+def build(tasks: Optional[List[Tuple[Any, ...]]] = None) -> Dict[str, str]:
     """Return {relative POSIX path: file text} for every generated file."""
     menu = ActionMenu(action_specs(), ACTIONS_VERSION)
     for aid in _HIDDEN_ONLY_STEPS:
@@ -531,7 +531,7 @@ def build() -> Dict[str, str]:
     catalog = []
     seen_ids = set()
     for (tid, split, family, source, template, op, vg, same, builder, args, graph,
-         hidden) in TASKS:
+         hidden) in (TASKS if tasks is None else tasks):
         assert tid not in seen_ids
         seen_ids.add(tid)
         decl, sig = builder(*args)
