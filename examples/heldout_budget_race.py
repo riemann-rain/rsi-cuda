@@ -88,7 +88,8 @@ def run_case(root, arm, request, score, delay, archive, cutoff=CUTOFF_NS):
                 prefix_sha256=data["prefix_sha256"], choices=[d["chosen"] for d in decisions],
                 certificates=[d["macro_certificate_id"] for d in decisions if d["used_macro_id"]],
                 atomic=data["atomic"], outcome=data["closed"]["outcome"],
-                delivery_after_ns=data["closed"]["closed_ns"]-data["arrival"]["arrival_ns"], artifacts=matches)
+                delivery_after_ns=(data["closed"]["c_ns"]-data["arrival"]["arrival_ns"]
+                                   if data["closed"]["c_ns"] is not None else None), artifacts=matches)
 
 
 def measure(root, archive):

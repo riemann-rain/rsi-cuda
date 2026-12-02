@@ -1,0 +1,1298 @@
+{
+  "A2": {
+    "immediate_fixture": {
+      "mode": "fixture",
+      "layout": "B1",
+      "cutoff_ns": 0,
+      "prefix_sha256": "39f7cfbb558ad86bc706229e7ee5e4862b33a7983aebcaffbf69a589385198dc",
+      "choices": [
+        "inv_intro",
+        "norm_num_close",
+        "inv_step",
+        "inv_conclude"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-b3b782a81d26538e784ff5ec",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-f0a17af2a08784273e6932a1",
+          "action": "norm_num_close",
+          "binding": {},
+          "before": "open_inv",
+          "after": "open_inv",
+          "applied": false
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-3c84bfdbdc41c0f2d13c8eba",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-8547a19962c4e69995e7d1a3",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "A2",
+          "attempt": 1,
+          "artifact_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": null
+        }
+      ],
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "outcome": "timely_checked",
+      "produced_ns": 29280000,
+      "started_ns": 29280000,
+      "at_deadline": "delivered",
+      "charged_ns": 10000000,
+      "scheduled_finish_ns": 39280000,
+      "finished_ns": 39280000,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-85b6ef3b87c1e2cccac1ca67"
+      ],
+      "cancelled_ns": null,
+      "released_ns": 39280000,
+      "queue_verdict": [
+        "accept"
+      ],
+      "certificate_ids": [
+        "cert-3fc69dc4df822c397c13abdd"
+      ],
+      "delivery_ns": 39280000,
+      "closed_ns": 39280000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 1,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "immediate_historical": {
+      "mode": "historical",
+      "layout": "B1",
+      "cutoff_ns": 0,
+      "prefix_sha256": "39f7cfbb558ad86bc706229e7ee5e4862b33a7983aebcaffbf69a589385198dc",
+      "choices": [
+        "inv_intro",
+        "norm_num_close",
+        "inv_step",
+        "inv_conclude"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-b3b782a81d26538e784ff5ec",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-f0a17af2a08784273e6932a1",
+          "action": "norm_num_close",
+          "binding": {},
+          "before": "open_inv",
+          "after": "open_inv",
+          "applied": false
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-3c84bfdbdc41c0f2d13c8eba",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-8547a19962c4e69995e7d1a3",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "A2",
+          "attempt": 1,
+          "artifact_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": null
+        }
+      ],
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "outcome": "pending",
+      "produced_ns": 29280000,
+      "started_ns": 29280000,
+      "at_deadline": "pending_verification",
+      "charged_ns": 4965114899,
+      "scheduled_finish_ns": 4994394899,
+      "finished_ns": null,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-85b6ef3b87c1e2cccac1ca67"
+      ],
+      "cancelled_ns": null,
+      "released_ns": null,
+      "queue_verdict": [],
+      "certificate_ids": [],
+      "delivery_ns": null,
+      "closed_ns": 1080000000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 0,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "fallback_fixture": {
+      "mode": "fixture",
+      "layout": "B1",
+      "cutoff_ns": 40000000,
+      "prefix_sha256": "39f7cfbb558ad86bc706229e7ee5e4862b33a7983aebcaffbf69a589385198dc",
+      "choices": [
+        "inv_intro",
+        "norm_num_close",
+        "inv_step",
+        "inv_conclude"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-b3b782a81d26538e784ff5ec",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-f0a17af2a08784273e6932a1",
+          "action": "norm_num_close",
+          "binding": {},
+          "before": "open_inv",
+          "after": "open_inv",
+          "applied": false
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-3c84bfdbdc41c0f2d13c8eba",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-8547a19962c4e69995e7d1a3",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "A2",
+          "attempt": 1,
+          "artifact_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": null
+        }
+      ],
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "outcome": "timely_checked",
+      "produced_ns": 69280000,
+      "started_ns": 69280000,
+      "at_deadline": "delivered",
+      "charged_ns": 10000000,
+      "scheduled_finish_ns": 79280000,
+      "finished_ns": 79280000,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-85b6ef3b87c1e2cccac1ca67"
+      ],
+      "cancelled_ns": null,
+      "released_ns": 79280000,
+      "queue_verdict": [
+        "accept"
+      ],
+      "certificate_ids": [
+        "cert-3fc69dc4df822c397c13abdd"
+      ],
+      "delivery_ns": 79280000,
+      "closed_ns": 79280000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 1,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "fallback_historical": {
+      "mode": "historical",
+      "layout": "B1",
+      "cutoff_ns": 40000000,
+      "prefix_sha256": "39f7cfbb558ad86bc706229e7ee5e4862b33a7983aebcaffbf69a589385198dc",
+      "choices": [
+        "inv_intro",
+        "norm_num_close",
+        "inv_step",
+        "inv_conclude"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-b3b782a81d26538e784ff5ec",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-f0a17af2a08784273e6932a1",
+          "action": "norm_num_close",
+          "binding": {},
+          "before": "open_inv",
+          "after": "open_inv",
+          "applied": false
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-3c84bfdbdc41c0f2d13c8eba",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-8547a19962c4e69995e7d1a3",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "A2",
+          "attempt": 1,
+          "artifact_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": null
+        }
+      ],
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "outcome": "pending",
+      "produced_ns": 69280000,
+      "started_ns": 69280000,
+      "at_deadline": "pending_verification",
+      "charged_ns": 4965114899,
+      "scheduled_finish_ns": 5034394899,
+      "finished_ns": null,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-85b6ef3b87c1e2cccac1ca67"
+      ],
+      "cancelled_ns": null,
+      "released_ns": null,
+      "queue_verdict": [],
+      "certificate_ids": [],
+      "delivery_ns": null,
+      "closed_ns": 1080000000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 0,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "fallback_historical_B0": {
+      "mode": "historical",
+      "layout": "B0",
+      "cutoff_ns": 40000000,
+      "prefix_sha256": "39f7cfbb558ad86bc706229e7ee5e4862b33a7983aebcaffbf69a589385198dc",
+      "choices": [
+        "inv_intro",
+        "norm_num_close",
+        "inv_step",
+        "inv_conclude"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-b3b782a81d26538e784ff5ec",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-f0a17af2a08784273e6932a1",
+          "action": "norm_num_close",
+          "binding": {},
+          "before": "open_inv",
+          "after": "open_inv",
+          "applied": false
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-3c84bfdbdc41c0f2d13c8eba",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-8547a19962c4e69995e7d1a3",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "A2",
+          "attempt": 1,
+          "artifact_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": null
+        }
+      ],
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "outcome": "pending",
+      "produced_ns": 69280000,
+      "started_ns": 69280000,
+      "at_deadline": "pending_verification",
+      "charged_ns": 4965114899,
+      "scheduled_finish_ns": 5034394899,
+      "finished_ns": null,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-85b6ef3b87c1e2cccac1ca67"
+      ],
+      "cancelled_ns": null,
+      "released_ns": null,
+      "queue_verdict": [],
+      "certificate_ids": [],
+      "delivery_ns": null,
+      "closed_ns": 1080000000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 0,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "deadline_plus_0": {
+      "mode": "synthetic",
+      "layout": "B1",
+      "cutoff_ns": 40000000,
+      "prefix_sha256": "39f7cfbb558ad86bc706229e7ee5e4862b33a7983aebcaffbf69a589385198dc",
+      "choices": [
+        "inv_intro",
+        "norm_num_close",
+        "inv_step",
+        "inv_conclude"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-b3b782a81d26538e784ff5ec",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-f0a17af2a08784273e6932a1",
+          "action": "norm_num_close",
+          "binding": {},
+          "before": "open_inv",
+          "after": "open_inv",
+          "applied": false
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-3c84bfdbdc41c0f2d13c8eba",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-8547a19962c4e69995e7d1a3",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "A2",
+          "attempt": 1,
+          "artifact_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": null
+        }
+      ],
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "outcome": "timely_checked",
+      "produced_ns": 69280000,
+      "started_ns": 69280000,
+      "at_deadline": "delivered",
+      "charged_ns": 10720000,
+      "scheduled_finish_ns": 80000000,
+      "finished_ns": 80000000,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-85b6ef3b87c1e2cccac1ca67"
+      ],
+      "cancelled_ns": null,
+      "released_ns": 80000000,
+      "queue_verdict": [
+        "accept"
+      ],
+      "certificate_ids": [
+        "cert-3fc69dc4df822c397c13abdd"
+      ],
+      "delivery_ns": 80000000,
+      "closed_ns": 80000000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 1,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "deadline_plus_1": {
+      "mode": "synthetic",
+      "layout": "B1",
+      "cutoff_ns": 40000000,
+      "prefix_sha256": "39f7cfbb558ad86bc706229e7ee5e4862b33a7983aebcaffbf69a589385198dc",
+      "choices": [
+        "inv_intro",
+        "norm_num_close",
+        "inv_step",
+        "inv_conclude"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-b3b782a81d26538e784ff5ec",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-f0a17af2a08784273e6932a1",
+          "action": "norm_num_close",
+          "binding": {},
+          "before": "open_inv",
+          "after": "open_inv",
+          "applied": false
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-3c84bfdbdc41c0f2d13c8eba",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-8547a19962c4e69995e7d1a3",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "A2",
+          "attempt": 1,
+          "artifact_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": null
+        }
+      ],
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "outcome": "late_checked",
+      "produced_ns": 69280000,
+      "started_ns": 69280000,
+      "at_deadline": "pending_verification",
+      "charged_ns": 10720001,
+      "scheduled_finish_ns": 80000001,
+      "finished_ns": 80000001,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-85b6ef3b87c1e2cccac1ca67"
+      ],
+      "cancelled_ns": null,
+      "released_ns": 80000001,
+      "queue_verdict": [
+        "accept"
+      ],
+      "certificate_ids": [
+        "cert-3fc69dc4df822c397c13abdd"
+      ],
+      "delivery_ns": 80000001,
+      "closed_ns": 80000001,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 1,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    }
+  },
+  "A3": {
+    "immediate_fixture": {
+      "mode": "fixture",
+      "layout": "B1",
+      "cutoff_ns": 0,
+      "prefix_sha256": "7a53cdf295a7af51105abab97709ad71e73e1a3098502e70b4ea66fbcd61e3dc",
+      "choices": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "available",
+          "attempt": 1,
+          "artifact_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": "cert-7e6ca1fcbe29ef5c0caf12c2"
+        }
+      ],
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "outcome": "timely_checked",
+      "produced_ns": 25680000,
+      "started_ns": 25680000,
+      "at_deadline": "delivered",
+      "charged_ns": 10000000,
+      "scheduled_finish_ns": 35680000,
+      "finished_ns": 35680000,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-3d6a85f054e782e7bd8be0e7"
+      ],
+      "cancelled_ns": null,
+      "released_ns": 35680000,
+      "queue_verdict": [
+        "accept"
+      ],
+      "certificate_ids": [
+        "cert-d50d1c5d17edbef8d8c4f46c"
+      ],
+      "delivery_ns": 35680000,
+      "closed_ns": 35680000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 1,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "immediate_historical": {
+      "mode": "historical",
+      "layout": "B1",
+      "cutoff_ns": 0,
+      "prefix_sha256": "7a53cdf295a7af51105abab97709ad71e73e1a3098502e70b4ea66fbcd61e3dc",
+      "choices": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "available",
+          "attempt": 1,
+          "artifact_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": "cert-7e6ca1fcbe29ef5c0caf12c2"
+        }
+      ],
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "outcome": "pending",
+      "produced_ns": 25680000,
+      "started_ns": 25680000,
+      "at_deadline": "pending_verification",
+      "charged_ns": 4984094572,
+      "scheduled_finish_ns": 5009774572,
+      "finished_ns": null,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-3d6a85f054e782e7bd8be0e7"
+      ],
+      "cancelled_ns": null,
+      "released_ns": null,
+      "queue_verdict": [],
+      "certificate_ids": [],
+      "delivery_ns": null,
+      "closed_ns": 1080000000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 0,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "fallback_fixture": {
+      "mode": "fixture",
+      "layout": "B1",
+      "cutoff_ns": 40000000,
+      "prefix_sha256": "7a53cdf295a7af51105abab97709ad71e73e1a3098502e70b4ea66fbcd61e3dc",
+      "choices": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "available",
+          "attempt": 1,
+          "artifact_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": "cert-7e6ca1fcbe29ef5c0caf12c2"
+        }
+      ],
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "outcome": "timely_checked",
+      "produced_ns": 65680000,
+      "started_ns": 65680000,
+      "at_deadline": "delivered",
+      "charged_ns": 10000000,
+      "scheduled_finish_ns": 75680000,
+      "finished_ns": 75680000,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-3d6a85f054e782e7bd8be0e7"
+      ],
+      "cancelled_ns": null,
+      "released_ns": 75680000,
+      "queue_verdict": [
+        "accept"
+      ],
+      "certificate_ids": [
+        "cert-d50d1c5d17edbef8d8c4f46c"
+      ],
+      "delivery_ns": 75680000,
+      "closed_ns": 75680000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 1,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "fallback_historical": {
+      "mode": "historical",
+      "layout": "B1",
+      "cutoff_ns": 40000000,
+      "prefix_sha256": "7a53cdf295a7af51105abab97709ad71e73e1a3098502e70b4ea66fbcd61e3dc",
+      "choices": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "available",
+          "attempt": 1,
+          "artifact_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": "cert-7e6ca1fcbe29ef5c0caf12c2"
+        }
+      ],
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "outcome": "pending",
+      "produced_ns": 65680000,
+      "started_ns": 65680000,
+      "at_deadline": "pending_verification",
+      "charged_ns": 4984094572,
+      "scheduled_finish_ns": 5049774572,
+      "finished_ns": null,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-3d6a85f054e782e7bd8be0e7"
+      ],
+      "cancelled_ns": null,
+      "released_ns": null,
+      "queue_verdict": [],
+      "certificate_ids": [],
+      "delivery_ns": null,
+      "closed_ns": 1080000000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 0,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "fallback_historical_B0": {
+      "mode": "historical",
+      "layout": "B0",
+      "cutoff_ns": 40000000,
+      "prefix_sha256": "7a53cdf295a7af51105abab97709ad71e73e1a3098502e70b4ea66fbcd61e3dc",
+      "choices": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "available",
+          "attempt": 1,
+          "artifact_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": "cert-7e6ca1fcbe29ef5c0caf12c2"
+        }
+      ],
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "outcome": "pending",
+      "produced_ns": 65680000,
+      "started_ns": 65680000,
+      "at_deadline": "pending_verification",
+      "charged_ns": 4984094572,
+      "scheduled_finish_ns": 5049774572,
+      "finished_ns": null,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-3d6a85f054e782e7bd8be0e7"
+      ],
+      "cancelled_ns": null,
+      "released_ns": null,
+      "queue_verdict": [],
+      "certificate_ids": [],
+      "delivery_ns": null,
+      "closed_ns": 1080000000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 0,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "deadline_plus_0": {
+      "mode": "synthetic",
+      "layout": "B1",
+      "cutoff_ns": 40000000,
+      "prefix_sha256": "7a53cdf295a7af51105abab97709ad71e73e1a3098502e70b4ea66fbcd61e3dc",
+      "choices": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "available",
+          "attempt": 1,
+          "artifact_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": "cert-7e6ca1fcbe29ef5c0caf12c2"
+        }
+      ],
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "outcome": "timely_checked",
+      "produced_ns": 65680000,
+      "started_ns": 65680000,
+      "at_deadline": "delivered",
+      "charged_ns": 14320000,
+      "scheduled_finish_ns": 80000000,
+      "finished_ns": 80000000,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-3d6a85f054e782e7bd8be0e7"
+      ],
+      "cancelled_ns": null,
+      "released_ns": 80000000,
+      "queue_verdict": [
+        "accept"
+      ],
+      "certificate_ids": [
+        "cert-d50d1c5d17edbef8d8c4f46c"
+      ],
+      "delivery_ns": 80000000,
+      "closed_ns": 80000000,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 1,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    },
+    "deadline_plus_1": {
+      "mode": "synthetic",
+      "layout": "B1",
+      "cutoff_ns": 40000000,
+      "prefix_sha256": "7a53cdf295a7af51105abab97709ad71e73e1a3098502e70b4ea66fbcd61e3dc",
+      "choices": [
+        "mac-680c167421c837e14eb2bf83"
+      ],
+      "atomic": [
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_intro",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "T": "\u2124 \u00d7 \u2124",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "q": "prod2"
+          },
+          "before": "open",
+          "after": "open_inv",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_step",
+          "binding": {
+            "tac": "ring",
+            "unfold": "dsimp only"
+          },
+          "before": "open_inv",
+          "after": "open_step",
+          "applied": true
+        },
+        {
+          "attempt": 1,
+          "decision": "dec-a35f522e916798a6a690b5c0",
+          "action": "inv_conclude",
+          "binding": {
+            "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+            "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+            "x": "(x, y)"
+          },
+          "before": "open_step",
+          "after": "closed",
+          "applied": true
+        }
+      ],
+      "matched_history": [
+        {
+          "arm": "available",
+          "attempt": 1,
+          "artifact_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+          "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+          "admission_dependency": "cert-7e6ca1fcbe29ef5c0caf12c2"
+        }
+      ],
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "outcome": "late_checked",
+      "produced_ns": 65680000,
+      "started_ns": 65680000,
+      "at_deadline": "pending_verification",
+      "charged_ns": 14320001,
+      "scheduled_finish_ns": 80000001,
+      "finished_ns": 80000001,
+      "unsubscribed": [],
+      "subscribers_at_end": [
+        "att-3d6a85f054e782e7bd8be0e7"
+      ],
+      "cancelled_ns": null,
+      "released_ns": 80000001,
+      "queue_verdict": [
+        "accept"
+      ],
+      "certificate_ids": [
+        "cert-d50d1c5d17edbef8d8c4f46c"
+      ],
+      "delivery_ns": 80000001,
+      "closed_ns": 80000001,
+      "observation_end_ns": 1080000000,
+      "free_verifier_slots_at_end": 1,
+      "policy": {
+        "timeout_ns": 60000000000,
+        "cancel_when_unsubscribed": false,
+        "cancel_after_ns": null
+      }
+    }
+  }
+}
