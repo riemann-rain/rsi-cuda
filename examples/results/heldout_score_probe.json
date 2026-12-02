@@ -1,0 +1,55 @@
+{
+  "input_digest": "5d297339ff6149e3202a64cce97e699c870cd5426fecd4bf73adf9074bbc2d83",
+  "option": "ring_close",
+  "token_ids": [
+    12640,
+    198
+  ],
+  "rows": {
+    "reference": {
+      "bits": [
+        3239662702,
+        3218820857
+      ],
+      "mean": "-94761577/16777216"
+    },
+    "joined_prompt": {
+      "bits": [
+        3239662702,
+        3218722381
+      ],
+      "mean": "-94663101/16777216"
+    },
+    "env_lib_task": {
+      "bits": [
+        3239668090,
+        3218743187
+      ],
+      "mean": "-94727011/16777216"
+    },
+    "reference_twin": {
+      "bits": [
+        3239662702,
+        3218820857
+      ],
+      "mean": "-94761577/16777216"
+    }
+  },
+  "mismatching_token_indices": {
+    "reference/joined_prompt": [
+      1
+    ],
+    "joined_prompt/env_lib_task": [
+      0,
+      1
+    ],
+    "reference/env_lib_task": [
+      0,
+      1
+    ],
+    "reference/reference_twin": []
+  },
+  "reference_mean_reproduced": true,
+  "segmented_bits_reproduced": true,
+  "repeat_identical": true
+}
