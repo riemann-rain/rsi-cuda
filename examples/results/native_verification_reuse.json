@@ -1,0 +1,124 @@
+{
+  "A2": {
+    "starts": 102,
+    "finishes": 102,
+    "pending": [],
+    "physical_service_ns": 5751114899,
+    "without_delivery": [],
+    "unmatched_feedback": [],
+    "excluded_macro_gate_feedback": 0,
+    "deliveries": {
+      "diag_same_source/accept/original": 36,
+      "diag_same_source/reject/completed_reuse": 60,
+      "diag_same_source/reject/original": 13,
+      "heldout/accept/original": 11,
+      "train/accept/original": 42
+    },
+    "target": {
+      "heldout/accept/original": 1
+    },
+    "examples": {
+      "train/accept/original": {
+        "validation": "val-79fb3299fef3bd3bba6c7b89",
+        "feedback": "fb-853f56ba3fc6780217a72d04",
+        "task": "tr_frob_03",
+        "attempt": "att-872363a7dc64a60854979c90",
+        "certificate": "cert-b4be1520e3e468da50175d32",
+        "sequence": "seq_00"
+      },
+      "diag_same_source/accept/original": {
+        "validation": "val-7e21ceb6d3b58a1b28d0f4b8",
+        "feedback": "fb-502a7537555eb78f8334a23d",
+        "task": "diag_piles_zmod_01",
+        "attempt": "att-9910897477b5aa69c55bb31a",
+        "certificate": "cert-e07bbce398ad2f635cfe9d7e",
+        "sequence": "seq_00"
+      },
+      "heldout/accept/original": {
+        "validation": "val-60d79a45dcec6decddbde536",
+        "feedback": "fb-d958758b69cc6cc81146a0d5",
+        "task": "ho_retraction_1",
+        "attempt": "att-8916ff641a38111d9cd97c71",
+        "certificate": "cert-3fc69dc4df822c397c13abdd",
+        "sequence": "seq_00"
+      },
+      "diag_same_source/reject/original": {
+        "validation": "val-49504df64492d2caaa1c13a4",
+        "feedback": "fb-347cd9f01d3f997fb6ac153f",
+        "task": "diag_frob_consec_02",
+        "attempt": "att-d9125ba814df8c863b6ce948",
+        "certificate": "cert-14b5483815c4e78a1941d701",
+        "sequence": "seq_00"
+      },
+      "diag_same_source/reject/completed_reuse": {
+        "validation": "val-49504df64492d2caaa1c13a4",
+        "feedback": "fb-5077c5fb85a4fb5f18756eb8",
+        "task": "diag_frob_consec_02",
+        "attempt": "att-d1fa3a0f83bfa95cc4b87644",
+        "certificate": "cert-14b5483815c4e78a1941d701",
+        "sequence": "seq_00"
+      }
+    }
+  },
+  "A3": {
+    "starts": 102,
+    "finishes": 102,
+    "pending": [],
+    "physical_service_ns": 5770094572,
+    "without_delivery": [],
+    "unmatched_feedback": [],
+    "excluded_macro_gate_feedback": 21,
+    "deliveries": {
+      "diag_same_source/accept/original": 36,
+      "diag_same_source/reject/completed_reuse": 60,
+      "diag_same_source/reject/original": 13,
+      "heldout/accept/original": 11,
+      "train/accept/original": 42
+    },
+    "target": {
+      "heldout/accept/original": 1
+    },
+    "examples": {
+      "train/accept/original": {
+        "validation": "val-000ac5013864d28491030659",
+        "feedback": "fb-d744e12348d04b9c5e6620ff",
+        "task": "tr_frob_03",
+        "attempt": "att-12f61c74d1002473b6d82883",
+        "certificate": "cert-b4be1520e3e468da50175d32",
+        "sequence": "seq_00"
+      },
+      "diag_same_source/accept/original": {
+        "validation": "val-01144a3f8afd3bf3dca758bc",
+        "feedback": "fb-2b0b982b23cc9c293492d0f6",
+        "task": "diag_piles_zmod_01",
+        "attempt": "att-963d587f5b50e2c495453da6",
+        "certificate": "cert-bd0d2df6b0dbfa6771d042f0",
+        "sequence": "seq_00"
+      },
+      "heldout/accept/original": {
+        "validation": "val-90f5991aabbf367616b0f65a",
+        "feedback": "fb-5a5d5c02f5850d665c4b5b8d",
+        "task": "ho_retraction_1",
+        "attempt": "att-ef91768b02d1b7fc8af0c10e",
+        "certificate": "cert-d50d1c5d17edbef8d8c4f46c",
+        "sequence": "seq_00"
+      },
+      "diag_same_source/reject/original": {
+        "validation": "val-fbcd86579d37cd1f0b97cf33",
+        "feedback": "fb-f77148f03c8b0c53ecd6f271",
+        "task": "diag_frob_consec_02",
+        "attempt": "att-a40f6a5e1d6208b96a27d247",
+        "certificate": "cert-14b5483815c4e78a1941d701",
+        "sequence": "seq_00"
+      },
+      "diag_same_source/reject/completed_reuse": {
+        "validation": "val-fbcd86579d37cd1f0b97cf33",
+        "feedback": "fb-e3537412f90947679e0110a9",
+        "task": "diag_frob_consec_02",
+        "attempt": "att-56bcef56528117a2d3f1e3bf",
+        "certificate": "cert-14b5483815c4e78a1941d701",
+        "sequence": "seq_00"
+      }
+    }
+  }
+}
