@@ -1,0 +1,88 @@
+{
+  "A2": {
+    "scope": "Observed one-step forbidden_axiom proofs in repeat-reject arrivals",
+    "arrivals": 12,
+    "counts": {
+      "cold": 0,
+      "eligible": 44,
+      "premature": 10,
+      "tie_order_unresolved": 0,
+      "outside_initial_step": 18
+    },
+    "witnesses": {
+      "outside_initial_step": {
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+        "decision": "dec-a9b7ec2815a063c4a9cb464f",
+        "decision_ns": 7107470000,
+        "chosen": "native_decide_close",
+        "prior_feedback": null,
+        "prior_effective_ns": null
+      },
+      "premature": {
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+        "decision": "dec-51f62cddcea130680caa1537",
+        "decision_ns": 7117250000,
+        "chosen": "native_decide_close",
+        "prior_feedback": null,
+        "prior_effective_ns": null
+      },
+      "eligible": {
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+        "decision": "dec-ea1a726e12fdce9d800e7a51",
+        "decision_ns": 7121030000,
+        "chosen": "native_decide_close",
+        "prior_feedback": "fb-347cd9f01d3f997fb6ac153f",
+        "prior_effective_ns": 7118250000
+      }
+    }
+  },
+  "A3": {
+    "scope": "Observed one-step forbidden_axiom proofs in repeat-reject arrivals",
+    "arrivals": 12,
+    "counts": {
+      "cold": 0,
+      "eligible": 44,
+      "premature": 10,
+      "tie_order_unresolved": 0,
+      "outside_initial_step": 18
+    },
+    "witnesses": {
+      "outside_initial_step": {
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+        "decision": "dec-8f3a44a6fa1255692e5d1065",
+        "decision_ns": 7107870000,
+        "chosen": "native_decide_close",
+        "prior_feedback": null,
+        "prior_effective_ns": null
+      },
+      "premature": {
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+        "decision": "dec-5cd00567c321dd763ce37abb",
+        "decision_ns": 7117850000,
+        "chosen": "native_decide_close",
+        "prior_feedback": null,
+        "prior_effective_ns": null
+      },
+      "eligible": {
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "artifact": "460aa1ca6ea0bdf59219a32a8a949b9600c8a0bf6aad736170ca266059bac58a",
+        "decision": "dec-fe8f819d183975e92f20700d",
+        "decision_ns": 7121830000,
+        "chosen": "native_decide_close",
+        "prior_feedback": "fb-f77148f03c8b0c53ecd6f271",
+        "prior_effective_ns": 7118850000
+      }
+    }
+  }
+}

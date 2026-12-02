@@ -13,7 +13,7 @@ from rsi.theorem import FixtureStore
 ARCHIVE = "3f2970a79afb7c5d319ab43e4e3704a6d58ec43910dc90fff37dab1839da7da5"
 
 
-def match(root, archive, *, report_unmatched=False):
+def match(root, archive, *, report_unmatched=False, paired_baseline=None):
     if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVE:
         raise ValueError("archive differs from #18")
     pair = json.loads((root / "pair.json").read_text())
@@ -25,7 +25,17 @@ def match(root, archive, *, report_unmatched=False):
         gate = report["admission"]
         output = []
         for arm, data in pair.items():
-            if arm == "A2":
+            if paired_baseline is not None:
+                # The intervention may change eval events before this target.
+                # Authenticate the control and compare the learned library;
+                # below, still match each treatment artifact to #18 directly.
+                match(paired_baseline, archive, report_unmatched=report_unmatched)
+                control = json.loads((paired_baseline / "pair.json").read_text())[arm]
+                def learned(rows):
+                    return [r for r in rows if r["record_type"] != "index_version"]
+                if learned(data["library"]) != learned(control["library"]) or data["arrival"] != control["arrival"]:
+                    raise ValueError("different trained library or target arrival")
+            elif arm == "A2":
                 checkpoint = json.loads((Path(__file__).parent / "results/heldout_a2_request.json").read_text())
                 if data["prefix_sha256"] != checkpoint["prefix_sha256"] or any(
                         row["record_type"] == "macro" for row in data["library"]):
