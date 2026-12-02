@@ -9,11 +9,6 @@ from examples import native_rejection_retry as retry
 from rsi import replay
 
 
-def unchanged(sim, task, att):
-    return (att.state == sim._graph(task.task_id).start and not att.applied
-            and att.used_macro_id is None)
-
-
 def measure(root, archive, baseline, reference):
     record = replay.Simulator._record_choice
     hits = []
@@ -23,7 +18,7 @@ def measure(root, archive, baseline, reference):
         result = record(sim, task, att, ctx, choice)
         if ctx.view.phase != "eval" or ctx.step_index == 0 or att.attempt_no < 2:
             return result
-        if not unchanged(sim, task, att):
+        if not retry.unchanged(sim, task, att):
             counts[sim.arm, "changed_state_or_provenance"] += 1
             return result
         base, _ = sim.router._base_options(ctx)
