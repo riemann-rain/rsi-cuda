@@ -25,7 +25,12 @@ def match(root, archive):
         gate = report["admission"]
         output = []
         for arm, data in pair.items():
-            if data["library"] != native[arm]["library"] or data["prefix_sha256"] != native[arm]["prefix_sha256"]:
+            if arm == "A2":
+                checkpoint = json.loads((Path(__file__).parent / "results/heldout_a2_request.json").read_text())
+                if data["prefix_sha256"] != checkpoint["prefix_sha256"] or any(
+                        row["record_type"] == "macro" for row in data["library"]):
+                    raise ValueError("wrong A2 native prefix or nonempty macro library")
+            elif data["library"] != native[arm]["library"] or data["prefix_sha256"] != native[arm]["prefix_sha256"]:
                 raise ValueError("library or history differs from #18")
             artifacts = {r["artifact_hash"]: r for r in read_jsonl(root / data["run"] / "artifacts.jsonl")}
             for attempt in data["attempts"]:
