@@ -52,6 +52,7 @@ on:
     paths:
       - "fixtures/**"
       - "rsi/**"
+      - "examples/dev_product/**"
       - ".github/scripts/**"
       - ".github/workflows/lean.yml"
 
@@ -125,7 +126,18 @@ jobs:
           #     first case; at or above 64 the Lean process cannot start a thread.
           $PY .github/scripts/lean_fixture_check.py check \
             --project "$RUNNER_TEMP/lean-project" --lean "$LEAN_EXE" \
+            --write-toolchain "$RUNNER_TEMP/dev-product-toolchain.json" \
             --report "$RUNNER_TEMP/lean-report" --timeout-s 300 --memory-bytes 17179869184
+
+      - name: Verify the frozen macro on the independent dev product and falsifying variant
+        run: |
+          $PY -m rsi run-arm --config configs/stage1.json --arm A3 --seed-set fixed \
+            --runs-root "$RUNNER_TEMP/dev-product-baseline"
+          runs=("$RUNNER_TEMP"/dev-product-baseline/A3-fixed-*-r0)
+          test "${#runs[@]}" -eq 1
+          $PY -m examples.dev_product.probe --run-dir "${runs[0]}" \
+            --toolchain "$RUNNER_TEMP/dev-product-toolchain.json" \
+            --out "$RUNNER_TEMP/lean-report/dev-product"
 
       - name: Compile every hidden reference file directly (lake env lean, two at a time)
         # Also after a failure of the step above: a file that compiles here but

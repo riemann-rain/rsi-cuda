@@ -74,12 +74,13 @@ FEATURE_VOCAB: Tuple[str, ...] = (
     "has_forall",      # '∀'
     "has_or",          # '∨'
     "goal_sum2",       # goal shape '(…).1 + (…).2 = …'
+    "goal_prod2",      # goal shape on the coordinate-swap dev probe
     "goal_diff2",      # goal shape '(…).1 - (…).2 = …'
     "goal_mod",        # goal shape '… % m = … % m'
 )
 # Conserved-quantity shapes the binder recognises: exactly those of the train
 # and dev statements.
-QUANTITY_TEMPLATES: Tuple[str, ...] = ("mod", "sum2", "diff2")
+QUANTITY_TEMPLATES: Tuple[str, ...] = ("mod", "sum2", "diff2", "prod2")
 
 _FEATURE_RE: Dict[str, "re.Pattern[str]"] = {
     "has_iterate": re.compile(r"\^\["),
@@ -916,7 +917,7 @@ def _split_top(text: str, ops: Sequence[str]) -> Tuple[List[str], List[str]]:
 
 def quantity_shape(signature: str) -> Optional[Tuple[str, Optional[int]]]:
     """Classify the conclusion of an iterate statement: ('mod', m), ('sum2', None),
-    ('diff2', None) or None. These are the conclusion shapes of the train and
+    ('diff2', None), ('prod2', None) or None. These are the conclusion shapes of the train and
     dev statements; any other shape is not recognised (the binder then cannot
     propose a conserved quantity)."""
     concl = _conclusion(signature)
@@ -930,11 +931,11 @@ def quantity_shape(signature: str) -> Optional[Tuple[str, Optional[int]]]:
     mr = re.fullmatch(r"(.*\S)\s%\s(\d+)", rhs)
     if ml and mr and ml.group(2) == mr.group(2):
         return ("mod", int(ml.group(2)))
-    terms, tops = _split_top(lhs, ["+", "-"])
+    terms, tops = _split_top(lhs, ["+", "-", "*"])
     if len(terms) == 2 and terms[0].endswith(".1") and terms[1].endswith(".2"):
         base = terms[0][:-2]
         if base and base == terms[1][:-2]:
-            return ("sum2" if tops[0] == "+" else "diff2", None)
+            return ({"+": "sum2", "-": "diff2", "*": "prod2"}[tops[0]], None)
     return None
 
 
@@ -1008,6 +1009,8 @@ def _binder_type(f: str) -> Optional[str]:
 def _quantity_lambda(q: str, T: str, m: Optional[int]) -> str:
     if q == "mod":
         return f"fun y : {T} => y % {m}"
+    if q == "prod2":
+        return f"fun p : {T} => p.1 * p.2"
     if q == "sum2":
         return f"fun p : {T} => p.1 + p.2"
     return f"fun p : {T} => p.1 - p.2"

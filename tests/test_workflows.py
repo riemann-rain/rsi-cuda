@@ -18,7 +18,7 @@ HELPER = REPO / ".github" / "scripts" / "lean_fixture_check.py"
 USES = re.compile(r"\s*(?:-\s+)?uses:\s+([A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-/]+)@([0-9a-f]{40})"
                   r"\s{2}#\s(v\d+\.\d+\.\d+)")
 ELAN_URL = "https://raw.githubusercontent.com/leanprover/elan/${ELAN_INIT_COMMIT}/elan-init.sh"
-LEAN_PATHS = ('"fixtures/**"', '"rsi/**"', '".github/scripts/**"', '".github/workflows/lean.yml"')
+LEAN_PATHS = ('"fixtures/**"', '"rsi/**"', '"examples/dev_product/**"', '".github/scripts/**"', '".github/workflows/lean.yml"')
 
 
 def workflow(name):
@@ -136,11 +136,11 @@ class WorkflowFileTests(unittest.TestCase):
 
     def test_helper_options_used_by_the_workflow_exist(self):
         src = HELPER.read_text(encoding="utf-8")
-        used = set(re.findall(r"(--[a-z][a-z-]+)", "\n".join(
-            ln for ln in self.lean.split("\n")
-            if "lean_fixture_check.py" in ln or ln.strip().startswith("--"))))
+        commands = self.lean.replace("\\\n", " ").splitlines()
+        used = {option for line in commands if "$PY .github/scripts/lean_fixture_check.py " in line
+                for option in re.findall(r"--[a-z][a-z-]+", line)}
         self.assertEqual(used, {"--out", "--toolchain", "--mathlib-rev", "--project", "--lean",
-                                "--report", "--timeout-s", "--memory-bytes"})
+                                "--report", "--timeout-s", "--memory-bytes", "--write-toolchain"})
         for option in used:
             self.assertIn(f'"{option}"', src, option)
 
