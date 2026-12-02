@@ -471,6 +471,9 @@ class FeatureTests(unittest.TestCase):
         for t in st.tasks():
             if t.split in ("train", "dev"):
                 seen.update(st.view_of(t.task_id).features)
+        independent_dev = T.FixtureStore(st.root.parent / "examples" / "dev_product")
+        for t in independent_dev.tasks():
+            seen.update(independent_dev.view_of(t.task_id).features)
         self.assertEqual(set(T.FEATURE_VOCAB), seen)
         self.assertTrue(set(BUCKET) <= set(T.FEATURE_VOCAB))
         for removed in ("has_def_step", "has_ne", "goal_sum3", "goal_sum4"):
@@ -510,7 +513,7 @@ class BinderTests(unittest.TestCase):
         self.assertEqual(self.bind("diag_piles_zmod_02", "inv_intro")["T"], "ZMod 7 × ZMod 7")
 
     def test_binder_has_no_heldout_only_branches(self):
-        self.assertEqual(T.QUANTITY_TEMPLATES, ("mod", "sum2", "diff2"))
+        self.assertEqual(T.QUANTITY_TEMPLATES, ("mod", "sum2", "diff2", "prod2"))
         for tid in ("ho_orbit_01", "ho_orbit_02", "ho_norm_01", "ho_norm_02"):
             for aid in ("inv_intro", "inv_step", "inv_conclude"):
                 self.assertIsNone(self.bind(tid, aid), (tid, aid))

@@ -1,0 +1,34 @@
+[
+  {
+    "task_id": "dev_swap_product",
+    "split": "dev",
+    "source_group": "src_coordinate_swap",
+    "template_group": "tpl_swap_product",
+    "family_id": "fam_swap_product",
+    "operation_id": "op_inv_closure",
+    "variant_group": "vg_swap_product",
+    "statement_hash": "3060750067ec89c65557308992515037dde9af1db5b7f11f09106d254b8ff896",
+    "skeleton_hash": "5c857f1cdce9bc5e65bd11ef4c16dc4b2a7bc310c5b2f56c04bdbf0614dcbe34",
+    "context_hash": "cf969f6f113942a4c8d651e6c62b9ddab8fc2a2e0830f0417926a1f1a65abca0",
+    "theorem_fingerprint": "1da412a9fd2b8cc4c60bb8f950b06da095dcf5a5f5daff9cded7832f09b638bc",
+    "references_hidden": true,
+    "lean_check": "verifier_and_direct",
+    "same_source_of": null
+  },
+  {
+    "task_id": "dev_shifted_swap_product",
+    "split": "dev",
+    "source_group": "src_coordinate_swap",
+    "template_group": "tpl_swap_product",
+    "family_id": "fam_swap_product",
+    "operation_id": "op_inv_closure",
+    "variant_group": "vg_swap_product",
+    "statement_hash": "5c04f55cef11f268cdccc55d3cafbaced161d4cb6a38ce17d0b46d34c1aae569",
+    "skeleton_hash": "41df3cccf1daaa736d62b57ecd688e762a3a3c2e1aa1c3b142defb2449b130ee",
+    "context_hash": "cf969f6f113942a4c8d651e6c62b9ddab8fc2a2e0830f0417926a1f1a65abca0",
+    "theorem_fingerprint": "2502168befc177ffdf757202a06ce81ee0667f01964903f9b4204f35686da181",
+    "references_hidden": true,
+    "lean_check": "verifier_and_direct",
+    "same_source_of": null
+  }
+]
