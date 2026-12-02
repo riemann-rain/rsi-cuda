@@ -12,7 +12,13 @@ from rsi import replay, schema
 
 
 def prior_rejection(sim, ctx, option):
-    if ctx.step_index or ctx.view.phase != "eval" or option.macro is not None or len(option.steps) != 1:
+    if ctx.step_index:
+        return None
+    return matched_base_rejection(sim, ctx, option)
+
+
+def matched_base_rejection(sim, ctx, option):
+    if ctx.view.phase != "eval" or option.macro is not None or len(option.steps) != 1:
         return None
     # Predict only the identity of this bound one-step candidate, without
     # executing it or looking up any future result of the current attempt.

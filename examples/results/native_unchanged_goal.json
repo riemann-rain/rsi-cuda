@@ -1,0 +1,50 @@
+{
+  "A2": {
+    "matches": 46,
+    "selected": 41,
+    "no_remaining": 8,
+    "changed_state_or_provenance": 61,
+    "witness": {
+      "arm": "A2",
+      "sequence": "seq_00",
+      "task": "diag_frob_consec_02",
+      "attempt": "att-1e807a8b076d9fa3002ca679",
+      "decision": "dec-cc3828832b505a501d34ac26",
+      "step": 1,
+      "at_ns": 7124450000,
+      "feedback": "fb-5077c5fb85a4fb5f18756eb8",
+      "effective_ns": 7122030000,
+      "chosen": "native_decide_close",
+      "rejected": "native_decide_close",
+      "remaining": [
+        "norm_num_close",
+        "simp_close",
+        "omega_close"
+      ]
+    }
+  },
+  "A3": {
+    "matches": 46,
+    "selected": 41,
+    "no_remaining": 8,
+    "changed_state_or_provenance": 51,
+    "witness": {
+      "arm": "A3",
+      "sequence": "seq_00",
+      "task": "diag_frob_consec_02",
+      "attempt": "att-d209d65cb9de624f2c58b926",
+      "decision": "dec-7bf0a0bf2d6c92c959b95d58",
+      "step": 1,
+      "at_ns": 7125450000,
+      "feedback": "fb-e3537412f90947679e0110a9",
+      "effective_ns": 7122830000,
+      "chosen": "native_decide_close",
+      "rejected": "native_decide_close",
+      "remaining": [
+        "norm_num_close",
+        "simp_close",
+        "omega_close"
+      ]
+    }
+  }
+}
