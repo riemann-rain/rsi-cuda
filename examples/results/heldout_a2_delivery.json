@@ -1,0 +1,160 @@
+{
+  "prefix_sha256": "39f7cfbb558ad86bc706229e7ee5e4862b33a7983aebcaffbf69a589385198dc",
+  "sequence_start_ns": 0,
+  "arrival_ns": 9400000000,
+  "visible_versions": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "longest_idle_ns": 1989986000,
+  "prefetch_ns": 6987942854,
+  "eligible": {
+    "dedicated": true,
+    "shared": false
+  },
+  "A2": {
+    "B0": {
+      "added_first_score_ns": 18935846615,
+      "first_request": {
+        "decision_id": "dec-b3b782a81d26538e784ff5ec",
+        "submitted_ns": 9400000000
+      },
+      "requests": 1,
+      "first_choice": null,
+      "first_choice_after_ns": null,
+      "score_slot_ns": 280000000,
+      "status_at_deadline": "running",
+      "free_slots_after_stop": [
+        {
+          "at_ns": 9680000000,
+          "free_slots": 1
+        }
+      ],
+      "choices": 0,
+      "completed": 0,
+      "applied": 0,
+      "artifacts": [],
+      "attempts": [
+        "timed_out"
+      ],
+      "outcome": "timed_out",
+      "closed_after_ns": 280000000
+    },
+    "B1": {
+      "added_first_score_ns": 11221760335,
+      "first_request": {
+        "decision_id": "dec-b3b782a81d26538e784ff5ec",
+        "submitted_ns": 9400000000
+      },
+      "requests": 1,
+      "first_choice": null,
+      "first_choice_after_ns": null,
+      "score_slot_ns": 280000000,
+      "status_at_deadline": "running",
+      "free_slots_after_stop": [
+        {
+          "at_ns": 9680000000,
+          "free_slots": 1
+        }
+      ],
+      "choices": 0,
+      "completed": 0,
+      "applied": 0,
+      "artifacts": [],
+      "attempts": [
+        "timed_out"
+      ],
+      "outcome": "timed_out",
+      "closed_after_ns": 280000000
+    }
+  },
+  "A2_effective_layout": {
+    "dedicated": "B1",
+    "shared": "B0"
+  },
+  "A3_source": "heldout_available_cpu.json",
+  "A3": {
+    "dedicated": {
+      "available_ns": 8471240000,
+      "layout": "B1",
+      "score_delay_ns": 18413182868,
+      "schedule": {
+        "added_first_score_ns": 18413182868,
+        "first_request": {
+          "decision_id": "dec-a35f522e916798a6a690b5c0",
+          "submitted_ns": 9400000000
+        },
+        "requests": 1,
+        "first_choice": null,
+        "first_choice_after_ns": null,
+        "score_slot_ns": 280000000,
+        "status_at_deadline": "running",
+        "free_slots_after_stop": [
+          {
+            "at_ns": 9680000000,
+            "free_slots": 1
+          }
+        ],
+        "choices": 0,
+        "completed": 0,
+        "applied": 0,
+        "artifacts": [],
+        "attempts": [
+          "timed_out"
+        ],
+        "outcome": "timed_out",
+        "closed_after_ns": 280000000
+      }
+    },
+    "shared": {
+      "available_ns": 1985586000,
+      "layout": "B0",
+      "score_delay_ns": 26507205077,
+      "schedule": {
+        "added_first_score_ns": 26507205077,
+        "first_request": {
+          "decision_id": "dec-a35f522e916798a6a690b5c0",
+          "submitted_ns": 9400000000
+        },
+        "requests": 1,
+        "first_choice": null,
+        "first_choice_after_ns": null,
+        "score_slot_ns": 280000000,
+        "status_at_deadline": "running",
+        "free_slots_after_stop": [
+          {
+            "at_ns": 9680000000,
+            "free_slots": 1
+          }
+        ],
+        "choices": 0,
+        "completed": 0,
+        "applied": 0,
+        "artifacts": [],
+        "attempts": [
+          "timed_out"
+        ],
+        "outcome": "timed_out",
+        "closed_after_ns": 280000000
+      }
+    }
+  }
+}
