@@ -17,13 +17,14 @@ ARCHIVE = Path(__file__).resolve().parent / "results/heldout_qwen_cpu.zip"
 SHA256 = "2ccc213c5e10f8624e5483407921607796201da375673dc0975aeb450def10d6"
 
 
-def scenario(root, archived, delay, *, masked=True):
+def scenario(root, archived, delay, *, masked=True, logic_arm="A3", first_winner=None):
     pair.prepare(root)
     pair.add_task(root / "fixtures", 1)
     config = root / "configs/independent_train.json"
     manifest.generate_arrivals(config, root, overwrite=True)
     records = {d["decision_id"]: d for d in archived["decisions"] if d["attempt_id"]}
-    native = router.GrowLibraryRouter.choose
+    policy_class = {"A2": router.OnlineFixedMenuRouter, "A3": router.GrowLibraryRouter}[logic_arm]
+    native = policy_class.choose
     requests = []
     released = []
 
@@ -38,12 +39,17 @@ def scenario(root, archived, delay, *, masked=True):
         policy._check_ctx(ctx)
         policy.freeze()
         options, excluded, evidence = policy._options(ctx)
+        context_evidence = list(evidence)
+        if logic_arm == "A2":
+            _, _, read = policy.distribution(ctx, options)
+            context_evidence.extend(read)
         if ([o.option_id for o in options], excluded, ctx.state_kind, ctx.now_ns,
-            ctx.budget_remaining_ns, ctx.library.index_version, sorted(set(evidence))) != (
+            ctx.budget_remaining_ns, ctx.library.index_version, sorted(set(context_evidence))) != (
                 d["menu"], d["excluded"], d["state_kind"], d["decision_ns"],
                 d["budget_remaining_ns"], d["library_version"], d["visible_evidence_ids"]):
             raise ValueError(f"{key}: archived request differs")
-        chosen, = [o for o in options if o.option_id == d["chosen"]]
+        winner = first_winner if first_winner is not None and not requests else d["chosen"]
+        chosen, = [o for o in options if o.option_id == winner]
         requests.append(dict(decision_id=key, submitted_ns=ctx.now_ns))
         return policy._choice(ctx, options, chosen, excluded,
                               {o.option_id: Fraction(int(o is chosen)) for o in options},
@@ -79,8 +85,8 @@ def scenario(root, archived, delay, *, masked=True):
                 _, planning = self._record_choice(task, att, ctx, choice)
                 self._launch_first(att, choice, planning)
 
-    with patch.object(replay, "Simulator", Timed), patch.object(router.GrowLibraryRouter, "choose", recorded_choice):
-        arm = pair.run(root, config, masked=masked)
+    with patch.object(replay, "Simulator", Timed), patch.object(policy_class, "choose", recorded_choice):
+        arm = pair.run(root, config, masked=masked, arm=logic_arm)
     for field in ("prefix_sha256", "arrival", "library"):
         if arm[field] != archived[field]:
             raise ValueError(f"changed initial condition: {field}")

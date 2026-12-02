@@ -33,7 +33,7 @@ def add_task(fixtures, unit):
         path.write_text(body, encoding="utf-8")
 
 
-def run(root, config, masked):
+def run(root, config, masked, *, arm="A3"):
     atomic = []
     complete = replay.Simulator._on_segment
     options = router.GrowLibraryRouter._macro_options
@@ -59,7 +59,7 @@ def run(root, config, masked):
         stack.enter_context(patch.object(replay.Simulator, "_on_segment", observe))
         if masked:
             stack.enter_context(patch.object(router.GrowLibraryRouter, "_macro_options", mask))
-        result = replay.run_arm(config, "A3", repo_root=root, seed_set="fixed",
+        result = replay.run_arm(config, arm, repo_root=root, seed_set="fixed",
                                 runs_root=root / ("masked" if masked else "available"))
     def target_rows(name):
         return [r for r in read_jsonl(result.run_dir / (name + ".jsonl"))
