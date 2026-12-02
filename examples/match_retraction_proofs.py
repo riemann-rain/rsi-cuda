@@ -13,7 +13,7 @@ from rsi.theorem import FixtureStore
 ARCHIVE = "3f2970a79afb7c5d319ab43e4e3704a6d58ec43910dc90fff37dab1839da7da5"
 
 
-def match(root, archive):
+def match(root, archive, *, report_unmatched=False):
     if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVE:
         raise ValueError("archive differs from #18")
     pair = json.loads((root / "pair.json").read_text())
@@ -44,7 +44,12 @@ def match(root, archive):
                     raise ValueError("wrong emitted artifact")
                 steps = [schema.Step(action_id=s["action_id"], binding=s["binding"]).to_dict()
                          for s in art.steps]
-                witness, = [c for c in report["checks"] if c["native_artifact_hash"] == key]
+                witnesses = [c for c in report["checks"] if c["native_artifact_hash"] == key]
+                if not witnesses and report_unmatched:
+                    output.append(dict(arm=arm, attempt=attempt["attempt_no"], artifact_hash=key,
+                                       status="no archived native artifact match"))
+                    continue
+                witness, = witnesses
                 checked = witness["artifact"]
                 cert = witness["certificate"]
                 if (steps != checked["steps"] or art.tactic_text != checked["tactic_text"]
