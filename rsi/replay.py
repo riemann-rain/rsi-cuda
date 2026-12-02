@@ -745,14 +745,22 @@ class Simulator:
             task.stopped = True
             self._maybe_close(task)
             return
+        self._mark_running(att)
+        self._launch_first(att, choice, planning)
+
+    def _mark_running(self, att: _Attempt) -> None:
+        sq = self.sq
         att.set("running")
         att.started_ns = sq.now
         att.wait_ns = sq.now - att.queued_ns
-        self.meter.add("queued_ns", att.wait_ns, seq_id=sq.seq_id, task_id=task.task_id)
-        self._emit("attempt_started", task.task_id, {
+        self.meter.add("queued_ns", att.wait_ns, seq_id=sq.seq_id, task_id=att.task_id)
+        self._emit("attempt_started", att.task_id, {
             "attempt_id": att.attempt_id, "attempt_no": att.attempt_no,
             "started_ns": sq.now, "wait_ns": att.wait_ns,
         }, (att.attempt_id,))
+
+    def _launch_first(self, att: _Attempt, choice: Any, planning: int) -> None:
+        sq = self.sq
         cost, kind = sq.cache.load(ENV_DEPENDENCY, cold_ns=self.costs.env_cold_ns, hot_ns=0)
         self._charge_dependency(att, cost, kind)
         self._launch(att, choice, planning, cost)
@@ -841,7 +849,7 @@ class Simulator:
             if choice.macro_certificate_id != m.certificate_id:
                 raise ReplayError("decision macro_certificate_id does not match the macro")
 
-    def _decide(self, task: _Task, att: _Attempt) -> Tuple[Any, int]:
+    def _decision_context(self, task: _Task, att: _Attempt) -> Any:
         sq = self.sq
         now = sq.now
         self._consume(now)
@@ -850,7 +858,7 @@ class Simulator:
         history, history_decisions = self._history(now)
         graph = self._graph(task.task_id)
         step_index = len(att.decision_ids)
-        ctx = self.deps.router.DecisionContext(
+        return self.deps.router.DecisionContext(
             run_id=self.run_id, seq_id=sq.seq_id, view=task.view, attempt_id=att.attempt_id,
             attempt_no=att.attempt_no, step_index=step_index, state_kind=graph.kind(att.state),
             now_ns=now, deadline_ns=task.deadline_ns,
@@ -859,11 +867,21 @@ class Simulator:
             tried_failed=frozenset(task.tried_failed), library=snap, macros=macros,
             cost_model=self.cost_model, loaded_deps=frozenset(sq.cache.loaded()),
             history=history, history_decisions=history_decisions)
+
+    def _decide(self, task: _Task, att: _Attempt) -> Tuple[Any, int]:
+        ctx = self._decision_context(task, att)
         choice = self.router.choose(ctx)
+        return self._record_choice(task, att, ctx, choice)
+
+    def _record_choice(self, task: _Task, att: _Attempt, ctx: Any, choice: Any) -> Tuple[Any, int]:
+        sq = self.sq
+        now = sq.now
+        snap = ctx.library
+        step_index = ctx.step_index
         if choice.chosen != S.STOP_ACTION and not choice.steps:
             raise ReplayError(f"router chose {choice.chosen} without steps")
-        self._check_choice_visibility(choice, now, snap, history)
-        planning = self.costs.planning_for(self.arm, macros_visible=bool(macros))
+        self._check_choice_visibility(choice, ctx.now_ns, snap, ctx.history)
+        planning = self.costs.planning_for(self.arm, macros_visible=bool(ctx.macros))
         binding: Dict[str, Any] = {}
         for st in choice.steps:
             binding.update(st.binding)
@@ -880,7 +898,7 @@ class Simulator:
             binding=binding, reason_code=choice.reason_code, used_macro_id=choice.used_macro_id,
             macro_certificate_id=choice.macro_certificate_id,
             visible_evidence_ids=tuple(choice.visible_evidence_ids),
-            budget_remaining_ns=ctx.budget_remaining_ns, decision_ns=now,
+            budget_remaining_ns=max(0, task.horizon_ns - now), decision_ns=now,
             deadline_ns=task.deadline_ns, planning_ns=planning)
         decision.validate()
         self._put("decisions", decision.to_dict())
