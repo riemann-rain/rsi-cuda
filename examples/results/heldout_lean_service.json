@@ -1,0 +1,46 @@
+{
+  "archive_sha256": "3f2970a79afb7c5d319ab43e4e3704a6d58ec43910dc90fff37dab1839da7da5",
+  "records": {
+    "available": {
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "expanded_hash": "4ec5abd2b75e062129b073cb9272763a2bb55bc69bb2d5e95ca2b5817a3b86eb",
+      "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+      "verdict": "accept",
+      "reason": null,
+      "certificate_id": "cert-bb762835f14652852e896bbe",
+      "admission_dependency": "cert-7e6ca1fcbe29ef5c0caf12c2",
+      "pass_wall_ns": {
+        "p1": 2496893345,
+        "p2": 2487201227
+      },
+      "service_ns": 4984094572
+    },
+    "masked": {
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "expanded_hash": "4ec5abd2b75e062129b073cb9272763a2bb55bc69bb2d5e95ca2b5817a3b86eb",
+      "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+      "verdict": "accept",
+      "reason": null,
+      "certificate_id": "cert-bb762835f14652852e896bbe",
+      "admission_dependency": null,
+      "pass_wall_ns": {
+        "p1": 2476104350,
+        "p2": 2489010549
+      },
+      "service_ns": 4965114899
+    },
+    "falsifier": {
+      "native_hash": null,
+      "expanded_hash": "a2e5c39f257ceefc947ccb14e88e88d0af75e1c7d56adb1498768f3224ae689e",
+      "check_file_sha256": "bf72009680f7603f88cb2d7772d15f6d667bc4292555e0995e2fc89f6d5f9818",
+      "verdict": "reject",
+      "reason": "lean_error",
+      "certificate_id": "cert-b443b3c55aa0f3f87d26d90c",
+      "admission_dependency": "cert-7e6ca1fcbe29ef5c0caf12c2",
+      "pass_wall_ns": {
+        "p1": 2497955037
+      },
+      "service_ns": 2497955037
+    }
+  }
+}
