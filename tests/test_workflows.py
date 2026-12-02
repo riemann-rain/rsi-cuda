@@ -18,7 +18,7 @@ HELPER = REPO / ".github" / "scripts" / "lean_fixture_check.py"
 USES = re.compile(r"\s*(?:-\s+)?uses:\s+([A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-/]+)@([0-9a-f]{40})"
                   r"\s{2}#\s(v\d+\.\d+\.\d+)")
 ELAN_URL = "https://raw.githubusercontent.com/leanprover/elan/${ELAN_INIT_COMMIT}/elan-init.sh"
-LEAN_PATHS = ('"fixtures/**"', '"rsi/**"', '"examples/dev_product/**"', '"examples/independent_train/**"', '".github/scripts/**"', '".github/workflows/lean.yml"')
+LEAN_PATHS = ('"fixtures/**"', '"rsi/**"', '"examples/dev_product/**"', '"examples/independent_train/**"', '"examples/heldout_retraction/**"', '".github/scripts/**"', '".github/workflows/lean.yml"')
 
 
 def workflow(name):
