@@ -42,3 +42,15 @@ class PositiveEvidenceTest(unittest.TestCase):
                 self.assertEqual(support(sim, ctx, ["close"]), {})
                 setattr(obj, key, previous)
         self.assertEqual(support(sim, ctx, []), {})
+
+
+class SlotRebindingTest(unittest.TestCase):
+    def test_target_values_and_slot_names(self):
+        from examples.native_positive_retry import compatible
+        src = dict(action_id="finite", binding={"N": 7}, macro_id=None)
+        dst = dict(src, binding={"N": 6})
+        self.assertFalse(compatible(src, dst, False))
+        self.assertTrue(compatible(src, dst, True))
+        for other in (dict(dst, binding={"P": 6}), dict(dst, action_id="close"),
+                      dict(dst, macro_id="macro"), None):
+            self.assertFalse(compatible(src, other, True))
