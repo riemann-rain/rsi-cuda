@@ -35,11 +35,19 @@ def run(root, archive, arm, measured, records, baseline, mode):
         artifact = meta.artifact
         probe_id = schema.stable_id("probe", sim.run_id, sq.seq_id, key, mode)
         att = replay._Attempt(probe_id, task.task_id, 2, sq.now, state="closed",
-                              status="pending", started_ns=sq.now, ended_ns=sq.now,
+                              status="queued", queued_ns=sq.now, ended_ns=sq.now,
                               artifact=artifact, artifact_hash=artifact.artifact_hash(), sim_claim="closed")
         # The probe subscribes outside the router's attempt budget, including
         # after task closure. Keep it out of task.attempt_ids and decision logs.
         sq.attempts[probe_id] = att
+        sim._mark_running(att)
+        att.set("pending")
+        sim._emit("attempt_ended", task.task_id, {
+            "attempt_id": probe_id, "status": "pending", "ended_ns": sq.now,
+            "decision_ids": [], "sim_claim": "closed", "sim_claim_label": "sim_attempt",
+            "artifact_hash": att.artifact_hash, "service_ns": 0, "planning_ns": 0,
+            "cold_ns": 0, "hot_ns": 0,
+        }, (probe_id,))
         probe.update(attempt_id=probe_id, join_after_ns=sq.now-task.arrival.arrival_ns,
                      committed_on_join=key in sq.finished_jobs, task_closed_on_join=task.closed,
                      visible_ids=sq.index.snapshot(sq.now).evidence_ids)
@@ -78,6 +86,9 @@ def run(root, archive, arm, measured, records, baseline, mode):
             raise ValueError(f"original replay changed on {field}")
 
     pair, = json.loads((root / "pair.json").read_text()).values()
+    rebuilt = replay.replay_log(root / pair["run"], repo_root=root)
+    if not rebuilt["ok"]:
+        raise ValueError(f"unreplayable subscriber probe: {rebuilt['violations']}")
     def target_rows(name):
         return [r for r in queue.read_jsonl(root / pair["run"] / (name + ".jsonl"))
                 if (r.get("seq_id"), r.get("task_id")) == (queue.SEQ, queue.TARGET)]
