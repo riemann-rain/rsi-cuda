@@ -1,0 +1,57 @@
+{
+  "input_digest": "396bfb0635c64e2725fc6474b7962484552a9b2ef42988bc38e9ad80cfe72de1",
+  "request_id": "dec-b3b782a81d26538e784ff5ec",
+  "menu": [
+    "ring_close",
+    "norm_num_close",
+    "simp_close",
+    "omega_close",
+    "inv_intro",
+    "induction_simp",
+    "native_decide_close",
+    "inv_step",
+    "inv_conclude"
+  ],
+  "decision_ns": 9400000000,
+  "budget_remaining_ns": 280000000,
+  "library_version": 20,
+  "macro_ids": [],
+  "native_choice": "inv_intro",
+  "prefix_sha256": "39f7cfbb558ad86bc706229e7ee5e4862b33a7983aebcaffbf69a589385198dc",
+  "env_key": "40edae91e6e229baa4777fa21f3b824f10b2b34a1c9ce1cb387055a13fd20abf",
+  "lib_key": "50560655055a6ff946d75d7b3bb7bb1925335527c99e8f47b9189dfb11f3364c",
+  "segment_lengths": [
+    197,
+    6,
+    93
+  ],
+  "candidate_lengths": [
+    2,
+    3,
+    2,
+    2,
+    78,
+    9,
+    4,
+    9,
+    55
+  ],
+  "comparisons": {
+    "masked": {
+      "env_equal": true,
+      "lib_equal": false,
+      "task_equal": true,
+      "candidates_equal": true,
+      "menu_equal": true,
+      "digest_equal": false
+    },
+    "available": {
+      "env_equal": true,
+      "lib_equal": false,
+      "task_equal": true,
+      "candidates_equal": false,
+      "menu_equal": false,
+      "digest_equal": false
+    }
+  }
+}
