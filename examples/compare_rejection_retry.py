@@ -31,7 +31,7 @@ def collect(rows, cohort):
                         retry_planning_ns=sum(a["planning_ns"] for a in retries))
 
 
-def compare(control, intervention, *, original=None):
+def compare(control, intervention, *, original=None, positive=False):
     old, new = load(control), load(intervention)
     def training(rows):
         return [f for f in rows["feedback"] if f["writeback"]]
@@ -69,6 +69,11 @@ def compare(control, intervention, *, original=None):
             change[name + "_proof"] = dict(attempt=att["attempt_id"], steps=art["steps"], artifact=att["artifact_hash"])
     reason = "unchanged_goal_rejection" if original is not None else "prior_bound_rejection"
     masked = [d for d in new["decisions"] if reason in d["excluded"].values()]
+    if positive:
+        by_id = {d["decision_id"]: d for d in new["decisions"]}
+        votes = [r for r in json.loads((intervention.parent / "interventions.json").read_text())
+                 if r["arm"] == intervention.name]
+        masked = [by_id[r["decision"]] for r in votes if len(r["leaders"]) == 1]
     observed_steps = json.loads((intervention / "retry_steps.json").read_text()) if original is not None else []
     firsts = []
     for seq in sorted({d["seq_id"] for d in masked}):
@@ -105,6 +110,26 @@ def compare(control, intervention, *, original=None):
             report[label]["deliveries_by_verdict_and_reuse"] = jobs["deliveries"]
             report[label]["stop_choices"] = dict(Counter(d["reason_code"] for d in rows["decisions"]
                                                          if d["chosen"] == "STOP"))
+    if positive:
+        old_decisions = {d["decision_id"]: d for d in old["decisions"]}
+        old_steps = json.loads((control / "retry_steps.json").read_text())
+        paired_choices = []
+        for r in votes:
+            if len(r["leaders"]) != 1:
+                continue
+            d = by_id[r["decision"]]
+            if d["menu"] != r["leaders"] or d["chosen"] != r["leaders"][0]:
+                raise ValueError("unique positive support did not drive the selection")
+            b = old_decisions.get(d["decision_id"])
+            if b is None or b["chosen"] == d["chosen"]:
+                continue
+            def completed(steps):
+                return [x for x in steps if x["decision"] == d["decision_id"]]
+            paired_choices.append(dict(decision=d["decision_id"], task=d["task_id"], sequence=d["seq_id"],
+                                       before=b["chosen"], after=d["chosen"], votes=r["votes"],
+                                       before_steps=completed(old_steps), after_steps=completed(observed_steps)))
+        report["support_counts"] = dict(Counter(len(r["leaders"]) for r in votes))
+        report["aligned_changed_choices"] = paired_choices
     return report
 
 
@@ -113,5 +138,8 @@ if __name__ == "__main__":
     p.add_argument("baseline", type=Path)
     p.add_argument("intervention", type=Path)
     p.add_argument("--original", type=Path, help="use the original #38 cohort to compare #42 against #44")
+    p.add_argument("--positive", action="store_true", help="compare #46 unique-leader interventions against #44")
     args = p.parse_args()
-    print(json.dumps({a: compare(args.baseline/a, args.intervention/a, original=args.original/a if args.original else None) for a in ("A2", "A3")}, indent=2))
+    if args.positive and not args.original:
+        p.error("--positive requires --original")
+    print(json.dumps({a: compare(args.baseline/a, args.intervention/a, original=args.original/a if args.original else None, positive=args.positive) for a in ("A2", "A3")}, indent=2))

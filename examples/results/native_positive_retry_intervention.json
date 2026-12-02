@@ -1,0 +1,1274 @@
+{
+  "A2": {
+    "baseline": {
+      "outcomes": {
+        "timely_checked": 71,
+        "late_checked": 22,
+        "inapplicable": 26,
+        "kernel_reject": 8,
+        "not_attempted": 1
+      },
+      "starts": 106,
+      "finishes": 106,
+      "verifier_service_ns": 5775114899,
+      "retry_prover_ns": 478986000,
+      "retry_planning_ns": 20700000,
+      "deliveries_by_verdict_and_reuse": {
+        "diag_same_source/accept/original": 40,
+        "diag_same_source/reject/completed_reuse": 10,
+        "diag_same_source/reject/original": 13,
+        "heldout/accept/original": 11,
+        "train/accept/original": 42
+      },
+      "stop_choices": {
+        "no_eligible": 29,
+        "safe_fallback_stop": 8
+      }
+    },
+    "intervention": {
+      "outcomes": {
+        "timely_checked": 71,
+        "late_checked": 22,
+        "inapplicable": 26,
+        "kernel_reject": 8,
+        "not_attempted": 1
+      },
+      "starts": 106,
+      "finishes": 106,
+      "verifier_service_ns": 5775114899,
+      "retry_prover_ns": 478986000,
+      "retry_planning_ns": 20700000,
+      "deliveries_by_verdict_and_reuse": {
+        "diag_same_source/accept/original": 40,
+        "diag_same_source/reject/completed_reuse": 10,
+        "diag_same_source/reject/original": 13,
+        "heldout/accept/original": 11,
+        "train/accept/original": 42
+      },
+      "stop_choices": {
+        "no_eligible": 29,
+        "safe_fallback_stop": 8
+      }
+    },
+    "filtered_decisions": 12,
+    "empty_menu": 0,
+    "first_divergences": [
+      {
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "decision": "dec-ea1a726e12fdce9d800e7a51",
+        "prefix_decisions": 124,
+        "before": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable"
+        },
+        "after": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable",
+          "completed_steps": [
+            {
+              "sequence": "seq_00",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-1e807a8b076d9fa3002ca679",
+              "decision": "dec-ea1a726e12fdce9d800e7a51",
+              "step": {
+                "action_id": "ring_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 7124450000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_00",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-1e807a8b076d9fa3002ca679",
+              "decision": "dec-cc3828832b505a501d34ac26",
+              "step": {
+                "action_id": "norm_num_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 7128200000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_00",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-1e807a8b076d9fa3002ca679",
+              "decision": "dec-6fa044aabcfa145dcdf05408",
+              "step": {
+                "action_id": "simp_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 7132070000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_00",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-1e807a8b076d9fa3002ca679",
+              "decision": "dec-31cfb2b8802a7f41cf03d102",
+              "step": {
+                "action_id": "omega_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 7135670000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            }
+          ]
+        }
+      },
+      {
+        "sequence": "seq_01",
+        "task": "diag_frob_consec_02",
+        "decision": "dec-0ddeba52c6b1473697283afc",
+        "prefix_decisions": 163,
+        "before": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable"
+        },
+        "after": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable",
+          "completed_steps": [
+            {
+              "sequence": "seq_01",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-f4dfc893145e3e2c61b7fbb1",
+              "decision": "dec-0ddeba52c6b1473697283afc",
+              "step": {
+                "action_id": "ring_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6824450000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_01",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-f4dfc893145e3e2c61b7fbb1",
+              "decision": "dec-f5c9090145f1800b29813293",
+              "step": {
+                "action_id": "norm_num_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6828200000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_01",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-f4dfc893145e3e2c61b7fbb1",
+              "decision": "dec-599234bfa5582eb9e9e06b63",
+              "step": {
+                "action_id": "simp_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6832070000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_01",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-f4dfc893145e3e2c61b7fbb1",
+              "decision": "dec-64e43497f2ae823e315f5b76",
+              "step": {
+                "action_id": "omega_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6835670000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            }
+          ]
+        }
+      },
+      {
+        "sequence": "seq_02",
+        "task": "diag_frob_consec_02",
+        "decision": "dec-bdbafe8d8f314b3e9f56db6b",
+        "prefix_decisions": 183,
+        "before": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable"
+        },
+        "after": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable",
+          "completed_steps": [
+            {
+              "sequence": "seq_02",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-9c5b1aa1170980d530ccb0c3",
+              "decision": "dec-bdbafe8d8f314b3e9f56db6b",
+              "step": {
+                "action_id": "ring_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6524450000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_02",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-9c5b1aa1170980d530ccb0c3",
+              "decision": "dec-1e4af5d47b92fb29a9feb539",
+              "step": {
+                "action_id": "norm_num_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6528200000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_02",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-9c5b1aa1170980d530ccb0c3",
+              "decision": "dec-6778c55a5f2e6448a594c21a",
+              "step": {
+                "action_id": "simp_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6532070000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_02",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-9c5b1aa1170980d530ccb0c3",
+              "decision": "dec-6e19fb7ab330787390896450",
+              "step": {
+                "action_id": "omega_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6535670000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            }
+          ]
+        }
+      },
+      {
+        "sequence": "seq_03",
+        "task": "diag_frob_units_01",
+        "decision": "dec-a38e2f4456f8c0e8cb13f8a2",
+        "prefix_decisions": 101,
+        "before": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable"
+        },
+        "after": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable",
+          "completed_steps": [
+            {
+              "sequence": "seq_03",
+              "task": "diag_frob_units_01",
+              "attempt": "att-0656179251dea086b080eb43",
+              "decision": "dec-a38e2f4456f8c0e8cb13f8a2",
+              "step": {
+                "action_id": "ring_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6624690000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_03",
+              "task": "diag_frob_units_01",
+              "attempt": "att-0656179251dea086b080eb43",
+              "decision": "dec-f569101d8bb33a08da615271",
+              "step": {
+                "action_id": "norm_num_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6628560000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_03",
+              "task": "diag_frob_units_01",
+              "attempt": "att-0656179251dea086b080eb43",
+              "decision": "dec-333031e8ba9c8a2a9eaaab34",
+              "step": {
+                "action_id": "simp_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6631950000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_03",
+              "task": "diag_frob_units_01",
+              "attempt": "att-0656179251dea086b080eb43",
+              "decision": "dec-68b88a5bd92ddfb32353de34",
+              "step": {
+                "action_id": "omega_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6635730000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            }
+          ]
+        }
+      }
+    ],
+    "changed_deliveries": [],
+    "changed_outside_cohort": 0,
+    "original": {
+      "outcomes": {
+        "timely_checked": 71,
+        "late_checked": 18,
+        "inapplicable": 26,
+        "kernel_reject": 12,
+        "not_attempted": 1
+      },
+      "starts": 102,
+      "finishes": 102,
+      "verifier_service_ns": 5751114899,
+      "retry_prover_ns": 219060000,
+      "retry_planning_ns": 20100000,
+      "deliveries_by_verdict_and_reuse": {
+        "diag_same_source/accept/original": 36,
+        "diag_same_source/reject/completed_reuse": 60,
+        "diag_same_source/reject/original": 13,
+        "heldout/accept/original": 11,
+        "train/accept/original": 42
+      },
+      "stop_choices": {
+        "no_eligible": 29
+      }
+    },
+    "cohort_size": 12,
+    "empty_choices": {},
+    "support_counts": {
+      "1": 12,
+      "0": 45
+    },
+    "aligned_changed_choices": [
+      {
+        "decision": "dec-3f07a33e5e6b78abaad157c4",
+        "task": "diag_frob_consec_01",
+        "sequence": "seq_03",
+        "before": "omega_close",
+        "after": "ring_close",
+        "votes": {
+          "ring_close": {
+            "src_textbook_identity": {
+              "feedback": "fb-a299e8fa0f983c2502707a63",
+              "effective_ns": 1412600000,
+              "certificate": "cert-c0e6b9182a6465255aed4737",
+              "task": "tr_ring_02",
+              "binding": {}
+            }
+          }
+        },
+        "before_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_frob_consec_01",
+            "attempt": "att-a0c08cf211685be7cc6f0091",
+            "decision": "dec-3f07a33e5e6b78abaad157c4",
+            "step": {
+              "action_id": "omega_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 7024150000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ],
+        "after_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_frob_consec_01",
+            "attempt": "att-a0c08cf211685be7cc6f0091",
+            "decision": "dec-3f07a33e5e6b78abaad157c4",
+            "step": {
+              "action_id": "ring_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 7024150000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ]
+      },
+      {
+        "decision": "dec-a0933a44e20a5886f32f9106",
+        "task": "diag_frob_units_02",
+        "sequence": "seq_03",
+        "before": "simp_close",
+        "after": "ring_close",
+        "votes": {
+          "ring_close": {
+            "src_textbook_identity": {
+              "feedback": "fb-a299e8fa0f983c2502707a63",
+              "effective_ns": 1412600000,
+              "certificate": "cert-c0e6b9182a6465255aed4737",
+              "task": "tr_ring_02",
+              "binding": {}
+            }
+          }
+        },
+        "before_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_frob_units_02",
+            "attempt": "att-fd377a325ce7f3dfd66622e6",
+            "decision": "dec-a0933a44e20a5886f32f9106",
+            "step": {
+              "action_id": "simp_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 8924090000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ],
+        "after_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_frob_units_02",
+            "attempt": "att-fd377a325ce7f3dfd66622e6",
+            "decision": "dec-a0933a44e20a5886f32f9106",
+            "step": {
+              "action_id": "ring_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 8924090000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ]
+      },
+      {
+        "decision": "dec-ca6a81403f5f5fcd1b1467d7",
+        "task": "diag_sq_cube_01",
+        "sequence": "seq_03",
+        "before": "omega_close",
+        "after": "ring_close",
+        "votes": {
+          "ring_close": {
+            "src_textbook_identity": {
+              "feedback": "fb-a299e8fa0f983c2502707a63",
+              "effective_ns": 1412600000,
+              "certificate": "cert-c0e6b9182a6465255aed4737",
+              "task": "tr_ring_02",
+              "binding": {}
+            }
+          }
+        },
+        "before_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_sq_cube_01",
+            "attempt": "att-103d9c92527cfee9f5ba823d",
+            "decision": "dec-ca6a81403f5f5fcd1b1467d7",
+            "step": {
+              "action_id": "omega_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 9627060000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ],
+        "after_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_sq_cube_01",
+            "attempt": "att-103d9c92527cfee9f5ba823d",
+            "decision": "dec-ca6a81403f5f5fcd1b1467d7",
+            "step": {
+              "action_id": "ring_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 9627060000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ]
+      }
+    ]
+  },
+  "A3": {
+    "baseline": {
+      "outcomes": {
+        "timely_checked": 75,
+        "inapplicable": 26,
+        "kernel_reject": 8,
+        "late_checked": 18,
+        "not_attempted": 1
+      },
+      "starts": 106,
+      "finishes": 106,
+      "verifier_service_ns": 5794094572,
+      "retry_prover_ns": 478986000,
+      "retry_planning_ns": 32100000,
+      "deliveries_by_verdict_and_reuse": {
+        "diag_same_source/accept/original": 40,
+        "diag_same_source/reject/completed_reuse": 10,
+        "diag_same_source/reject/original": 13,
+        "heldout/accept/original": 11,
+        "train/accept/original": 42
+      },
+      "stop_choices": {
+        "no_eligible": 29,
+        "safe_fallback_stop": 8
+      }
+    },
+    "intervention": {
+      "outcomes": {
+        "timely_checked": 75,
+        "inapplicable": 26,
+        "kernel_reject": 8,
+        "late_checked": 18,
+        "not_attempted": 1
+      },
+      "starts": 106,
+      "finishes": 106,
+      "verifier_service_ns": 5794094572,
+      "retry_prover_ns": 478986000,
+      "retry_planning_ns": 32100000,
+      "deliveries_by_verdict_and_reuse": {
+        "diag_same_source/accept/original": 40,
+        "diag_same_source/reject/completed_reuse": 10,
+        "diag_same_source/reject/original": 13,
+        "heldout/accept/original": 11,
+        "train/accept/original": 42
+      },
+      "stop_choices": {
+        "no_eligible": 29,
+        "safe_fallback_stop": 8
+      }
+    },
+    "filtered_decisions": 12,
+    "empty_menu": 0,
+    "first_divergences": [
+      {
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "decision": "dec-fe8f819d183975e92f20700d",
+        "prefix_decisions": 99,
+        "before": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable"
+        },
+        "after": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable",
+          "completed_steps": [
+            {
+              "sequence": "seq_00",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-d209d65cb9de624f2c58b926",
+              "decision": "dec-fe8f819d183975e92f20700d",
+              "step": {
+                "action_id": "ring_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 7125450000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_00",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-d209d65cb9de624f2c58b926",
+              "decision": "dec-7bf0a0bf2d6c92c959b95d58",
+              "step": {
+                "action_id": "norm_num_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 7129400000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_00",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-d209d65cb9de624f2c58b926",
+              "decision": "dec-ba62a509ed8c6310dd761044",
+              "step": {
+                "action_id": "simp_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 7133470000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_00",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-d209d65cb9de624f2c58b926",
+              "decision": "dec-64ca9f1a7ccbdee2008f1d32",
+              "step": {
+                "action_id": "omega_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 7137270000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            }
+          ]
+        }
+      },
+      {
+        "sequence": "seq_01",
+        "task": "diag_frob_consec_02",
+        "decision": "dec-e67a607bc870ffe7208f4e0f",
+        "prefix_decisions": 158,
+        "before": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable"
+        },
+        "after": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable",
+          "completed_steps": [
+            {
+              "sequence": "seq_01",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-557819f0927c2bc2821f8f8b",
+              "decision": "dec-e67a607bc870ffe7208f4e0f",
+              "step": {
+                "action_id": "ring_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6825450000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_01",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-557819f0927c2bc2821f8f8b",
+              "decision": "dec-04fa0c0e1c9c407c3323628e",
+              "step": {
+                "action_id": "norm_num_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6829400000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_01",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-557819f0927c2bc2821f8f8b",
+              "decision": "dec-100849a223fadfb4ce90870f",
+              "step": {
+                "action_id": "simp_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6833470000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_01",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-557819f0927c2bc2821f8f8b",
+              "decision": "dec-30c63a242e2cbb32d16d48cd",
+              "step": {
+                "action_id": "omega_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6837270000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            }
+          ]
+        }
+      },
+      {
+        "sequence": "seq_02",
+        "task": "diag_frob_consec_02",
+        "decision": "dec-a3783c769c8d6c88c0e56a5b",
+        "prefix_decisions": 183,
+        "before": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable"
+        },
+        "after": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable",
+          "completed_steps": [
+            {
+              "sequence": "seq_02",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-e09244b007f19d9c68614eb3",
+              "decision": "dec-a3783c769c8d6c88c0e56a5b",
+              "step": {
+                "action_id": "ring_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6524450000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_02",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-e09244b007f19d9c68614eb3",
+              "decision": "dec-32f67f2b8197b2f2a8433aed",
+              "step": {
+                "action_id": "norm_num_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6528200000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_02",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-e09244b007f19d9c68614eb3",
+              "decision": "dec-8a0271d6313ffed1ab53da7f",
+              "step": {
+                "action_id": "simp_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6532070000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_02",
+              "task": "diag_frob_consec_02",
+              "attempt": "att-e09244b007f19d9c68614eb3",
+              "decision": "dec-064782fa443da90408ad1425",
+              "step": {
+                "action_id": "omega_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6535670000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            }
+          ]
+        }
+      },
+      {
+        "sequence": "seq_03",
+        "task": "diag_frob_units_01",
+        "decision": "dec-f1afb430c1980f4330ef0592",
+        "prefix_decisions": 85,
+        "before": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable"
+        },
+        "after": {
+          "first": "ring_close",
+          "choices": [
+            "ring_close",
+            "norm_num_close",
+            "simp_close",
+            "omega_close"
+          ],
+          "applied": null,
+          "artifact": null,
+          "status": "inapplicable",
+          "completed_steps": [
+            {
+              "sequence": "seq_03",
+              "task": "diag_frob_units_01",
+              "attempt": "att-fdca775a9ba31f0a48e83ae4",
+              "decision": "dec-f1afb430c1980f4330ef0592",
+              "step": {
+                "action_id": "ring_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6625690000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_03",
+              "task": "diag_frob_units_01",
+              "attempt": "att-fdca775a9ba31f0a48e83ae4",
+              "decision": "dec-fb14c2b010c77fd0e48818e6",
+              "step": {
+                "action_id": "norm_num_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6629760000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_03",
+              "task": "diag_frob_units_01",
+              "attempt": "att-fdca775a9ba31f0a48e83ae4",
+              "decision": "dec-957d25d252d4fd1b2fe08791",
+              "step": {
+                "action_id": "simp_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6633350000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            },
+            {
+              "sequence": "seq_03",
+              "task": "diag_frob_units_01",
+              "attempt": "att-fdca775a9ba31f0a48e83ae4",
+              "decision": "dec-24ad1bac5e1074d9f85afd33",
+              "step": {
+                "action_id": "omega_close",
+                "binding": {},
+                "macro_id": null,
+                "macro_step_index": null
+              },
+              "at_ns": 6637330000,
+              "before": "open",
+              "after": "open",
+              "applied": false
+            }
+          ]
+        }
+      }
+    ],
+    "changed_deliveries": [],
+    "changed_outside_cohort": 0,
+    "original": {
+      "outcomes": {
+        "timely_checked": 75,
+        "inapplicable": 26,
+        "kernel_reject": 12,
+        "late_checked": 14,
+        "not_attempted": 1
+      },
+      "starts": 102,
+      "finishes": 102,
+      "verifier_service_ns": 5770094572,
+      "retry_prover_ns": 219060000,
+      "retry_planning_ns": 31300000,
+      "deliveries_by_verdict_and_reuse": {
+        "diag_same_source/accept/original": 36,
+        "diag_same_source/reject/completed_reuse": 60,
+        "diag_same_source/reject/original": 13,
+        "heldout/accept/original": 11,
+        "train/accept/original": 42
+      },
+      "stop_choices": {
+        "no_eligible": 29
+      }
+    },
+    "cohort_size": 12,
+    "empty_choices": {},
+    "support_counts": {
+      "1": 12,
+      "0": 45
+    },
+    "aligned_changed_choices": [
+      {
+        "decision": "dec-de068da026a3dfc09b888530",
+        "task": "diag_frob_consec_01",
+        "sequence": "seq_03",
+        "before": "omega_close",
+        "after": "ring_close",
+        "votes": {
+          "ring_close": {
+            "src_textbook_identity": {
+              "feedback": "fb-3a32f7d193e08ca8becdc6b5",
+              "effective_ns": 1412600000,
+              "certificate": "cert-c0e6b9182a6465255aed4737",
+              "task": "tr_ring_02",
+              "binding": {}
+            }
+          }
+        },
+        "before_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_frob_consec_01",
+            "attempt": "att-8019e1e7098d5376ea5fe93a",
+            "decision": "dec-de068da026a3dfc09b888530",
+            "step": {
+              "action_id": "omega_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 7025150000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ],
+        "after_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_frob_consec_01",
+            "attempt": "att-8019e1e7098d5376ea5fe93a",
+            "decision": "dec-de068da026a3dfc09b888530",
+            "step": {
+              "action_id": "ring_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 7025150000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ]
+      },
+      {
+        "decision": "dec-8d47aeff00c0a49a5d49ad4c",
+        "task": "diag_frob_units_02",
+        "sequence": "seq_03",
+        "before": "simp_close",
+        "after": "ring_close",
+        "votes": {
+          "ring_close": {
+            "src_textbook_identity": {
+              "feedback": "fb-3a32f7d193e08ca8becdc6b5",
+              "effective_ns": 1412600000,
+              "certificate": "cert-c0e6b9182a6465255aed4737",
+              "task": "tr_ring_02",
+              "binding": {}
+            }
+          }
+        },
+        "before_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_frob_units_02",
+            "attempt": "att-09bc80a1377f0f97ec3d58c6",
+            "decision": "dec-8d47aeff00c0a49a5d49ad4c",
+            "step": {
+              "action_id": "simp_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 8925090000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ],
+        "after_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_frob_units_02",
+            "attempt": "att-09bc80a1377f0f97ec3d58c6",
+            "decision": "dec-8d47aeff00c0a49a5d49ad4c",
+            "step": {
+              "action_id": "ring_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 8925090000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ]
+      },
+      {
+        "decision": "dec-2cd5361227cce9057a1b186a",
+        "task": "diag_sq_cube_01",
+        "sequence": "seq_03",
+        "before": "omega_close",
+        "after": "ring_close",
+        "votes": {
+          "ring_close": {
+            "src_textbook_identity": {
+              "feedback": "fb-3a32f7d193e08ca8becdc6b5",
+              "effective_ns": 1412600000,
+              "certificate": "cert-c0e6b9182a6465255aed4737",
+              "task": "tr_ring_02",
+              "binding": {}
+            }
+          }
+        },
+        "before_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_sq_cube_01",
+            "attempt": "att-631ca27193b9aeba9ca6774e",
+            "decision": "dec-2cd5361227cce9057a1b186a",
+            "step": {
+              "action_id": "omega_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 9628260000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ],
+        "after_steps": [
+          {
+            "sequence": "seq_03",
+            "task": "diag_sq_cube_01",
+            "attempt": "att-631ca27193b9aeba9ca6774e",
+            "decision": "dec-2cd5361227cce9057a1b186a",
+            "step": {
+              "action_id": "ring_close",
+              "binding": {},
+              "macro_id": null,
+              "macro_step_index": null
+            },
+            "at_ns": 9628260000,
+            "before": "open",
+            "after": "open",
+            "applied": false
+          }
+        ]
+      }
+    ]
+  }
+}

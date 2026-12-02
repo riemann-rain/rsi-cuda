@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from examples import native_rejection_retry as retry
-from rsi import replay
+from rsi import replay, schema
 
 
 def support(sim, ctx, menu):
@@ -23,6 +23,7 @@ def support(sim, ctx, menu):
         art = trace.artifact
         source = sim.sq.tasks[trace.task_id].meta
         if (source.split != "train" or fb.task_id != trace.task_id or cert.subject != "task_proof"
+                or cert.env_fingerprint != sim.env or cert.task_id != trace.task_id
                 or cert.kernel_verdict != "accept" or cert.artifact_hash != art.artifact_hash()
                 or art.env_fingerprint != sim.env or art.used_macro_id or len(art.steps) != 1):
             continue
@@ -39,6 +40,31 @@ def support(sim, ctx, menu):
 def leaders(votes):
     maximum = max(map(len, votes.values()), default=0)
     return sorted(a for a, sources in votes.items() if len(sources) == maximum and maximum > 0)
+
+
+def intervene(root, archive, original):
+    rows = []
+
+    def restrict(sim, ctx, menu, excluded, evidence):
+        votes = support(sim, ctx, [o.option_id for o in menu])
+        best = leaders(votes)
+        rows.append(dict(arm=sim.arm, sequence=ctx.seq_id, task=ctx.view.task_id,
+                         decision=schema.stable_id("dec", ctx.run_id, ctx.seq_id, ctx.view.task_id,
+                                                   ctx.attempt_no, ctx.step_index),
+                         decision_ns=ctx.now_ns, votes=votes, leaders=best))
+        if len(best) != 1:
+            return menu, excluded, evidence
+        for option in menu:
+            if option.option_id != best[0]:
+                excluded[option.option_id] = "positive_training_support"
+        # Record all votes used in the comparison, including runner-up support.
+        for sources in votes.values():
+            for witness in sources.values():
+                evidence.extend((witness["feedback"], witness["certificate"]))
+        return [o for o in menu if o.option_id == best[0]], excluded, evidence
+
+    retry.run(root, archive, original, later=True, after_rejection=restrict)
+    retry.queue.save(root / "interventions.json", rows)
 
 
 def measure(root, archive, original, reference):
@@ -90,6 +116,12 @@ if __name__ == "__main__":
     p.add_argument("root", type=Path)
     p.add_argument("archive", type=Path)
     p.add_argument("original", type=Path)
-    p.add_argument("reference", type=Path, help="#44 treatment output")
+    p.add_argument("reference", type=Path, nargs="?", help="#44 output for observer hash comparison")
+    p.add_argument("--intervene", action="store_true")
     args = p.parse_args()
-    measure(args.root.resolve(), args.archive, args.original, args.reference)
+    if args.intervene:
+        intervene(args.root.resolve(), args.archive, args.original)
+    elif args.reference is not None:
+        measure(args.root.resolve(), args.archive, args.original, args.reference)
+    else:
+        p.error("observation requires the #44 reference")
