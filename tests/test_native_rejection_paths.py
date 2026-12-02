@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from examples.native_rejection_paths import attempt_path, trace
+from rsi.schema import canonical_json
 
 
 class CorruptTraceTest(unittest.TestCase):
@@ -19,7 +20,7 @@ class CorruptTraceTest(unittest.TestCase):
             (root / "pair.json").write_text(json.dumps({"A2": {"run": "."}}))
             for name in ("events", "attempts", "certificates"):
                 (root / (name + ".jsonl")).write_text("")
-            (root / "feedback.jsonl").write_text(json.dumps(dict(stage="validation", seq_id="s",
-                evidence_id="missing", event_id="feedback"), sort_keys=True, separators=(",", ":")) + "\n")
+            row = dict(stage="validation", seq_id="s", evidence_id="missing", event_id="feedback")
+            (root / "feedback.jsonl").write_bytes(canonical_json(row).encode("utf-8") + b"\n")
             with self.assertRaisesRegex(ValueError, "unmatched validation feedback"):
                 trace(root)
