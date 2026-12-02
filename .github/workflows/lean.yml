@@ -53,6 +53,7 @@ on:
       - "fixtures/**"
       - "rsi/**"
       - "examples/dev_product/**"
+      - "examples/independent_train/**"
       - ".github/scripts/**"
       - ".github/workflows/lean.yml"
 
@@ -138,6 +139,11 @@ jobs:
           $PY -m examples.dev_product.probe --run-dir "${runs[0]}" \
             --toolchain "$RUNNER_TEMP/dev-product-toolchain.json" \
             --out "$RUNNER_TEMP/lean-report/dev-product"
+
+      - name: Recheck independent training origins and both dev gate plans
+        run: |
+          $PY -m examples.independent_train.lean_gate --toolchain "$RUNNER_TEMP/dev-product-toolchain.json" \
+            --out "$RUNNER_TEMP/lean-report/independent-train"
 
       - name: Compile every hidden reference file directly (lake env lean, two at a time)
         # Also after a failure of the step above: a file that compiles here but
