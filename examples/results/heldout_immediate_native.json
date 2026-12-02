@@ -1,0 +1,134 @@
+{
+  "A2": {
+    "prefix_sha256": "39f7cfbb558ad86bc706229e7ee5e4862b33a7983aebcaffbf69a589385198dc",
+    "outcome": "timely_checked",
+    "delivery_after_ns": 39280000,
+    "choices": [
+      "inv_intro",
+      "norm_num_close",
+      "inv_step",
+      "inv_conclude"
+    ],
+    "atomic": [
+      {
+        "attempt": 1,
+        "decision": "dec-b3b782a81d26538e784ff5ec",
+        "action": "inv_intro",
+        "binding": {
+          "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+          "T": "\u2124 \u00d7 \u2124",
+          "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+          "q": "prod2"
+        },
+        "before": "open",
+        "after": "open_inv",
+        "applied": true
+      },
+      {
+        "attempt": 1,
+        "decision": "dec-f0a17af2a08784273e6932a1",
+        "action": "norm_num_close",
+        "binding": {},
+        "before": "open_inv",
+        "after": "open_inv",
+        "applied": false
+      },
+      {
+        "attempt": 1,
+        "decision": "dec-3c84bfdbdc41c0f2d13c8eba",
+        "action": "inv_step",
+        "binding": {
+          "tac": "ring",
+          "unfold": "dsimp only"
+        },
+        "before": "open_inv",
+        "after": "open_step",
+        "applied": true
+      },
+      {
+        "attempt": 1,
+        "decision": "dec-8547a19962c4e69995e7d1a3",
+        "action": "inv_conclude",
+        "binding": {
+          "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+          "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+          "x": "(x, y)"
+        },
+        "before": "open_step",
+        "after": "closed",
+        "applied": true
+      }
+    ],
+    "admission_certificates": [],
+    "matched_artifacts": [
+      {
+        "arm": "A2",
+        "attempt": 1,
+        "artifact_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+        "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+        "admission_dependency": null
+      }
+    ]
+  },
+  "A3": {
+    "prefix_sha256": "7a53cdf295a7af51105abab97709ad71e73e1a3098502e70b4ea66fbcd61e3dc",
+    "outcome": "timely_checked",
+    "delivery_after_ns": 35680000,
+    "choices": [
+      "mac-680c167421c837e14eb2bf83"
+    ],
+    "atomic": [
+      {
+        "attempt": 1,
+        "decision": "dec-a35f522e916798a6a690b5c0",
+        "action": "inv_intro",
+        "binding": {
+          "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+          "T": "\u2124 \u00d7 \u2124",
+          "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+          "q": "prod2"
+        },
+        "before": "open",
+        "after": "open_inv",
+        "applied": true
+      },
+      {
+        "attempt": 1,
+        "decision": "dec-a35f522e916798a6a690b5c0",
+        "action": "inv_step",
+        "binding": {
+          "tac": "ring",
+          "unfold": "dsimp only"
+        },
+        "before": "open_inv",
+        "after": "open_step",
+        "applied": true
+      },
+      {
+        "attempt": 1,
+        "decision": "dec-a35f522e916798a6a690b5c0",
+        "action": "inv_conclude",
+        "binding": {
+          "Q": "fun p : \u2124 \u00d7 \u2124 => p.1 * p.2",
+          "f": "fun p : \u2124 \u00d7 \u2124 => (p.1 * p.2, 1)",
+          "x": "(x, y)"
+        },
+        "before": "open_step",
+        "after": "closed",
+        "applied": true
+      }
+    ],
+    "admission_certificates": [
+      "cert-5668e4bb4627b3468c2eb683"
+    ],
+    "matched_artifacts": [
+      {
+        "arm": "available",
+        "attempt": 1,
+        "artifact_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+        "check_file_sha256": "f098fa2c68ddf307002deeea773d9e3eca0bab3ce5ed9ec7d1ec80a5ac435e53",
+        "admission_dependency": "cert-7e6ca1fcbe29ef5c0caf12c2"
+      }
+    ]
+  }
+}

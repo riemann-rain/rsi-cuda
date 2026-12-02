@@ -13,7 +13,7 @@ from rsi.theorem import FixtureStore
 ARCHIVE = "3f2970a79afb7c5d319ab43e4e3704a6d58ec43910dc90fff37dab1839da7da5"
 
 
-def match(root, archive):
+def match(root, archive, *, report_unmatched=False):
     if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVE:
         raise ValueError("archive differs from #18")
     pair = json.loads((root / "pair.json").read_text())
@@ -25,7 +25,12 @@ def match(root, archive):
         gate = report["admission"]
         output = []
         for arm, data in pair.items():
-            if data["library"] != native[arm]["library"] or data["prefix_sha256"] != native[arm]["prefix_sha256"]:
+            if arm == "A2":
+                checkpoint = json.loads((Path(__file__).parent / "results/heldout_a2_request.json").read_text())
+                if data["prefix_sha256"] != checkpoint["prefix_sha256"] or any(
+                        row["record_type"] == "macro" for row in data["library"]):
+                    raise ValueError("wrong A2 native prefix or nonempty macro library")
+            elif data["library"] != native[arm]["library"] or data["prefix_sha256"] != native[arm]["prefix_sha256"]:
                 raise ValueError("library or history differs from #18")
             artifacts = {r["artifact_hash"]: r for r in read_jsonl(root / data["run"] / "artifacts.jsonl")}
             for attempt in data["attempts"]:
@@ -39,7 +44,12 @@ def match(root, archive):
                     raise ValueError("wrong emitted artifact")
                 steps = [schema.Step(action_id=s["action_id"], binding=s["binding"]).to_dict()
                          for s in art.steps]
-                witness, = [c for c in report["checks"] if c["native_artifact_hash"] == key]
+                witnesses = [c for c in report["checks"] if c["native_artifact_hash"] == key]
+                if not witnesses and report_unmatched:
+                    output.append(dict(arm=arm, attempt=attempt["attempt_no"], artifact_hash=key,
+                                       status="no archived native artifact match"))
+                    continue
+                witness, = witnesses
                 checked = witness["artifact"]
                 cert = witness["certificate"]
                 if (steps != checked["steps"] or art.tactic_text != checked["tactic_text"]
