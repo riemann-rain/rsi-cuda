@@ -1,0 +1,262 @@
+{
+  "A2": {
+    "running": {
+      "probe": {
+        "attempt_id": "probe-c94bfa247986d2d4c326aa7a",
+        "join_after_ns": 69280001,
+        "committed_on_join": false,
+        "task_closed_on_join": false,
+        "certificate_index_visible_on_join": false
+      },
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "starts": [
+        "ev-e2c8e29e542e8e7cfbbff628"
+      ],
+      "finishes": [
+        "ev-daa51ca1575eaf88265a397b"
+      ],
+      "service_ns": 4965114899,
+      "deliveries": [
+        {
+          "attempt_id": "att-85b6ef3b87c1e2cccac1ca67",
+          "certificate": "cert-3fc69dc4df822c397c13abdd",
+          "at_ns": 5034394899,
+          "service_ns": 4965114899,
+          "label": "sim_check",
+          "writeback": false
+        },
+        {
+          "attempt_id": "probe-c94bfa247986d2d4c326aa7a",
+          "certificate": "cert-3fc69dc4df822c397c13abdd",
+          "at_ns": 5034394899,
+          "service_ns": 4965114899,
+          "label": "sim_check",
+          "writeback": false
+        }
+      ],
+      "unsubscribed": [],
+      "original_window": {
+        "observation_end_ns": 1080000000,
+        "outcome": "pending",
+        "delivery_ns": null
+      },
+      "observation_end_ns": 6080000000,
+      "outcome": "late_checked"
+    },
+    "completed": {
+      "probe": {
+        "attempt_id": "probe-08a8db420be857039f2c3f3e",
+        "join_after_ns": 5034394900,
+        "committed_on_join": true,
+        "task_closed_on_join": true,
+        "mismatch_refusals": {
+          "theorem_fingerprint": "no matched accepted native artifact with measured service",
+          "env_fingerprint": "no matched accepted native artifact with measured service",
+          "tactic_text": "no matched accepted native artifact with measured service"
+        },
+        "certificate_index_visible_on_join": false
+      },
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "starts": [
+        "ev-e2c8e29e542e8e7cfbbff628"
+      ],
+      "finishes": [
+        "ev-daa51ca1575eaf88265a397b"
+      ],
+      "service_ns": 4965114899,
+      "deliveries": [
+        {
+          "attempt_id": "att-85b6ef3b87c1e2cccac1ca67",
+          "certificate": "cert-3fc69dc4df822c397c13abdd",
+          "at_ns": 5034394899,
+          "service_ns": 4965114899,
+          "label": "sim_check",
+          "writeback": false
+        },
+        {
+          "attempt_id": "probe-08a8db420be857039f2c3f3e",
+          "certificate": "cert-3fc69dc4df822c397c13abdd",
+          "at_ns": 5034394900,
+          "service_ns": 0,
+          "label": "sim_check",
+          "writeback": false
+        }
+      ],
+      "unsubscribed": [],
+      "original_window": {
+        "observation_end_ns": 1080000000,
+        "outcome": "pending",
+        "delivery_ns": null
+      },
+      "observation_end_ns": 6080000000,
+      "outcome": "late_checked"
+    },
+    "unsubscribe": {
+      "probe": {
+        "attempt_id": "probe-ac7df66833f4414b04701efb",
+        "join_after_ns": 69280001,
+        "committed_on_join": false,
+        "task_closed_on_join": false,
+        "certificate_index_visible_on_join": false
+      },
+      "native_hash": "470e29c34ac0e0256f3728ee7c12c85b69b5b7e16a88fb09d16e4d5669215cac",
+      "starts": [
+        "ev-e2c8e29e542e8e7cfbbff628"
+      ],
+      "finishes": [
+        "ev-daa51ca1575eaf88265a397b"
+      ],
+      "service_ns": 4965114899,
+      "deliveries": [
+        {
+          "attempt_id": "att-85b6ef3b87c1e2cccac1ca67",
+          "certificate": "cert-3fc69dc4df822c397c13abdd",
+          "at_ns": 5034394899,
+          "service_ns": 4965114899,
+          "label": "sim_check",
+          "writeback": false
+        }
+      ],
+      "unsubscribed": [
+        "probe-ac7df66833f4414b04701efb"
+      ],
+      "original_window": {
+        "observation_end_ns": 1080000000,
+        "outcome": "pending",
+        "delivery_ns": null
+      },
+      "observation_end_ns": 6080000000,
+      "outcome": "late_checked"
+    }
+  },
+  "A3": {
+    "running": {
+      "probe": {
+        "attempt_id": "probe-26d7a4ffa61be30f91d2303e",
+        "join_after_ns": 65680001,
+        "committed_on_join": false,
+        "task_closed_on_join": false,
+        "certificate_index_visible_on_join": false
+      },
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "starts": [
+        "ev-2cf1a7c9a60f28047995f490"
+      ],
+      "finishes": [
+        "ev-8154b08787d8f908f27150c6"
+      ],
+      "service_ns": 4984094572,
+      "deliveries": [
+        {
+          "attempt_id": "att-3d6a85f054e782e7bd8be0e7",
+          "certificate": "cert-d50d1c5d17edbef8d8c4f46c",
+          "at_ns": 5049774572,
+          "service_ns": 4984094572,
+          "label": "sim_check",
+          "writeback": false
+        },
+        {
+          "attempt_id": "probe-26d7a4ffa61be30f91d2303e",
+          "certificate": "cert-d50d1c5d17edbef8d8c4f46c",
+          "at_ns": 5049774572,
+          "service_ns": 4984094572,
+          "label": "sim_check",
+          "writeback": false
+        }
+      ],
+      "unsubscribed": [],
+      "original_window": {
+        "observation_end_ns": 1080000000,
+        "outcome": "pending",
+        "delivery_ns": null
+      },
+      "observation_end_ns": 6080000000,
+      "outcome": "late_checked"
+    },
+    "completed": {
+      "probe": {
+        "attempt_id": "probe-122710ab60bd3e64c5823796",
+        "join_after_ns": 5049774573,
+        "committed_on_join": true,
+        "task_closed_on_join": true,
+        "mismatch_refusals": {
+          "theorem_fingerprint": "no matched accepted native artifact with measured service",
+          "env_fingerprint": "no matched accepted native artifact with measured service",
+          "tactic_text": "no matched accepted native artifact with measured service"
+        },
+        "certificate_index_visible_on_join": false
+      },
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "starts": [
+        "ev-2cf1a7c9a60f28047995f490"
+      ],
+      "finishes": [
+        "ev-8154b08787d8f908f27150c6"
+      ],
+      "service_ns": 4984094572,
+      "deliveries": [
+        {
+          "attempt_id": "att-3d6a85f054e782e7bd8be0e7",
+          "certificate": "cert-d50d1c5d17edbef8d8c4f46c",
+          "at_ns": 5049774572,
+          "service_ns": 4984094572,
+          "label": "sim_check",
+          "writeback": false
+        },
+        {
+          "attempt_id": "probe-122710ab60bd3e64c5823796",
+          "certificate": "cert-d50d1c5d17edbef8d8c4f46c",
+          "at_ns": 5049774573,
+          "service_ns": 0,
+          "label": "sim_check",
+          "writeback": false
+        }
+      ],
+      "unsubscribed": [],
+      "original_window": {
+        "observation_end_ns": 1080000000,
+        "outcome": "pending",
+        "delivery_ns": null
+      },
+      "observation_end_ns": 6080000000,
+      "outcome": "late_checked"
+    },
+    "unsubscribe": {
+      "probe": {
+        "attempt_id": "probe-9e793f8fdd1c4ccf12a0cba9",
+        "join_after_ns": 65680001,
+        "committed_on_join": false,
+        "task_closed_on_join": false,
+        "certificate_index_visible_on_join": false
+      },
+      "native_hash": "553db46a20c44d5ed878a486def420721b37068ca47b7d6c03fb27997ebc68cd",
+      "starts": [
+        "ev-2cf1a7c9a60f28047995f490"
+      ],
+      "finishes": [
+        "ev-8154b08787d8f908f27150c6"
+      ],
+      "service_ns": 4984094572,
+      "deliveries": [
+        {
+          "attempt_id": "att-3d6a85f054e782e7bd8be0e7",
+          "certificate": "cert-d50d1c5d17edbef8d8c4f46c",
+          "at_ns": 5049774572,
+          "service_ns": 4984094572,
+          "label": "sim_check",
+          "writeback": false
+        }
+      ],
+      "unsubscribed": [
+        "probe-9e793f8fdd1c4ccf12a0cba9"
+      ],
+      "original_window": {
+        "observation_end_ns": 1080000000,
+        "outcome": "pending",
+        "delivery_ns": null
+      },
+      "observation_end_ns": 6080000000,
+      "outcome": "late_checked"
+    }
+  }
+}
