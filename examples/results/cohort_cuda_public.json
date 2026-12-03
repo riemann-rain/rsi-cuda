@@ -1,0 +1,143 @@
+{
+  "scope": "Frozen-request scoring. Repeated historical occurrences share one measured input. Forward-call coverage is derived from historical menus. Deadline counts compare measured on-path time with the cutoff, including equality.",
+  "design": {
+    "unique_inputs": 5,
+    "occurrences": 7,
+    "measured_inputs": 5,
+    "reproduced_inputs": 5,
+    "tasks": 4,
+    "sources": 2,
+    "families": 2,
+    "inputs_missing": 0,
+    "inputs_with_incomplete_trials": 0,
+    "inputs_with_divergent_serial": 0,
+    "complete_blocks": 30,
+    "measured_trials": 90
+  },
+  "historical_coverage": {
+    "requests": 438,
+    "requests_reduced": 363,
+    "serial_candidate_forwards": 2545,
+    "grouped_candidate_forwards": 1767
+  },
+  "numerical": {
+    "occurrences_checked": 7,
+    "occurrences_reproduced": 7,
+    "matching_serial_controls_by_occurrence": 84,
+    "serial_controls_per_occurrence": 12,
+    "trials_matching_paired_serial": {
+      "serial": {
+        "same_winner_as_serial": 30,
+        "same_ranking_as_serial": 30,
+        "same_bits_as_serial": 30,
+        "same_margin_as_serial": 30
+      },
+      "grouped": {
+        "same_winner_as_serial": 30,
+        "same_ranking_as_serial": 30,
+        "same_bits_as_serial": 0,
+        "same_margin_as_serial": 0
+      },
+      "serial-twin": {
+        "same_winner_as_serial": 30,
+        "same_ranking_as_serial": 30,
+        "same_bits_as_serial": 30,
+        "same_margin_as_serial": 30
+      }
+    },
+    "inputs_with_grouped_bit_change": 5,
+    "inputs_with_grouped_ranking_change": 0,
+    "inputs_with_grouped_winner_change": 0
+  },
+  "paired_timing_and_memory": {
+    "grouped_minus_serial": {
+      "prefetch_ns": {
+        "median_of_input_medians": 1273050.0,
+        "negative": 15,
+        "zero": 0,
+        "positive": 15
+      },
+      "on_path_ns": {
+        "median_of_input_medians": -33359750.0,
+        "negative": 30,
+        "zero": 0,
+        "positive": 0
+      },
+      "total_ns": {
+        "median_of_input_medians": -31218600.0,
+        "negative": 27,
+        "zero": 0,
+        "positive": 3
+      },
+      "decision_device_ns": {
+        "median_of_input_medians": -33496449.0,
+        "negative": 30,
+        "zero": 0,
+        "positive": 0
+      },
+      "peak_allocated_bytes": {
+        "median_of_input_medians": 6321152.0,
+        "negative": 0,
+        "zero": 0,
+        "positive": 30
+      }
+    },
+    "twin_minus_serial": {
+      "prefetch_ns": {
+        "median_of_input_medians": 1999150.0,
+        "negative": 15,
+        "zero": 0,
+        "positive": 15
+      },
+      "on_path_ns": {
+        "median_of_input_medians": -1729800.0,
+        "negative": 19,
+        "zero": 0,
+        "positive": 11
+      },
+      "total_ns": {
+        "median_of_input_medians": -2387500.0,
+        "negative": 17,
+        "zero": 0,
+        "positive": 13
+      },
+      "decision_device_ns": {
+        "median_of_input_medians": -1734028.0,
+        "negative": 19,
+        "zero": 0,
+        "positive": 11
+      },
+      "peak_allocated_bytes": {
+        "median_of_input_medians": 0.0,
+        "negative": 0,
+        "zero": 30,
+        "positive": 0
+      }
+    }
+  },
+  "deadline": {
+    "on_path_cutoff_ns": 40000000,
+    "on_path_by_40ms": {
+      "serial": 0,
+      "grouped": 0,
+      "serial-twin": 0
+    },
+    "counts": {
+      "serial": {
+        "below": 0,
+        "equal": 0,
+        "above": 30
+      },
+      "grouped": {
+        "below": 0,
+        "equal": 0,
+        "above": 30
+      },
+      "serial-twin": {
+        "below": 0,
+        "equal": 0,
+        "above": 30
+      }
+    }
+  }
+}
