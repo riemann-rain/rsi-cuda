@@ -1,0 +1,48 @@
+{
+  "A2": {
+    "options": 234,
+    "outside": 83,
+    "missing": 0,
+    "releasable": 0,
+    "outside_flag_combinations": {
+      "same_attempt,same_node_binding,same_time": 36,
+      "same_attempt,same_node_binding": 36,
+      "same_node_binding,same_time": 11
+    },
+    "tasks": [
+      "diag_frob_consec_01",
+      "diag_frob_consec_02",
+      "diag_frob_units_01",
+      "diag_frob_units_02",
+      "diag_sq_cube_01",
+      "diag_sq_cube_02"
+    ],
+    "sources": [
+      "src_residue_table",
+      "src_zmod_power"
+    ]
+  },
+  "A3": {
+    "options": 234,
+    "outside": 83,
+    "missing": 0,
+    "releasable": 0,
+    "outside_flag_combinations": {
+      "same_attempt,same_node_binding,same_time": 36,
+      "same_attempt,same_node_binding": 36,
+      "same_node_binding,same_time": 11
+    },
+    "tasks": [
+      "diag_frob_consec_01",
+      "diag_frob_consec_02",
+      "diag_frob_units_01",
+      "diag_frob_units_02",
+      "diag_sq_cube_01",
+      "diag_sq_cube_02"
+    ],
+    "sources": [
+      "src_residue_table",
+      "src_zmod_power"
+    ]
+  }
+}
