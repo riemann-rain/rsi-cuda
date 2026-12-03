@@ -1,0 +1,150 @@
+{
+  "pair_blocks": 6,
+  "modes": {
+    "uncached": {
+      "source_wall_ns": {
+        "min": 319760600,
+        "median": 343813100.0,
+        "max": 394361000
+      },
+      "target_wall_ns": {
+        "min": 302484200,
+        "median": 367333600.0,
+        "max": 450700800
+      },
+      "both_requests_wall_ns": {
+        "min": 622244800,
+        "median": 736169600.0,
+        "max": 780830300
+      },
+      "measured_pair_wall_ns": {
+        "min": 622678700,
+        "median": 736622850.0,
+        "max": 781493400
+      },
+      "target_hits": 0,
+      "source_ready_at_native_arrival": 0,
+      "target_wall_within_40ms": 0,
+      "ready_hit_within_40ms_at_native_arrival": 0,
+      "forward_calls": 96,
+      "h2d_bytes": 28032,
+      "d2h_bytes": 624,
+      "same_bits_as_history": 12,
+      "same_winner_as_history": 12
+    },
+    "cached": {
+      "source_wall_ns": {
+        "min": 323588700,
+        "median": 393927550.0,
+        "max": 580787300
+      },
+      "target_wall_ns": {
+        "min": 694500,
+        "median": 736750.0,
+        "max": 1556300
+      },
+      "both_requests_wall_ns": {
+        "min": 324318900,
+        "median": 394635000.0,
+        "max": 582343600
+      },
+      "measured_pair_wall_ns": {
+        "min": 324850000,
+        "median": 395071050.0,
+        "max": 583116100
+      },
+      "target_hits": 6,
+      "source_ready_at_native_arrival": 0,
+      "target_wall_within_40ms": 6,
+      "ready_hit_within_40ms_at_native_arrival": 0,
+      "forward_calls": 48,
+      "h2d_bytes": 14016,
+      "d2h_bytes": 312,
+      "same_bits_as_history": 12,
+      "same_winner_as_history": 12
+    },
+    "uncached-twin": {
+      "source_wall_ns": {
+        "min": 297764800,
+        "median": 392728300.0,
+        "max": 596838900
+      },
+      "target_wall_ns": {
+        "min": 296796800,
+        "median": 402719900.0,
+        "max": 565850700
+      },
+      "both_requests_wall_ns": {
+        "min": 594561600,
+        "median": 786622600.0,
+        "max": 1096238000
+      },
+      "measured_pair_wall_ns": {
+        "min": 594983600,
+        "median": 787073500.0,
+        "max": 1096967400
+      },
+      "target_hits": 0,
+      "source_ready_at_native_arrival": 0,
+      "target_wall_within_40ms": 0,
+      "ready_hit_within_40ms_at_native_arrival": 0,
+      "forward_calls": 96,
+      "h2d_bytes": 28032,
+      "d2h_bytes": 624,
+      "same_bits_as_history": 12,
+      "same_winner_as_history": 12
+    }
+  },
+  "paired": {
+    "cached": {
+      "target_delta_ns": {
+        "min": -449980400,
+        "median": -366621250.0,
+        "max": -301740900
+      },
+      "both_requests_delta_ns": {
+        "min": -456511400,
+        "median": -294516900.0,
+        "max": -72091200
+      },
+      "measured_pair_delta_ns": {
+        "min": -456643400,
+        "median": -294350000.0,
+        "max": -71757400
+      },
+      "measured_pair_faster": 6,
+      "target_faster": 6,
+      "both_requests_faster": 6,
+      "target_same_bits": 6,
+      "target_same_winner": 6,
+      "forward_calls_saved": 48,
+      "h2d_bytes_saved": 14016,
+      "d2h_bytes_saved": 312
+    },
+    "uncached-twin": {
+      "target_delta_ns": {
+        "min": -153904000,
+        "median": 47537650.0,
+        "max": 155178100
+      },
+      "both_requests_delta_ns": {
+        "min": -183639200,
+        "median": 83205150.0,
+        "max": 411986400
+      },
+      "measured_pair_delta_ns": {
+        "min": -183902000,
+        "median": 83116050.0,
+        "max": 412114300
+      },
+      "measured_pair_faster": 2,
+      "target_faster": 2,
+      "both_requests_faster": 2,
+      "target_same_bits": 6,
+      "target_same_winner": 6,
+      "forward_calls_saved": 0,
+      "h2d_bytes_saved": 0,
+      "d2h_bytes_saved": 0
+    }
+  }
+}
