@@ -66,11 +66,12 @@ def leaders(votes):
     return sorted(a for a, sources in votes.items() if len(sources) == maximum and maximum > 0)
 
 
-def intervene(root, archive, original):
+def intervene(root, archive, original, *, contextual=False, rebind=False, provenance=False):
     rows = []
 
     def restrict(sim, ctx, menu, excluded, evidence):
-        votes = support(sim, ctx, [o.option_id for o in menu])
+        votes = support(sim, ctx, [o.option_id for o in menu], contextual=contextual,
+                        rebind=rebind, provenance=provenance)
         best = leaders(votes)
         rows.append(dict(arm=sim.arm, sequence=ctx.seq_id, task=ctx.view.task_id,
                          decision=schema.stable_id("dec", ctx.run_id, ctx.seq_id, ctx.view.task_id,
