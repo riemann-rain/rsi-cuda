@@ -1,0 +1,241 @@
+{
+  "scope": "earlier multi-option eval decisions in the same frozen native sequence and task",
+  "timing": "native decision gap minus archived serial source service including host selection",
+  "visibility": "positive slack only; zero queue and publication overhead; one opportunity per target and block",
+  "regimes": "ASAP primary; paced separate; soak warm-up is descriptive only",
+  "evidence": "historical service replay; native cache use, rerouting and proof outcomes were not measured",
+  "requests": {
+    "requests": 438,
+    "eligible_requests": 237,
+    "eligible_sequence_tasks": 76,
+    "eligible_scoped_keys": 176,
+    "strictly_earlier_same_task_pairs": 1584,
+    "eval_pairs": 646,
+    "multi_option_eval_pairs": 566,
+    "exact_pairs": 157,
+    "adjacent_exact_pairs": 61,
+    "nonadjacent_exact_pairs": 96,
+    "targets_with_exact_source": 61,
+    "targets_without_exact_source": 176,
+    "matching_sequence_tasks": 13,
+    "sources_per_matched_target": {
+      "1": 18,
+      "2": 14,
+      "3": 12,
+      "4": 10,
+      "5": 7
+    },
+    "native_gap_ns": {
+      "n": 157,
+      "min": 3500000,
+      "median": 7840000,
+      "max": 25450000
+    }
+  },
+  "measurements": {
+    "asap": {
+      "on_demand": {
+        "blocks": 32,
+        "target_repetitions": {
+          "total": 488,
+          "ready": 0,
+          "not_ready": 488,
+          "unknown": 0
+        },
+        "source_target_repetitions": {
+          "total": 1256,
+          "ready": 0,
+          "not_ready": 1256,
+          "unknown": 0
+        },
+        "complete_target_max_slack_ns": {
+          "n": 488,
+          "min": -384062000,
+          "median": -161661800.0,
+          "max": -98410200
+        },
+        "partially_observed_target_max_slack_ns": null
+      },
+      "on_demand-twin": {
+        "blocks": 32,
+        "target_repetitions": {
+          "total": 488,
+          "ready": 0,
+          "not_ready": 488,
+          "unknown": 0
+        },
+        "source_target_repetitions": {
+          "total": 1256,
+          "ready": 0,
+          "not_ready": 1256,
+          "unknown": 0
+        },
+        "complete_target_max_slack_ns": {
+          "n": 488,
+          "min": -267853800,
+          "median": -158018400.0,
+          "max": -98367900
+        },
+        "partially_observed_target_max_slack_ns": null
+      },
+      "prefetch_deps": {
+        "blocks": 32,
+        "target_repetitions": {
+          "total": 488,
+          "ready": 0,
+          "not_ready": 488,
+          "unknown": 0
+        },
+        "source_target_repetitions": {
+          "total": 1256,
+          "ready": 0,
+          "not_ready": 1256,
+          "unknown": 0
+        },
+        "complete_target_max_slack_ns": {
+          "n": 488,
+          "min": -341055300,
+          "median": -162024750.0,
+          "max": -98759600
+        },
+        "partially_observed_target_max_slack_ns": null
+      }
+    },
+    "paced": {
+      "on_demand": {
+        "blocks": 24,
+        "target_repetitions": {
+          "total": 366,
+          "ready": 0,
+          "not_ready": 366,
+          "unknown": 0
+        },
+        "source_target_repetitions": {
+          "total": 942,
+          "ready": 0,
+          "not_ready": 942,
+          "unknown": 0
+        },
+        "complete_target_max_slack_ns": {
+          "n": 366,
+          "min": -329550300,
+          "median": -154410300.0,
+          "max": -93527600
+        },
+        "partially_observed_target_max_slack_ns": null
+      },
+      "on_demand-twin": {
+        "blocks": 24,
+        "target_repetitions": {
+          "total": 366,
+          "ready": 0,
+          "not_ready": 366,
+          "unknown": 0
+        },
+        "source_target_repetitions": {
+          "total": 942,
+          "ready": 0,
+          "not_ready": 942,
+          "unknown": 0
+        },
+        "complete_target_max_slack_ns": {
+          "n": 366,
+          "min": -318006700,
+          "median": -154796700.0,
+          "max": -95153100
+        },
+        "partially_observed_target_max_slack_ns": null
+      },
+      "prefetch_deps": {
+        "blocks": 24,
+        "target_repetitions": {
+          "total": 366,
+          "ready": 0,
+          "not_ready": 366,
+          "unknown": 0
+        },
+        "source_target_repetitions": {
+          "total": 942,
+          "ready": 0,
+          "not_ready": 942,
+          "unknown": 0
+        },
+        "complete_target_max_slack_ns": {
+          "n": 366,
+          "min": -327751300,
+          "median": -165002350.0,
+          "max": -95724000
+        },
+        "partially_observed_target_max_slack_ns": null
+      }
+    },
+    "soak": {
+      "on_demand": {
+        "blocks": 16,
+        "target_repetitions": {
+          "total": 244,
+          "ready": 0,
+          "not_ready": 244,
+          "unknown": 0
+        },
+        "source_target_repetitions": {
+          "total": 628,
+          "ready": 0,
+          "not_ready": 628,
+          "unknown": 0
+        },
+        "complete_target_max_slack_ns": {
+          "n": 244,
+          "min": -304157900,
+          "median": -165294450.0,
+          "max": -99550100
+        },
+        "partially_observed_target_max_slack_ns": null
+      },
+      "on_demand-twin": {
+        "blocks": 16,
+        "target_repetitions": {
+          "total": 244,
+          "ready": 0,
+          "not_ready": 244,
+          "unknown": 0
+        },
+        "source_target_repetitions": {
+          "total": 628,
+          "ready": 0,
+          "not_ready": 628,
+          "unknown": 0
+        },
+        "complete_target_max_slack_ns": {
+          "n": 244,
+          "min": -414425400,
+          "median": -152595650.0,
+          "max": -95951300
+        },
+        "partially_observed_target_max_slack_ns": null
+      },
+      "prefetch_deps": {
+        "blocks": 16,
+        "target_repetitions": {
+          "total": 244,
+          "ready": 0,
+          "not_ready": 244,
+          "unknown": 0
+        },
+        "source_target_repetitions": {
+          "total": 628,
+          "ready": 0,
+          "not_ready": 628,
+          "unknown": 0
+        },
+        "complete_target_max_slack_ns": {
+          "n": 244,
+          "min": -321369400,
+          "median": -154435750.0,
+          "max": -94268400
+        },
+        "partially_observed_target_max_slack_ns": null
+      }
+    }
+  }
+}
