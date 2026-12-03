@@ -42,3 +42,37 @@ class PositiveEvidenceTest(unittest.TestCase):
                 self.assertEqual(support(sim, ctx, ["close"]), {})
                 setattr(obj, key, previous)
         self.assertEqual(support(sim, ctx, []), {})
+
+        fb.checked_ns, fb.attempt_id, fb.decision_ids = 9, "attempt", ["d"]
+        decision = NS(decision_id="d", seq_id="s", task_id="train", attempt_id="attempt",
+                      chosen="close", binding={"n": 2}, used_macro_id=None, decision_ns=7,
+                      bucket="public", state_kind="initial")
+        ctx.history_decisions, ctx.view, ctx.state_kind = [decision], object(), "initial"
+        sim.router.bucket = lambda view: "public"
+        option.steps = [schema.Step(action_id="close", binding={"n": 3})]
+
+        def votes():
+            return support(sim, ctx, ["close"], contextual=True, rebind=True)
+
+        witness = votes()["close"]["source"]
+        self.assertEqual((witness["binding"], witness["target_binding"]), ({"n": 2}, {"n": 3}))
+        for obj, key, value in ((decision, "bucket", "other"), (decision, "state_kind", "later"),
+                                (decision, "attempt_id", "other"), (decision, "decision_ns", 10),
+                                (ctx, "history_decisions", []), (ctx, "history_decisions", [decision, decision])):
+            with self.subTest(key=key):
+                previous = getattr(obj, key)
+                setattr(obj, key, value)
+                self.assertEqual(votes(), {})
+                setattr(obj, key, previous)
+
+
+class SlotRebindingTest(unittest.TestCase):
+    def test_target_values_and_slot_names(self):
+        from examples.native_positive_retry import compatible
+        src = dict(action_id="finite", binding={"N": 7}, macro_id=None)
+        dst = dict(src, binding={"N": 6})
+        self.assertFalse(compatible(src, dst, False))
+        self.assertTrue(compatible(src, dst, True))
+        for other in (dict(dst, binding={"P": 6}), dict(dst, action_id="close"),
+                      dict(dst, macro_id="macro"), None):
+            self.assertFalse(compatible(src, other, True))

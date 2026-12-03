@@ -1,0 +1,280 @@
+{
+  "A2": {
+    "counts": {
+      "exact": {
+        "already_chosen": 12,
+        "none": 42,
+        "different": 3
+      },
+      "context_exact": {
+        "none": 57
+      },
+      "rebind": {
+        "already_chosen": 12,
+        "none": 42,
+        "different": 3
+      },
+      "context_rebind": {
+        "none": 57
+      }
+    },
+    "changed_leader_examples": {
+      "context_exact": {
+        "arm": "A2",
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "decision": "dec-ea1a726e12fdce9d800e7a51",
+        "bucket": "b:00100",
+        "state": "open",
+        "cells": {
+          "exact": {
+            "votes": {
+              "ring_close": {
+                "src_textbook_identity": {
+                  "feedback": "fb-69d62943cf5c3c14095741b1",
+                  "effective_ns": 1113300000,
+                  "certificate": "cert-60b9128eb5f40d8080383a47",
+                  "task": "tr_ring_01",
+                  "binding": {},
+                  "training_decision": "dec-f89c80b98c74afd31ee8a469",
+                  "training_bucket": "b:00010",
+                  "training_state": "open",
+                  "target_binding": {}
+                }
+              }
+            },
+            "leaders": [
+              "ring_close"
+            ]
+          },
+          "context_exact": {
+            "votes": {},
+            "leaders": []
+          },
+          "rebind": {
+            "votes": {
+              "ring_close": {
+                "src_textbook_identity": {
+                  "feedback": "fb-69d62943cf5c3c14095741b1",
+                  "effective_ns": 1113300000,
+                  "certificate": "cert-60b9128eb5f40d8080383a47",
+                  "task": "tr_ring_01",
+                  "binding": {},
+                  "training_decision": "dec-f89c80b98c74afd31ee8a469",
+                  "training_bucket": "b:00010",
+                  "training_state": "open",
+                  "target_binding": {}
+                }
+              }
+            },
+            "leaders": [
+              "ring_close"
+            ]
+          },
+          "context_rebind": {
+            "votes": {},
+            "leaders": []
+          }
+        }
+      },
+      "context_rebind": {
+        "arm": "A2",
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "decision": "dec-ea1a726e12fdce9d800e7a51",
+        "bucket": "b:00100",
+        "state": "open",
+        "cells": {
+          "exact": {
+            "votes": {
+              "ring_close": {
+                "src_textbook_identity": {
+                  "feedback": "fb-69d62943cf5c3c14095741b1",
+                  "effective_ns": 1113300000,
+                  "certificate": "cert-60b9128eb5f40d8080383a47",
+                  "task": "tr_ring_01",
+                  "binding": {},
+                  "training_decision": "dec-f89c80b98c74afd31ee8a469",
+                  "training_bucket": "b:00010",
+                  "training_state": "open",
+                  "target_binding": {}
+                }
+              }
+            },
+            "leaders": [
+              "ring_close"
+            ]
+          },
+          "context_exact": {
+            "votes": {},
+            "leaders": []
+          },
+          "rebind": {
+            "votes": {
+              "ring_close": {
+                "src_textbook_identity": {
+                  "feedback": "fb-69d62943cf5c3c14095741b1",
+                  "effective_ns": 1113300000,
+                  "certificate": "cert-60b9128eb5f40d8080383a47",
+                  "task": "tr_ring_01",
+                  "binding": {},
+                  "training_decision": "dec-f89c80b98c74afd31ee8a469",
+                  "training_bucket": "b:00010",
+                  "training_state": "open",
+                  "target_binding": {}
+                }
+              }
+            },
+            "leaders": [
+              "ring_close"
+            ]
+          },
+          "context_rebind": {
+            "votes": {},
+            "leaders": []
+          }
+        }
+      }
+    },
+    "missing_or_ambiguous": {}
+  },
+  "A3": {
+    "counts": {
+      "exact": {
+        "already_chosen": 12,
+        "none": 42,
+        "different": 3
+      },
+      "context_exact": {
+        "none": 57
+      },
+      "rebind": {
+        "already_chosen": 12,
+        "none": 42,
+        "different": 3
+      },
+      "context_rebind": {
+        "none": 57
+      }
+    },
+    "changed_leader_examples": {
+      "context_exact": {
+        "arm": "A3",
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "decision": "dec-fe8f819d183975e92f20700d",
+        "bucket": "b:00100",
+        "state": "open",
+        "cells": {
+          "exact": {
+            "votes": {
+              "ring_close": {
+                "src_textbook_identity": {
+                  "feedback": "fb-bfa0de376338fe460bd40d85",
+                  "effective_ns": 1113300000,
+                  "certificate": "cert-60b9128eb5f40d8080383a47",
+                  "task": "tr_ring_01",
+                  "binding": {},
+                  "training_decision": "dec-28aaa04e8b975a767a6cf7ac",
+                  "training_bucket": "b:00010",
+                  "training_state": "open",
+                  "target_binding": {}
+                }
+              }
+            },
+            "leaders": [
+              "ring_close"
+            ]
+          },
+          "context_exact": {
+            "votes": {},
+            "leaders": []
+          },
+          "rebind": {
+            "votes": {
+              "ring_close": {
+                "src_textbook_identity": {
+                  "feedback": "fb-bfa0de376338fe460bd40d85",
+                  "effective_ns": 1113300000,
+                  "certificate": "cert-60b9128eb5f40d8080383a47",
+                  "task": "tr_ring_01",
+                  "binding": {},
+                  "training_decision": "dec-28aaa04e8b975a767a6cf7ac",
+                  "training_bucket": "b:00010",
+                  "training_state": "open",
+                  "target_binding": {}
+                }
+              }
+            },
+            "leaders": [
+              "ring_close"
+            ]
+          },
+          "context_rebind": {
+            "votes": {},
+            "leaders": []
+          }
+        }
+      },
+      "context_rebind": {
+        "arm": "A3",
+        "sequence": "seq_00",
+        "task": "diag_frob_consec_02",
+        "decision": "dec-fe8f819d183975e92f20700d",
+        "bucket": "b:00100",
+        "state": "open",
+        "cells": {
+          "exact": {
+            "votes": {
+              "ring_close": {
+                "src_textbook_identity": {
+                  "feedback": "fb-bfa0de376338fe460bd40d85",
+                  "effective_ns": 1113300000,
+                  "certificate": "cert-60b9128eb5f40d8080383a47",
+                  "task": "tr_ring_01",
+                  "binding": {},
+                  "training_decision": "dec-28aaa04e8b975a767a6cf7ac",
+                  "training_bucket": "b:00010",
+                  "training_state": "open",
+                  "target_binding": {}
+                }
+              }
+            },
+            "leaders": [
+              "ring_close"
+            ]
+          },
+          "context_exact": {
+            "votes": {},
+            "leaders": []
+          },
+          "rebind": {
+            "votes": {
+              "ring_close": {
+                "src_textbook_identity": {
+                  "feedback": "fb-bfa0de376338fe460bd40d85",
+                  "effective_ns": 1113300000,
+                  "certificate": "cert-60b9128eb5f40d8080383a47",
+                  "task": "tr_ring_01",
+                  "binding": {},
+                  "training_decision": "dec-28aaa04e8b975a767a6cf7ac",
+                  "training_bucket": "b:00010",
+                  "training_state": "open",
+                  "target_binding": {}
+                }
+              }
+            },
+            "leaders": [
+              "ring_close"
+            ]
+          },
+          "context_rebind": {
+            "votes": {},
+            "leaders": []
+          }
+        }
+      }
+    },
+    "missing_or_ambiguous": {}
+  }
+}

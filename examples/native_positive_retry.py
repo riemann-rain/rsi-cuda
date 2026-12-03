@@ -9,7 +9,16 @@ from examples import native_rejection_retry as retry
 from rsi import replay, schema
 
 
-def support(sim, ctx, menu):
+def compatible(training_step, target_step, rebind):
+    if not target_step or training_step["action_id"] != target_step["action_id"]:
+        return False
+    if not rebind:
+        return training_step == target_step
+    return (training_step.get("macro_id") is None and target_step.get("macro_id") is None
+            and training_step["binding"].keys() == target_step["binding"].keys())
+
+
+def support(sim, ctx, menu, *, contextual=False, rebind=False, provenance=False, excluded=None):
     bound = {o.option_id: o.steps[0].to_dict() for o in sim.router._base_options(ctx)[0]
              if o.option_id in menu}
     timely = {f.evidence_id: f for f in ctx.history if f.seq_id == ctx.seq_id and f.writeback
@@ -29,11 +38,26 @@ def support(sim, ctx, menu):
             continue
         step, = art.steps
         action = step["action_id"]
-        if step != bound.get(action):
+        if not compatible(step, bound.get(action), rebind):
             continue
-        result.setdefault(action, {}).setdefault(source.source_group, dict(
+        witness = dict(
             feedback=fb.event_id, effective_ns=fb.effective_ns, certificate=cert.certificate_id,
-            task=trace.task_id, binding=step["binding"]))
+            task=trace.task_id, binding=step["binding"])
+        if provenance or contextual or rebind:
+            applied = [d for d in ctx.history_decisions if d.decision_id in fb.decision_ids
+                       and d.seq_id == ctx.seq_id and d.task_id == trace.task_id
+                       and d.attempt_id == fb.attempt_id and d.chosen == action and d.binding == step["binding"]
+                       and not d.used_macro_id and d.decision_ns <= fb.checked_ns]
+            if len(applied) != 1:
+                if excluded is not None:
+                    excluded["missing" if not applied else "ambiguous"] += 1
+                continue
+            d, = applied
+            if contextual and (d.bucket != sim.router.bucket(ctx.view) or d.state_kind != ctx.state_kind):
+                continue
+            witness.update(training_decision=d.decision_id, training_bucket=d.bucket,
+                           training_state=d.state_kind, target_binding=bound[action]["binding"])
+        result.setdefault(action, {}).setdefault(source.source_group, witness)
     return result
 
 
@@ -42,11 +66,12 @@ def leaders(votes):
     return sorted(a for a, sources in votes.items() if len(sources) == maximum and maximum > 0)
 
 
-def intervene(root, archive, original):
+def intervene(root, archive, original, *, contextual=False, rebind=False, provenance=False):
     rows = []
 
     def restrict(sim, ctx, menu, excluded, evidence):
-        votes = support(sim, ctx, [o.option_id for o in menu])
+        votes = support(sim, ctx, [o.option_id for o in menu], contextual=contextual,
+                        rebind=rebind, provenance=provenance)
         best = leaders(votes)
         rows.append(dict(arm=sim.arm, sequence=ctx.seq_id, task=ctx.view.task_id,
                          decision=schema.stable_id("dec", ctx.run_id, ctx.seq_id, ctx.view.task_id,
