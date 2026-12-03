@@ -1,4 +1,4 @@
-"""Profile the candidate group on PR #56's A3 B1 first request."""
+"""Profile the candidate group on the archived A3 B1 first request."""
 import argparse
 from contextlib import ExitStack
 import hashlib
@@ -64,7 +64,7 @@ def trial(engine, request, deps, menu, profiled):
 def measure(pin):
     raw = ARCHIVE.with_name("heldout_cuda.json").read_bytes()
     if hashlib.sha256(raw).hexdigest() != CUDA_REF_SHA:
-        raise ValueError("wrong PR #56 CUDA reference")
+        raise ValueError("CUDA reference digest differs from the pinned digest")
     ref = json.loads(raw)
     if ref["archive_sha256"] != SHA256:
         raise ValueError("wrong held-out archive pin")
@@ -72,7 +72,7 @@ def measure(pin):
     tokenizer = Path(json.loads(pin.read_text())["model_dir"]) / "tokenizer.json"
     req, deps, metadata = reconstruct(tokenizer, "available")  # checks entire ZIP and tokenizer
     if any(arm["request"][key] != value for key, value in metadata.items()):
-        raise ValueError("reconstructed A3 input differs from PR #56")
+        raise ValueError("reconstructed A3 input differs from the archived request")
     controls = [r for r in arm["trials"] if r["label"] == "B1"]
     if len(controls) != 6 or any(r["bits"] != controls[0]["bits"] for r in controls):
         raise ValueError("CUDA reference needs six consistent B1 controls")
@@ -89,7 +89,7 @@ def measure(pin):
         model.start()
         import torch
         if model.model_record() != ref["model"] or model.stack_record() != ref["stack"]:
-            raise ValueError("model or stack differs from the signed-off CUDA control")
+            raise ValueError("model or stack differs from the archived CUDA control")
         engine = model.engine()
         report.update(model=model.model_record(), stack=model.stack_record(), device=model.inventory())
         with torch.cuda.device(cfg["execution"]["device_index"]):
