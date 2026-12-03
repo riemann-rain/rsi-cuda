@@ -1,9 +1,10 @@
 """Host-thread controls for the one-worker asynchronous score measurement."""
+from copy import deepcopy
 from time import perf_counter_ns, sleep
 import json
 import unittest
 
-from examples.async_score_pair import run_pair_async
+from examples.async_score_pair import launch_allowed, run_pair_async
 from examples.async_score_pair_summary import summarize
 from rsi.schema import sha256_hex
 
@@ -64,21 +65,42 @@ class AsyncScorePairTest(unittest.TestCase):
                            prepare=lambda role: "key", score=outcome,
                            select_shared=lambda words, role: {})
 
+    def test_dispatch_requires_strictly_positive_time_before_deadline(self):
+        self.assertTrue(launch_allowed(9, 10))
+        self.assertFalse(launch_allowed(10, 10))
+        self.assertFalse(launch_allowed(11, 10))
+        self.assertTrue(launch_allowed(100, None))
+
     def test_anonymous_summary_verifies_each_physical_and_delivered_score(self):
-        manifest = {role: dict(historical_bits_sha256="bits", historical_choice="same")
-                    for role in ("source", "target")}
+        manifest = dict(source=dict(historical_bits_sha256="bits", historical_choice="same",
+                                    decision_ns=0, deadline_ns=100_000_000),
+                        target=dict(historical_bits_sha256="bits", historical_choice="same",
+                                    decision_ns=1_000_000, deadline_ns=100_000_000))
         blocks = []
         for block in range(6):
-            for regime in ("per_request_40ms", "native_task", "always_wait"):
+            position = 0
+            for regime, deadlines in (("per_request_40ms", (40_000_000, 41_000_000)),
+                                      ("native_task", (100_000_000, 100_000_000)),
+                                      ("always_wait", (None, None))):
                 for policy in ("fifo", "coalesce"):
-                    row = run(policy)
-                    row.update(block=block, regime=regime)
+                    row = run(policy, deadlines=deadlines)
+                    row.update(block=block, position=position, regime=regime)
                     blocks.append(row)
-        report = dict(model_files_unchanged=True, input_manifest_sha256=sha256_hex(manifest), blocks=blocks)
+                    position += 1
+        report = dict(model_files_unchanged=True, input_manifest_sha256=sha256_hex(manifest),
+                      native_gap_ns=1_000_000, native_deadline_offset_ns=100_000_000, blocks=blocks)
         result = summarize(report, manifest)
         self.assertEqual(result["blocks"], 6)
         self.assertEqual(result["cells"]["always_wait"]["fifo"]["physical_jobs"], 12)
         self.assertEqual(result["cells"]["always_wait"]["coalesce"]["physical_jobs"], 6)
+        changed = deepcopy(report)
+        changed["blocks"][0]["deadline_offsets"][0] += 1
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["blocks"][0]["position"] = changed["blocks"][1]["position"]
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
 
 
 if __name__ == "__main__":

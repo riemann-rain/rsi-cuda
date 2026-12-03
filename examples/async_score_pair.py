@@ -25,6 +25,11 @@ REGIMES = ("per_request_40ms", "native_task", "always_wait")
 CUTOFF_NS = 40_000_000
 
 
+def launch_allowed(start_ns, deadline_ns):
+    """A queued physical call must begin strictly before its deadline."""
+    return deadline_ns is None or start_ns < deadline_ns
+
+
 def _wait_until(target_ns, clock=perf_counter_ns):
     while True:
         remaining = target_ns - clock()
@@ -58,7 +63,7 @@ def run_pair_async(*, policy, gap_ns, deadline_offsets, prepare, score, select_s
     subscribers = [dict(role=role, scheduled_arrival_ns=None, arrived_ns=None, arrival_jitter_ns=None,
                         key_ready_ns=None, deadline_ns=None, joined=False, joined_ns=None,
                         job=None, delivered_ns=None, expired_ns=None, cancel_succeeded=False,
-                        selected=None) for role in ("source", "target")]
+                        skipped_before_launch=False, selected=None) for role in ("source", "target")]
 
     def record(event, role, at_ns=None, **fields):
         nonlocal sequence
@@ -73,7 +78,17 @@ def run_pair_async(*, policy, gap_ns, deadline_offsets, prepare, score, select_s
         jobs.append(job)
 
         def work():
-            job["launch_ns"] = clock()
+            start = clock()
+            deadline = subscribers[role]["deadline_ns"]
+            # Future cancellation normally removes an expired queued target.
+            # This second gate closes the race where the worker dequeues it at
+            # the same instant that the caller processes its expiry.
+            if not launch_allowed(start, deadline):
+                with lock:
+                    subscribers[role]["skipped_before_launch"] = True
+                record("skip", role, start, owner=role, scheduled_ns=deadline)
+                return None
+            job["launch_ns"] = start
             record("launch", role, job["launch_ns"], owner=role)
             outcome = score(role)
             score_complete = outcome.get("score_complete_ns", clock())
@@ -133,6 +148,12 @@ def run_pair_async(*, policy, gap_ns, deadline_offsets, prepare, score, select_s
                 deadline = sub["deadline_ns"]
                 if job["future"].done() and not job["future"].cancelled():
                     outcome = job["future"].result()
+                    if outcome is None:
+                        sub["expired_ns"] = clock()
+                        if not any(e["event"] == "expire" and e["role"] == role for e in trace):
+                            record("expire", role, sub["expired_ns"], scheduled_ns=deadline)
+                        pending.remove(role)
+                        continue
                     if role == job["owner"]:
                         selected = outcome["selected"]
                         delivered = job["published_ns"]

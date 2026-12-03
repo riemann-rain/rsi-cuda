@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from statistics import median
 
-from examples.async_score_pair import POLICIES, REGIMES
+from examples.async_score_pair import CUTOFF_NS, POLICIES, REGIMES
 from rsi.schema import sha256_hex
 
 
@@ -16,11 +16,21 @@ def distribution(values):
 def summarize(report, manifest):
     if report["model_files_unchanged"] is not True or report["input_manifest_sha256"] != sha256_hex(manifest):
         raise ValueError("unverified model files or pair manifest")
+    source, target = manifest["source"], manifest["target"]
+    native_gap = target["decision_ns"] - source["decision_ns"]
+    native_deadline = source["deadline_ns"] - source["decision_ns"]
+    if (report["native_gap_ns"] != native_gap or report["native_deadline_offset_ns"] != native_deadline
+            or target["deadline_ns"] != source["deadline_ns"]):
+        raise ValueError("measurement and registered native times differ")
     expected = {(block, regime, policy) for block in range(6)
                 for regime in REGIMES for policy in POLICIES}
     observed = {(row["block"], row["regime"], row["policy"]) for row in report["blocks"]}
     if observed != expected or len(report["blocks"]) != len(expected):
         raise ValueError("expected six complete rotated blocks")
+    for block in range(6):
+        positions = [row["position"] for row in report["blocks"] if row["block"] == block]
+        if sorted(positions) != list(range(6)):
+            raise ValueError("rotated block positions are incomplete or duplicated")
     historical = {(member["historical_bits_sha256"], member["historical_choice"])
                   for member in (manifest["source"], manifest["target"])}
     if len(historical) != 1:
@@ -34,6 +44,14 @@ def summarize(report, manifest):
         key = row["regime"], row["policy"]
         total = cells[key]
         subscribers, jobs = row["subscribers"], row["jobs"]
+        if row["gap_ns"] != native_gap or row["policy"] != key[1]:
+            raise ValueError("cell timing or policy label differs")
+        expected_deadlines = ((CUTOFF_NS, native_gap+CUTOFF_NS)
+                              if key[0] == "per_request_40ms" else
+                              (native_deadline, native_deadline) if key[0] == "native_task" else
+                              (None, None))
+        if tuple(row["deadline_offsets"]) != expected_deadlines:
+            raise ValueError("cell subscriber deadlines differ")
         if len(subscribers) != 2 or subscribers[0]["role"] != "source" or subscribers[1]["role"] != "target":
             raise ValueError("invalid subscriber inventory")
         if [e["at_ns"] for e in row["events"]] != sorted(e["at_ns"] for e in row["events"]):
@@ -54,10 +72,24 @@ def summarize(report, manifest):
                 total[name] += outcome["counters"][name]
         for subscriber in subscribers:
             role = subscriber["role"]
+            scheduled = row["origin_ns"] + (0 if role == "source" else native_gap)
+            if (subscriber["scheduled_arrival_ns"] != scheduled or
+                    subscriber["arrived_ns"] < scheduled or
+                    subscriber["key_ready_ns"] < subscriber["arrived_ns"]):
+                raise ValueError("invalid observed arrival or key preparation time")
+            deadline = subscriber["deadline_ns"]
+            if ((subscriber["delivered_ns"] is not None and deadline is not None
+                 and subscriber["delivered_ns"] > deadline) or
+                    (subscriber["expired_ns"] is not None and deadline is not None
+                     and subscriber["expired_ns"] < deadline)):
+                raise ValueError("delivery or expiry contradicts the subscriber deadline")
+            if row["policy"] == "fifo" and subscriber["joined"]:
+                raise ValueError("FIFO subscriber cannot join a physical score")
             total[role+"_joined"] += subscriber["joined"]
             total[role+"_delivered"] += subscriber["delivered_ns"] is not None
             total[role+"_expired"] += subscriber["expired_ns"] is not None
             total[role+"_cancel_succeeded"] += subscriber["cancel_succeeded"]
+            total[role+"_skipped_before_launch"] += subscriber["skipped_before_launch"]
             if subscriber["delivered_ns"] is not None:
                 selected = subscriber["selected"]
                 if (selected["bits_sha256"], selected["chosen"]) != (historical_bits, historical_choice):
