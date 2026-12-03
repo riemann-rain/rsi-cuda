@@ -81,3 +81,35 @@ class HeldoutCUDAReportTest(unittest.TestCase):
                     self.assertEqual(counters["d2h_calls"], 1)
                     self.assertEqual(counters["forward_calls"], 3 + sum(n > 1 for n in lengths))
                     self.assertEqual(counters["positions"], prompt_tokens + sum(n - 1 for n in lengths))
+
+    def test_profile_ranges_and_result_comparison(self):
+        from examples.heldout_cuda_profile import matches_bits
+
+        profile = json.loads((RESULTS / "heldout_cuda_profile.json").read_bytes())
+        raw_hash = hashlib.sha256((RESULTS / "heldout_cuda.json").read_bytes()).hexdigest()
+        self.assertEqual(profile["cuda_reference_sha256"], raw_hash)
+        self.assertIs(profile["model_files_unchanged"], True)
+        for key in ("model", "stack", "archive_sha256"):
+            self.assertEqual(profile[key], self.report[key])
+        arm = self.report["arms"]["A3"]
+        for key, value in profile["request"].items():
+            self.assertEqual(value, arm["request"][key])
+        reference = next(row for row in arm["trials"] if row["label"] == "B1")
+        rows = profile["rows"]
+        self.assertEqual([(r["pair"], r["position"]) for r in rows],
+                         [(pair, pos) for pair in range(4) for pos in (0, 1)])
+        for pair in range(4):
+            self.assertEqual({r["profiled"] for r in rows if r["pair"] == pair}, {False, True})
+        for row in rows:
+            self.assertEqual(row["warmup"], row["pair"] == 0)
+            self.assertEqual(row["matches_reference_bits"], row["bits"] == reference["bits"])
+            self.assertEqual(row["matches_reference_winner"], row["chosen"] == reference["chosen"])
+            self.assertEqual(select(row["bits"]).bits_sha256, row["bits_sha256"])
+            if row["profiled"]:
+                self.assertEqual(row["score_calls"], len(arm["request"]["menu"]))
+                self.assertGreater(row["candidate_group_device_ns"], 0)
+                self.assertLessEqual(row["candidate_group_device_ns"], row["decision_device_ns"])
+            else:
+                self.assertNotIn("candidate_group_device_ns", row)
+        self.assertTrue(matches_bits(((11, 12), (13,)), [[11, 12], [13]]))
+        self.assertFalse(matches_bits(((11, 12), (14,)), [[11, 12], [13]]))
