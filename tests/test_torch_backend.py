@@ -209,6 +209,35 @@ class _StandIns(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             logging=types.SimpleNamespace(disable_progress_bar=disable_progress_bar))
 
 
+class CudaTimingDevice(unittest.TestCase):
+    def test_marker_uses_engines_stream_when_another_device_is_current(self):
+        device = types.SimpleNamespace(type="cuda", index=1)
+        ambient_stream = object()
+        engine_stream = object()
+        cuda = mock.Mock()
+        cuda.current_stream.side_effect = lambda device=None: (
+            engine_stream if device is not None and device.index == 1 else ambient_stream)
+        libs = types.SimpleNamespace(torch=types.SimpleNamespace(cuda=cuda))
+        engine = TB.TorchEngine(libs, None, device, EXECUTION)
+        recorded = []
+        cuda.Event.return_value.record.side_effect = lambda stream=None: recorded.append(
+            cuda.current_stream() if stream is None else stream)
+
+        engine.mark()
+        self.assertEqual(recorded, [engine_stream])
+
+    @unittest.skipUnless(device_tests_on() and torch.cuda.device_count() >= 2,
+                         "requires opt-in CUDA tests and two visible GPUs")
+    def test_marker_belongs_to_selected_gpu(self):
+        device = torch.device("cuda", 1)
+        engine = TB.TorchEngine(types.SimpleNamespace(torch=torch), None, device, EXECUTION)
+        with torch.cuda.device(0):
+            event = engine.mark()
+            event.synchronize()
+            self.assertEqual(event.device, device)
+            self.assertEqual(torch.cuda.current_device(), 0)
+
+
 class LoaderContract(unittest.TestCase):
     VERSIONS = {"torch": "2.9.1+build", "transformers": "5.3.0", "tokenizers": "0.30.1",
                 "safetensors": "0.9.0", "huggingface_hub": "9.9.9"}
