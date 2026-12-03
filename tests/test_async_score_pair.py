@@ -1,0 +1,85 @@
+"""Host-thread controls for the one-worker asynchronous score measurement."""
+from time import perf_counter_ns, sleep
+import json
+import unittest
+
+from examples.async_score_pair import run_pair_async
+from examples.async_score_pair_summary import summarize
+from rsi.schema import sha256_hex
+
+
+def outcome(role, delay=0.02):
+    start = perf_counter_ns()
+    sleep(delay)
+    scored = perf_counter_ns()
+    selected = dict(chosen="same", ranking=[0, 1], bits_sha256="bits")
+    return dict(words=((1, 2), (3, 4)), selected=selected,
+                score_complete_ns=scored, published_ns=perf_counter_ns(), role=role, start_ns=start,
+                counters=dict(forward_calls=8, h2d_bytes=32, d2h_bytes=8))
+
+
+def run(policy, deadlines=(None, None), keys=("same", "same")):
+    return run_pair_async(policy=policy, gap_ns=1_000_000, deadline_offsets=deadlines,
+                          prepare=lambda role: keys[role], score=outcome,
+                          select_shared=lambda words, role: dict(chosen="same", ranking=[0, 1],
+                                                                 bits_sha256="bits"))
+
+
+class AsyncScorePairTest(unittest.TestCase):
+    def test_inflight_exact_key_shares_one_physical_call(self):
+        result = run("coalesce")
+        self.assertEqual(len(result["jobs"]), 1)
+        self.assertTrue(result["subscribers"][1]["joined"])
+        self.assertTrue(all(row["delivered_ns"] is not None for row in result["subscribers"]))
+        self.assertEqual(sum(e["event"] == "launch" for e in result["events"]), 1)
+        self.assertEqual(sum(e["event"] == "attach" for e in result["events"]), 1)
+        json.dumps(result)
+
+    def test_fifo_drops_the_expired_queued_target(self):
+        result = run("fifo", deadlines=(5_000_000, 6_000_000))
+        self.assertEqual(len(result["jobs"]), 2)
+        self.assertFalse(result["subscribers"][1]["joined"])
+        self.assertTrue(result["subscribers"][1]["cancel_succeeded"])
+        self.assertTrue(all(row["delivered_ns"] is None for row in result["subscribers"]))
+        self.assertEqual(sum(e["event"] == "launch" for e in result["events"]), 1)
+        self.assertEqual(sum(e["event"] == "skip" for e in result["events"]), 1)
+
+    def test_binding_mismatch_runs_both_requests(self):
+        result = run("coalesce", keys=("source", "target"))
+        self.assertEqual(len(result["jobs"]), 2)
+        self.assertFalse(result["subscribers"][1]["joined"])
+        self.assertEqual(sum(e["event"] == "launch" for e in result["events"]), 2)
+
+    def test_a_published_result_is_not_a_late_attachment(self):
+        result = run_pair_async(policy="coalesce", gap_ns=5_000_000,
+                                deadline_offsets=(None, None), prepare=lambda role: "same",
+                                score=lambda role: outcome(role, 0.001),
+                                select_shared=lambda words, role: {})
+        self.assertEqual(len(result["jobs"]), 2)
+        self.assertFalse(result["subscribers"][1]["joined"])
+
+    def test_rejects_a_deadline_before_its_arrival(self):
+        with self.assertRaises(ValueError):
+            run_pair_async(policy="fifo", gap_ns=10, deadline_offsets=(0, 9),
+                           prepare=lambda role: "key", score=outcome,
+                           select_shared=lambda words, role: {})
+
+    def test_anonymous_summary_verifies_each_physical_and_delivered_score(self):
+        manifest = {role: dict(historical_bits_sha256="bits", historical_choice="same")
+                    for role in ("source", "target")}
+        blocks = []
+        for block in range(6):
+            for regime in ("per_request_40ms", "native_task", "always_wait"):
+                for policy in ("fifo", "coalesce"):
+                    row = run(policy)
+                    row.update(block=block, regime=regime)
+                    blocks.append(row)
+        report = dict(model_files_unchanged=True, input_manifest_sha256=sha256_hex(manifest), blocks=blocks)
+        result = summarize(report, manifest)
+        self.assertEqual(result["blocks"], 6)
+        self.assertEqual(result["cells"]["always_wait"]["fifo"]["physical_jobs"], 12)
+        self.assertEqual(result["cells"]["always_wait"]["coalesce"]["physical_jobs"], 6)
+
+
+if __name__ == "__main__":
+    unittest.main()
