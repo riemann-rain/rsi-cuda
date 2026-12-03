@@ -71,6 +71,7 @@ EXECUTION_KEYS: Tuple[str, ...] = ("dtype", "attention", "deterministic", "candi
 BUDGET_KEYS: Tuple[str, ...] = ("device_fraction_of_free", "min_cap_over_weights",
                                 "min_free_bytes")
 ATTENTION_KINDS: Tuple[str, ...] = ("sdpa_math", "eager")
+MAX_CANDIDATE_GROUP = 4
 MAX_CLOCK_STEP_NS = 1000
 FLOOR_REPETITIONS = 50
 HOST_SENTINEL_ITERATIONS = 20000
@@ -333,7 +334,7 @@ class LibraryModel:
 
     def run(self, input_ids: Any, state: Optional[Tuple[Tuple[Any, Any], ...]], *,
             logits_to_keep: int) -> Tuple[Any, Tuple[Tuple[Any, Any], ...]]:
-        """One pass. ``input_ids``: [1, n] on the device; ``state``: per-layer
+        """One pass. ``input_ids``: [batch, n] on the device; ``state``: per-layer
         (keys, values) or ``None``. Returns the logits of the last
         ``logits_to_keep`` positions and the new state; the tensors of
         ``state`` are not written."""
@@ -502,6 +503,55 @@ class TorchEngine:
         self._counters["forward_calls"] += 1
         self._counters["positions"] += count - 1
         return _Values(values)
+
+    @_guarded
+    def score_group(self, state: Any, last: Any, candidate_views: Sequence[Any]) -> List[Any]:
+        """Score equal-length continuations together and return them in menu order.
+
+        Every row starts at the same position in the same retained prefix. Equal
+        lengths avoid padding and allow the model's ordinary causal mask.
+        """
+        self._check(state, _State)
+        self._check(last, _Last)
+        by_length: Dict[int, List[int]] = {}
+        for index, view in enumerate(candidate_views):
+            self._check(view, _DeviceIds)
+            length = view.tensor.shape[0]
+            if length == 0:
+                raise ExecutionError("state_fault")
+            by_length.setdefault(length, []).append(index)
+
+        values = [None] * len(candidate_views)
+        for length, indices in by_length.items():
+            for offset in range(0, len(indices), MAX_CANDIDATE_GROUP):
+                group = indices[offset:offset + MAX_CANDIDATE_GROUP]
+                if len(group) == 1 or length == 1:
+                    for index in group:
+                        values[index] = self.score(state, last, candidate_views[index])
+                else:
+                    rows = self._score_equal_length(state, last, [candidate_views[i] for i in group])
+                    for index, row in zip(group, rows):
+                        values[index] = _Values(row)
+        return values
+
+    def _score_equal_length(self, state: _State, last: _Last, views: Sequence[_DeviceIds]) -> Any:
+        torch = self._torch
+        batch = len(views)
+        with torch.inference_mode():
+            ids = torch.stack([view.tensor for view in views])
+            positions = ids.shape[1] - 1
+            pairs = None if state.pairs is None else tuple(
+                (key.expand(batch, -1, -1, -1), value.expand(batch, -1, -1, -1))
+                for key, value in state.pairs)
+            logits, _ = self._model.run(ids[:, :-1], pairs, logits_to_keep=positions)
+            if logits.shape[:2] != (batch, positions):
+                raise ExecutionError("state_fault")
+            first = last.tensor.gather(0, ids[:, 0]).unsqueeze(1)
+            rest = torch.log_softmax(logits.float(), dim=-1).gather(2, ids[:, 1:].unsqueeze(2))
+            rows = torch.cat((first, rest.squeeze(2)), dim=1)
+        self._counters["forward_calls"] += 1
+        self._counters["positions"] += batch * positions
+        return rows
 
     @_guarded
     def reference(self, dev_prompt_ids: Any, dev_candidate_ids: Any) -> Any:
