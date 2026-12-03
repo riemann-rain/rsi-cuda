@@ -1,10 +1,12 @@
 """Host-thread controls for the one-worker asynchronous score measurement."""
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter_ns, sleep
 import json
 import unittest
 
-from examples.async_score_pair import launch_allowed, run_pair_async
+from examples.async_score_pair import launch_allowed, run_pair_async, write_measurement
 from examples.async_score_pair_summary import distribution, summarize
 from examples.heldout_cuda_grouped import cuda_reference
 from rsi.schema import sha256_hex
@@ -32,6 +34,31 @@ def run(policy, deadlines=(None, None), keys=("same", "same")):
 
 
 class AsyncScorePairTest(unittest.TestCase):
+    def test_output_is_reserved_before_measurement_and_failures_are_cleaned(self):
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "measurement.json"
+
+            def succeeds():
+                self.assertTrue(output.exists())
+                self.assertEqual(output.read_bytes(), b"")
+                return {"model_files_unchanged": True}
+
+            result = write_measurement(output, succeeds)
+            self.assertEqual(json.loads(output.read_bytes()), result)
+            with self.assertRaises(FileExistsError):
+                write_measurement(output, lambda: self.fail("existing output must block measurement"))
+            self.assertEqual(json.loads(output.read_bytes()), result)
+
+            failed = Path(temporary) / "failed.json"
+
+            def fails():
+                self.assertTrue(failed.exists())
+                raise RuntimeError("controlled measurement failure")
+
+            with self.assertRaisesRegex(RuntimeError, "controlled measurement failure"):
+                write_measurement(failed, fails)
+            self.assertFalse(failed.exists())
+
     def test_empty_physical_distribution_is_an_explicit_zero_not_an_error(self):
         self.assertEqual(distribution([]), dict(count=0, min=None, median=None, max=None))
 

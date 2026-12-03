@@ -314,16 +314,37 @@ def measure(pin, source_session):
     return report
 
 
+def write_measurement(output, measurement):
+    """Reserve the fresh output before hardware work, then commit its report.
+
+    The exclusive create prevents two invocations with the same registered
+    output from both occupying the GPU.  A Python-level failure removes the
+    empty or partial reservation; a hard process failure intentionally leaves
+    it behind for inspection rather than silently permitting an expensive
+    duplicate run.
+    """
+    reserved = False
+    try:
+        with output.open("x", encoding="utf-8", newline="\n") as destination:
+            reserved = True
+            result = measurement()
+            json.dump(result, destination, indent=2)
+            destination.write("\n")
+    except BaseException:
+        if reserved:
+            output.unlink(missing_ok=True)
+        raise
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pin", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--source-session", type=Path, required=True)
     args = parser.parse_args()
-    if args.output.exists():
+    try:
+        result = write_measurement(args.output, lambda: measure(args.pin, args.source_session))
+    except FileExistsError:
         parser.error("output file already exists")
-    result = measure(args.pin, args.source_session)
-    with args.output.open("x", encoding="utf-8", newline="\n") as output:
-        json.dump(result, output, indent=2)
-        output.write("\n")
     raise SystemExit(int(not result["model_files_unchanged"]))
