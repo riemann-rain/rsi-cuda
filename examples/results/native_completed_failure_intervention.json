@@ -1,0 +1,140 @@
+{
+  "A2": {
+    "decisions": 57,
+    "has_repeat": 0,
+    "chosen_repeat": 0,
+    "newly_empty": 0,
+    "upstream_options": 234,
+    "exact_upstream_options": 151,
+    "decisions_with_overlap": 57,
+    "tasks": [
+      "diag_frob_consec_01",
+      "diag_frob_consec_02",
+      "diag_frob_units_01",
+      "diag_frob_units_02",
+      "diag_sq_cube_01",
+      "diag_sq_cube_02"
+    ],
+    "sources": [
+      "src_residue_table",
+      "src_zmod_power"
+    ],
+    "hashes": {
+      "attempts": "b0f8b72fa7db9f17ce8221ab1cb521f4c283136df7e81eff3bbc013c11c34396",
+      "certificates": "e857e102ea27d13033b6d3210568cdcdd7b6124f29c4a1b1fcde4848226361ba",
+      "decisions": "57acf3b9a377c407e1c0548d63b5053a1664a574eb799f25465bbc42b6007a32",
+      "events": "5cb66b881d23a47f143a52b10759deb497f95b3acca6612c2d66825457014a45",
+      "feedback": "77d54021c8a4abd726b28600d8fe3d2fe9aaa49acb807882e239e0ebc2b94c04",
+      "library": "fd05399fde44ba5daba0de95dc6616b7d691c9b4580eb947df61a4e5fde22365"
+    },
+    "control_hashes": {
+      "attempts": "b0f8b72fa7db9f17ce8221ab1cb521f4c283136df7e81eff3bbc013c11c34396",
+      "certificates": "e857e102ea27d13033b6d3210568cdcdd7b6124f29c4a1b1fcde4848226361ba",
+      "decisions": "57acf3b9a377c407e1c0548d63b5053a1664a574eb799f25465bbc42b6007a32",
+      "events": "5cb66b881d23a47f143a52b10759deb497f95b3acca6612c2d66825457014a45",
+      "feedback": "77d54021c8a4abd726b28600d8fe3d2fe9aaa49acb807882e239e0ebc2b94c04",
+      "library": "fd05399fde44ba5daba0de95dc6616b7d691c9b4580eb947df61a4e5fde22365"
+    },
+    "retry_steps_equal": true,
+    "retry_steps": 287,
+    "retry_applied": 97,
+    "costs_before": {
+      "outcomes": {
+        "timely_checked": 71,
+        "late_checked": 22,
+        "inapplicable": 26,
+        "kernel_reject": 8,
+        "not_attempted": 1
+      },
+      "starts": 106,
+      "finishes": 106,
+      "verifier_service_ns": 5775114899,
+      "retry_prover_ns": 478986000,
+      "retry_planning_ns": 20700000
+    },
+    "costs_after": {
+      "outcomes": {
+        "timely_checked": 71,
+        "late_checked": 22,
+        "inapplicable": 26,
+        "kernel_reject": 8,
+        "not_attempted": 1
+      },
+      "starts": 106,
+      "finishes": 106,
+      "verifier_service_ns": 5775114899,
+      "retry_prover_ns": 478986000,
+      "retry_planning_ns": 20700000
+    },
+    "changed_tasks": []
+  },
+  "A3": {
+    "decisions": 57,
+    "has_repeat": 0,
+    "chosen_repeat": 0,
+    "newly_empty": 0,
+    "upstream_options": 234,
+    "exact_upstream_options": 151,
+    "decisions_with_overlap": 57,
+    "tasks": [
+      "diag_frob_consec_01",
+      "diag_frob_consec_02",
+      "diag_frob_units_01",
+      "diag_frob_units_02",
+      "diag_sq_cube_01",
+      "diag_sq_cube_02"
+    ],
+    "sources": [
+      "src_residue_table",
+      "src_zmod_power"
+    ],
+    "hashes": {
+      "attempts": "818bc7fc5f5146d5c05eb99cb4bc7ad60e8d1bd96ed235ef3eb8002db40fb07b",
+      "certificates": "37f6bdb334df9979a90268eca6287d591909840c84f66fc377a2089d4f0f0ac5",
+      "decisions": "60b587b376579114312e9f8dd7200ad55ec302b83403dc9127c9c4e9a55bf16c",
+      "events": "ee3df1799bc2d71ad3dc10eb5c28dfc649e09e52d9d37dfc81f1fc826cfc56b0",
+      "feedback": "5ebb5813b28fe231c46ebde59101a8e598ea06838b04b1334fc19d1eb8f38b56",
+      "library": "cf65083d2c48b6a5cf9fa621fcfed4dfb50da15e2cf48397136dfe8348c02079"
+    },
+    "control_hashes": {
+      "attempts": "818bc7fc5f5146d5c05eb99cb4bc7ad60e8d1bd96ed235ef3eb8002db40fb07b",
+      "certificates": "37f6bdb334df9979a90268eca6287d591909840c84f66fc377a2089d4f0f0ac5",
+      "decisions": "60b587b376579114312e9f8dd7200ad55ec302b83403dc9127c9c4e9a55bf16c",
+      "events": "ee3df1799bc2d71ad3dc10eb5c28dfc649e09e52d9d37dfc81f1fc826cfc56b0",
+      "feedback": "5ebb5813b28fe231c46ebde59101a8e598ea06838b04b1334fc19d1eb8f38b56",
+      "library": "cf65083d2c48b6a5cf9fa621fcfed4dfb50da15e2cf48397136dfe8348c02079"
+    },
+    "retry_steps_equal": true,
+    "retry_steps": 257,
+    "retry_applied": 81,
+    "costs_before": {
+      "outcomes": {
+        "timely_checked": 75,
+        "inapplicable": 26,
+        "kernel_reject": 8,
+        "late_checked": 18,
+        "not_attempted": 1
+      },
+      "starts": 106,
+      "finishes": 106,
+      "verifier_service_ns": 5794094572,
+      "retry_prover_ns": 478986000,
+      "retry_planning_ns": 32100000
+    },
+    "costs_after": {
+      "outcomes": {
+        "timely_checked": 75,
+        "inapplicable": 26,
+        "kernel_reject": 8,
+        "late_checked": 18,
+        "not_attempted": 1
+      },
+      "starts": 106,
+      "finishes": 106,
+      "verifier_service_ns": 5794094572,
+      "retry_prover_ns": 478986000,
+      "retry_planning_ns": 32100000
+    },
+    "changed_tasks": []
+  }
+}
