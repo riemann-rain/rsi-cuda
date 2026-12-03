@@ -6,7 +6,8 @@ from time import perf_counter_ns, sleep
 import json
 import unittest
 
-from examples.async_score_pair import launch_allowed, run_pair_async, write_measurement
+from examples.async_score_pair import (can_attach_inflight, launch_allowed, run_pair_async,
+                                       write_measurement)
 from examples.async_score_pair_summary import distribution, summarize
 from examples.heldout_cuda_grouped import cuda_reference
 from rsi.schema import sha256_hex
@@ -88,12 +89,13 @@ class AsyncScorePairTest(unittest.TestCase):
         self.assertEqual(sum(e["event"] == "launch" for e in result["events"]), 2)
 
     def test_a_published_result_is_not_a_late_attachment(self):
-        result = run_pair_async(policy="coalesce", gap_ns=5_000_000,
-                                deadline_offsets=(None, None), prepare=lambda role: "same",
-                                score=lambda role: outcome(role, 0.001),
-                                select_shared=lambda words, role: {})
-        self.assertEqual(len(result["jobs"]), 2)
-        self.assertFalse(result["subscribers"][1]["joined"])
+        job = dict(key="same", published_ns=None)
+        self.assertTrue(can_attach_inflight("coalesce", 1, "same", job))
+        job["published_ns"] = 0
+        self.assertFalse(can_attach_inflight("coalesce", 1, "same", job))
+        self.assertFalse(can_attach_inflight("fifo", 1, "same", job))
+        self.assertFalse(can_attach_inflight("coalesce", 1, "other", job))
+        self.assertFalse(can_attach_inflight("coalesce", 0, "same", job))
 
     def test_rejects_a_deadline_before_its_arrival(self):
         with self.assertRaises(ValueError):

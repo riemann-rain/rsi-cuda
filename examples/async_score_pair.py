@@ -30,6 +30,12 @@ def launch_allowed(start_ns, deadline_ns):
     return deadline_ns is None or start_ns < deadline_ns
 
 
+def can_attach_inflight(policy, role, key, source_job):
+    """Return whether the target may subscribe to an unpublished exact job."""
+    return (role == 1 and policy == "coalesce" and source_job is not None and
+            source_job["key"] == key and source_job["published_ns"] is None)
+
+
 def _wait_until(target_ns, clock=perf_counter_ns):
     while True:
         remaining = target_ns - clock()
@@ -134,8 +140,7 @@ def run_pair_async(*, policy, gap_ns, deadline_offsets, prepare, score, select_s
                 return
             source_job = subscribers[0]["job"]
             with lock:
-                can_join = (role == 1 and policy == "coalesce" and source_job is not None
-                            and source_job["key"] == key and source_job["published_ns"] is None)
+                can_join = can_attach_inflight(policy, role, key, source_job)
                 if can_join:
                     sub.update(joined=True, joined_ns=ready, job=source_job)
                     source_job["subscribers"].append(role)
