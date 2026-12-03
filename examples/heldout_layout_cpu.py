@@ -14,10 +14,11 @@ def save(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def cell(engine, label, request, deps, menu):
+def cell(engine, label, request, deps, menu, *, executor_class=executor.LayoutExecutor,
+         include_device_span=False):
     prefetched = label == "B1"
     layout = resource.layout_named("prefetch_deps" if prefetched else "on_demand")
-    runner = executor.LayoutExecutor(engine, layout, deps)
+    runner = executor_class(engine, layout, deps)
     runner.reset()
     try:
         start = perf_counter_ns()
@@ -27,11 +28,14 @@ def cell(engine, label, request, deps, menu):
         chunk = runner.decide(request)
         result = workload.select(chunk.logprob_bits)
         end = perf_counter_ns()
-        return dict(label=label, layout=layout.name, stats=runner.stats(),
-                    prefetch_ns=arrival-start, on_path_ns=end-arrival, total_ns=end-start,
-                    bits=chunk.logprob_bits, bits_sha256=result.bits_sha256,
-                    means=[str(x) for x in result.means], ranking=result.ranking,
-                    chosen=menu[result.choice_index])
+        row = dict(label=label, layout=layout.name, stats=runner.stats(),
+                   prefetch_ns=arrival-start, on_path_ns=end-arrival, total_ns=end-start,
+                   bits=chunk.logprob_bits, bits_sha256=result.bits_sha256,
+                   means=[str(x) for x in result.means], ranking=result.ranking,
+                   chosen=menu[result.choice_index])
+        if include_device_span:
+            row["decision_device_ns"] = chunk.device_span_ns
+        return row
     finally:
         runner.release()
 
