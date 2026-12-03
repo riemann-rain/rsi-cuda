@@ -10,7 +10,8 @@ from rsi.schema import sha256_hex
 
 
 def distribution(values):
-    return dict(min=min(values), median=median(values), max=max(values))
+    return dict(count=len(values), min=min(values) if values else None,
+                median=median(values) if values else None, max=max(values) if values else None)
 
 
 def summarize(report, manifest):
@@ -40,6 +41,7 @@ def summarize(report, manifest):
     cells = {(regime, policy): Counter() for regime in REGIMES for policy in POLICIES}
     jitter = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
     publish = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
+    wall = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
     for row in report["blocks"]:
         key = row["regime"], row["policy"]
         total = cells[key]
@@ -56,6 +58,10 @@ def summarize(report, manifest):
             raise ValueError("invalid subscriber inventory")
         if [e["at_ns"] for e in row["events"]] != sorted(e["at_ns"] for e in row["events"]):
             raise ValueError("event trace is not chronological")
+        if (type(row["finished_ns"]) is not int or row["finished_ns"] < row["origin_ns"] or
+                any(event["at_ns"] > row["finished_ns"] for event in row["events"])):
+            raise ValueError("pair wall-clock interval does not contain its event trace")
+        wall[key].append(row["finished_ns"] - row["origin_ns"])
         total["physical_jobs"] += sum(job["launch_ns"] is not None for job in jobs)
         total["cancelled_before_launch"] += sum(job["launch_ns"] is None for job in jobs)
         for job in jobs:
@@ -68,6 +74,7 @@ def summarize(report, manifest):
             if not job["launch_ns"] <= job["score_complete_ns"] <= job["published_ns"]:
                 raise ValueError("score publication precedes its physical service")
             publish[key].append(job["published_ns"] - job["launch_ns"])
+            total["physical_worker_busy_ns"] += job["published_ns"] - job["launch_ns"]
             for name in ("forward_calls", "h2d_bytes", "d2h_bytes"):
                 total[name] += outcome["counters"][name]
         for subscriber in subscribers:
@@ -99,6 +106,7 @@ def summarize(report, manifest):
                 limits="No native atomic action, proof generation or proof checking is executed.",
                 cells={regime: {policy: dict(cells[regime, policy],
                                              target_arrival_jitter_ns=distribution(jitter[regime, policy]),
+                                             pair_wall_ns=distribution(wall[regime, policy]),
                                              launched_job_publish_ns=distribution(publish[regime, policy]))
                                 for policy in POLICIES} for regime in REGIMES})
 

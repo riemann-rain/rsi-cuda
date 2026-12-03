@@ -5,7 +5,7 @@ import json
 import unittest
 
 from examples.async_score_pair import launch_allowed, run_pair_async
-from examples.async_score_pair_summary import summarize
+from examples.async_score_pair_summary import distribution, summarize
 from rsi.schema import sha256_hex
 
 
@@ -27,6 +27,9 @@ def run(policy, deadlines=(None, None), keys=("same", "same")):
 
 
 class AsyncScorePairTest(unittest.TestCase):
+    def test_empty_physical_distribution_is_an_explicit_zero_not_an_error(self):
+        self.assertEqual(distribution([]), dict(count=0, min=None, median=None, max=None))
+
     def test_inflight_exact_key_shares_one_physical_call(self):
         result = run("coalesce")
         self.assertEqual(len(result["jobs"]), 1)
@@ -93,12 +96,18 @@ class AsyncScorePairTest(unittest.TestCase):
         self.assertEqual(result["blocks"], 6)
         self.assertEqual(result["cells"]["always_wait"]["fifo"]["physical_jobs"], 12)
         self.assertEqual(result["cells"]["always_wait"]["coalesce"]["physical_jobs"], 6)
+        self.assertIn("pair_wall_ns", result["cells"]["native_task"]["fifo"])
+        self.assertGreater(result["cells"]["always_wait"]["fifo"]["physical_worker_busy_ns"], 0)
         changed = deepcopy(report)
         changed["blocks"][0]["deadline_offsets"][0] += 1
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
         changed = deepcopy(report)
         changed["blocks"][0]["position"] = changed["blocks"][1]["position"]
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["blocks"][0]["finished_ns"] = changed["blocks"][0]["origin_ns"] - 1
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
 

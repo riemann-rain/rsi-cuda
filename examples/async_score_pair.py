@@ -200,13 +200,15 @@ def run_pair_async(*, policy, gap_ns, deadline_offsets, prepare, score, select_s
             if sub["delivered_ns"] is None and job is not None and job["published_ns"] is not None:
                 if not any(e["event"] == "ignore" and e["role"] == role for e in trace):
                     record("ignore", role, job["published_ns"], owner=job["owner"])
+        finished = clock()
 
     trace.sort(key=lambda event: (event["at_ns"], event["sequence"]))
     job_ids = {id(job): index for index, job in enumerate(jobs)}
     public_subscribers = [dict(sub, job=None if sub["job"] is None else job_ids[id(sub["job"])])
                           for sub in subscribers]
     public_jobs = [{k: value for k, value in job.items() if k != "future"} for job in jobs]
-    return dict(policy=policy, origin_ns=origin, gap_ns=gap_ns, deadline_offsets=list(deadline_offsets),
+    return dict(policy=policy, origin_ns=origin, finished_ns=finished,
+                gap_ns=gap_ns, deadline_offsets=list(deadline_offsets),
                 subscribers=public_subscribers, jobs=public_jobs, events=trace)
 
 
