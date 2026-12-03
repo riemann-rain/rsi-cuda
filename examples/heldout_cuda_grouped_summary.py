@@ -73,7 +73,9 @@ def summarize(report):
         contrasts[key] = dict(grouped_minus_serial=summarize_differences(
             [b["grouped"][key] - b["serial"][key] for b in paired]),
             twin_minus_serial=summarize_differences(twin), max_abs_twin_difference=max(map(abs, twin)))
-    return dict(input_digest=request["input_digest"], cells=cells,
+    margins = {digest: str(selected.margin) if selected.margin is not None else None
+               for digest, selected in selections.items()}
+    return dict(input_digest=request["input_digest"], cells=cells, top_two_margin_by_digest=margins,
                 paired_contrasts=contrasts, score_pairs=list(score_pairs.values()))
 
 
