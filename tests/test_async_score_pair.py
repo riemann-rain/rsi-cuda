@@ -134,6 +134,15 @@ class AsyncScorePairTest(unittest.TestCase):
                                                 if event["event"] != "select_owner"]
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["blocks"][1]["jobs"][0]["subscribers"] = [0]
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["blocks"][1]["events"] = [event for event in changed["blocks"][1]["events"]
+                                                if event["event"] != "attach"]
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
 
 
 if __name__ == "__main__":

@@ -70,9 +70,18 @@ def summarize(report, manifest):
         wall[key].append(row["finished_ns"] - row["origin_ns"])
         total["physical_jobs"] += sum(job["launch_ns"] is not None for job in jobs)
         total["cancelled_before_launch"] += sum(job["launch_ns"] is None for job in jobs)
-        for job in jobs:
+        for job_index, job in enumerate(jobs):
+            expected_subscribers = [role for role, subscriber in enumerate(subscribers)
+                                    if subscriber["job"] == job_index]
+            if (sorted(job["subscribers"]) != expected_subscribers or
+                    job["owner"] not in expected_subscribers):
+                raise ValueError("physical job subscriber inventory differs from subscriber records")
             outcome = job["outcome"]
             if outcome is None:
+                if any(job[name] is not None for name in ("launch_ns", "score_complete_ns",
+                                                          "selection_start_ns", "selection_complete_ns",
+                                                          "published_ns")):
+                    raise ValueError("unlaunched job has physical timestamps")
                 continue
             selected = outcome["selected"]
             if (selected["bits_sha256"], selected["chosen"]) != (historical_bits, historical_choice):
@@ -80,6 +89,12 @@ def summarize(report, manifest):
             if not (job["launch_ns"] <= job["score_complete_ns"] <= job["selection_start_ns"] <=
                     job["selection_complete_ns"] <= job["published_ns"]):
                 raise ValueError("score publication precedes physical service or owner selection")
+            if (outcome["score_complete_ns"] != job["score_complete_ns"] or
+                    outcome["selection_start_ns"] != job["selection_start_ns"] or
+                    outcome["selection_complete_ns"] != job["selection_complete_ns"] or
+                    outcome["published_ns"] != job["published_ns"] or
+                    not job["launch_ns"] <= outcome["start_ns"] <= job["score_complete_ns"]):
+                raise ValueError("physical outcome timestamps differ from the job")
             required_events = (("launch", job["launch_ns"]),
                                ("score_complete", job["score_complete_ns"]),
                                ("select_owner", job["selection_start_ns"]),
@@ -97,10 +112,15 @@ def summarize(report, manifest):
             selection[key].append(job["selection_complete_ns"] - job["selection_start_ns"])
             total["physical_worker_busy_ns"] += job["published_ns"] - job["launch_ns"]
             for name in ("forward_calls", "h2d_bytes", "d2h_bytes"):
+                if type(outcome["counters"][name]) is not int or outcome["counters"][name] < 0:
+                    raise ValueError("physical work counters must be nonnegative integers")
                 total[name] += outcome["counters"][name]
-        for subscriber in subscribers:
+        for role_index, subscriber in enumerate(subscribers):
             role = subscriber["role"]
-            scheduled = row["origin_ns"] + (0 if role == "source" else native_gap)
+            job_index = subscriber["job"]
+            if job_index is not None and (type(job_index) is not int or not 0 <= job_index < len(jobs)):
+                raise ValueError("subscriber points outside the physical job inventory")
+            scheduled = row["origin_ns"] + (0 if role_index == 0 else native_gap)
             if (subscriber["scheduled_arrival_ns"] != scheduled or
                     subscriber["arrived_ns"] < scheduled or
                     subscriber["key_ready_ns"] < subscriber["arrived_ns"]):
@@ -113,6 +133,40 @@ def summarize(report, manifest):
                 raise ValueError("delivery or expiry contradicts the subscriber deadline")
             if row["policy"] == "fifo" and subscriber["joined"]:
                 raise ValueError("FIFO subscriber cannot join a physical score")
+            if subscriber["joined"]:
+                if (role_index != 1 or job_index is None or job_index != subscribers[0]["job"] or
+                        subscriber["joined_ns"] is None):
+                    raise ValueError("invalid in-flight subscription")
+                attach = [event for event in row["events"] if event["event"] == "attach" and
+                          event["role"] == role_index and event["at_ns"] == subscriber["joined_ns"] and
+                          event["owner"] == jobs[job_index]["owner"]]
+                if len(attach) != 1:
+                    raise ValueError("in-flight subscription event differs from subscriber record")
+            elif subscriber["joined_ns"] is not None:
+                raise ValueError("non-joined subscriber has an attachment time")
+            delivered = subscriber["delivered_ns"]
+            expired = subscriber["expired_ns"]
+            if (delivered is None) == (expired is None):
+                raise ValueError("subscriber must have exactly one delivered or expired terminal state")
+            if delivered is not None:
+                if (job_index is None or jobs[job_index]["published_ns"] is None or
+                        delivered < jobs[job_index]["published_ns"] or subscriber["selected"] is None):
+                    raise ValueError("delivery precedes publication or lacks a selected option")
+                terminal = [event for event in row["events"] if event["event"] == "deliver" and
+                            event["role"] == role_index and event["at_ns"] == delivered and
+                            event["owner"] == jobs[job_index]["owner"]]
+            else:
+                if subscriber["selected"] is not None:
+                    raise ValueError("expired subscriber has a selected option")
+                terminal = [event for event in row["events"] if event["event"] in ("expire", "ignore") and
+                            event["role"] == role_index and event["at_ns"] == expired]
+            if len(terminal) != 1:
+                raise ValueError("subscriber terminal event differs from its terminal state")
+            if subscriber["cancel_succeeded"]:
+                skipped = [event for event in row["events"] if event["event"] == "skip" and
+                           event["role"] == role_index and event["at_ns"] == expired]
+                if len(skipped) != 1:
+                    raise ValueError("successful cancellation lacks its skip event")
             total[role+"_joined"] += subscriber["joined"]
             total[role+"_delivered"] += subscriber["delivered_ns"] is not None
             total[role+"_expired"] += subscriber["expired_ns"] is not None
