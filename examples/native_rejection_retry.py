@@ -49,7 +49,7 @@ def unchanged(sim, task, att):
 
 
 @contextmanager
-def filtered_retries(*, later=False):
+def filtered_retries(*, later=False, after_rejection=None):
     decide = replay.Simulator._decide
 
     def filter_decision(sim, task, att):
@@ -69,6 +69,8 @@ def filtered_retries(*, later=False):
                 else:
                     excluded[option.option_id] = "unchanged_goal_rejection" if ctx.step_index else "prior_bound_rejection"
                     evidence.append(prior.event_id)
+            if after_rejection is not None and len(keep) < len(menu) and unchanged(sim, task, att):
+                return after_rejection(sim, ctx, keep, excluded, evidence)
             return keep, excluded, evidence
 
         with patch.object(sim.router, "_options", options):
@@ -96,14 +98,14 @@ def record_retry_steps(rows):
         yield
 
 
-def run(root, archive, baseline, *, later=False):
+def run(root, archive, baseline, *, later=False, after_rejection=None):
     root.mkdir(parents=True, exist_ok=False)
     records = queue.audit(archive)["records"]
     result = {}
     for arm, filename in (("A2", "heldout_a2_cpu.json"), ("A3", "heldout_available_cpu.json")):
         measured = json.loads(queue.race.ARCHIVE.with_name(filename).read_text())
         steps = []
-        with record_retry_steps(steps) if later else nullcontext(), late.extended_window(), filtered_retries(later=later), patch.object(
+        with record_retry_steps(steps) if later else nullcontext(), late.extended_window(), filtered_retries(later=later, after_rejection=after_rejection), patch.object(
                 queue.race, "match", partial(queue.race.match, paired_baseline=baseline / arm)):
             result[arm] = queue.run(root / arm, archive, arm, measured, records, queue.race.CUTOFF_NS, "historical")
         if later:
