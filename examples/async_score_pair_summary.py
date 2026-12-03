@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import median
 
 from examples.async_score_pair import CUTOFF_NS, POLICIES, REGIMES
+from examples.heldout_cuda_grouped import cuda_reference
 from rsi.schema import sha256_hex
 
 
@@ -17,6 +18,10 @@ def distribution(values):
 def summarize(report, manifest):
     if report["model_files_unchanged"] is not True or report["input_manifest_sha256"] != sha256_hex(manifest):
         raise ValueError("unverified model files or pair manifest")
+    reference = cuda_reference()
+    if (report["model"] != reference["model"] or report["stack"] != reference["stack"] or
+            report["device"]["devices"] != reference["device"]["devices"]):
+        raise ValueError("model, stack or device differs from the frozen CUDA reference")
     source, target = manifest["source"], manifest["target"]
     native_gap = target["decision_ns"] - source["decision_ns"]
     native_deadline = source["deadline_ns"] - source["decision_ns"]

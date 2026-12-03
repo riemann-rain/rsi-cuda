@@ -6,6 +6,7 @@ import unittest
 
 from examples.async_score_pair import launch_allowed, run_pair_async
 from examples.async_score_pair_summary import distribution, summarize
+from examples.heldout_cuda_grouped import cuda_reference
 from rsi.schema import sha256_hex
 
 
@@ -90,7 +91,10 @@ class AsyncScorePairTest(unittest.TestCase):
                     row.update(block=block, position=position, regime=regime)
                     blocks.append(row)
                     position += 1
+        reference = cuda_reference()
         report = dict(model_files_unchanged=True, input_manifest_sha256=sha256_hex(manifest),
+                      model=reference["model"], stack=reference["stack"],
+                      device={"devices": reference["device"]["devices"]},
                       native_gap_ns=1_000_000, native_deadline_offset_ns=100_000_000, blocks=blocks)
         result = summarize(report, manifest)
         self.assertEqual(result["blocks"], 6)
@@ -108,6 +112,10 @@ class AsyncScorePairTest(unittest.TestCase):
             summarize(changed, manifest)
         changed = deepcopy(report)
         changed["blocks"][0]["finished_ns"] = changed["blocks"][0]["origin_ns"] - 1
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["device"]["devices"][0]["total_bytes"] += 1
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
 
