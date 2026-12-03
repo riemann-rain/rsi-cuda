@@ -46,6 +46,7 @@ def summarize(report, manifest):
     cells = {(regime, policy): Counter() for regime in REGIMES for policy in POLICIES}
     jitter = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
     publish = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
+    selection = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
     wall = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
     for row in report["blocks"]:
         key = row["regime"], row["policy"]
@@ -76,9 +77,24 @@ def summarize(report, manifest):
             selected = outcome["selected"]
             if (selected["bits_sha256"], selected["chosen"]) != (historical_bits, historical_choice):
                 raise ValueError("physical score differs from the registered history")
-            if not job["launch_ns"] <= job["score_complete_ns"] <= job["published_ns"]:
-                raise ValueError("score publication precedes its physical service")
+            if not (job["launch_ns"] <= job["score_complete_ns"] <= job["selection_start_ns"] <=
+                    job["selection_complete_ns"] <= job["published_ns"]):
+                raise ValueError("score publication precedes physical service or owner selection")
+            required_events = (("launch", job["launch_ns"]),
+                               ("score_complete", job["score_complete_ns"]),
+                               ("select_owner", job["selection_start_ns"]),
+                               ("publish", job["published_ns"]))
+            for event_name, at_ns in required_events:
+                matches = [event for event in row["events"]
+                           if event["event"] == event_name and event["role"] == job["owner"]
+                           and event["at_ns"] == at_ns]
+                if len(matches) != 1:
+                    raise ValueError("physical service and owner-selection events differ from the job")
+                if (event_name == "select_owner" and
+                        matches[0].get("completed_ns") != job["selection_complete_ns"]):
+                    raise ValueError("owner-selection completion differs from the job")
             publish[key].append(job["published_ns"] - job["launch_ns"])
+            selection[key].append(job["selection_complete_ns"] - job["selection_start_ns"])
             total["physical_worker_busy_ns"] += job["published_ns"] - job["launch_ns"]
             for name in ("forward_calls", "h2d_bytes", "d2h_bytes"):
                 total[name] += outcome["counters"][name]
@@ -112,6 +128,7 @@ def summarize(report, manifest):
                 cells={regime: {policy: dict(cells[regime, policy],
                                              target_arrival_jitter_ns=distribution(jitter[regime, policy]),
                                              pair_wall_ns=distribution(wall[regime, policy]),
+                                             owner_selection_ns=distribution(selection[regime, policy]),
                                              launched_job_publish_ns=distribution(publish[regime, policy]))
                                 for policy in POLICIES} for regime in REGIMES})
 

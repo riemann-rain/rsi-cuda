@@ -14,9 +14,13 @@ def outcome(role, delay=0.02):
     start = perf_counter_ns()
     sleep(delay)
     scored = perf_counter_ns()
+    selection_start = perf_counter_ns()
     selected = dict(chosen="same", ranking=[0, 1], bits_sha256="bits")
+    selection_complete = perf_counter_ns()
     return dict(words=((1, 2), (3, 4)), selected=selected,
-                score_complete_ns=scored, published_ns=perf_counter_ns(), role=role, start_ns=start,
+                score_complete_ns=scored, selection_start_ns=selection_start,
+                selection_complete_ns=selection_complete, published_ns=perf_counter_ns(),
+                role=role, start_ns=start,
                 counters=dict(forward_calls=8, h2d_bytes=32, d2h_bytes=8))
 
 
@@ -38,6 +42,7 @@ class AsyncScorePairTest(unittest.TestCase):
         self.assertTrue(all(row["delivered_ns"] is not None for row in result["subscribers"]))
         self.assertEqual(sum(e["event"] == "launch" for e in result["events"]), 1)
         self.assertEqual(sum(e["event"] == "attach" for e in result["events"]), 1)
+        self.assertEqual(sum(e["event"] == "select_owner" for e in result["events"]), 1)
         json.dumps(result)
 
     def test_fifo_drops_the_expired_queued_target(self):
@@ -101,6 +106,7 @@ class AsyncScorePairTest(unittest.TestCase):
         self.assertEqual(result["cells"]["always_wait"]["fifo"]["physical_jobs"], 12)
         self.assertEqual(result["cells"]["always_wait"]["coalesce"]["physical_jobs"], 6)
         self.assertIn("pair_wall_ns", result["cells"]["native_task"]["fifo"])
+        self.assertIn("owner_selection_ns", result["cells"]["native_task"]["fifo"])
         self.assertGreater(result["cells"]["always_wait"]["fifo"]["physical_worker_busy_ns"], 0)
         changed = deepcopy(report)
         changed["blocks"][0]["deadline_offsets"][0] += 1
@@ -116,6 +122,16 @@ class AsyncScorePairTest(unittest.TestCase):
             summarize(changed, manifest)
         changed = deepcopy(report)
         changed["device"]["devices"][0]["total_bytes"] += 1
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["blocks"][0]["jobs"][0]["selection_complete_ns"] = \
+            changed["blocks"][0]["jobs"][0]["published_ns"] + 1
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["blocks"][0]["events"] = [event for event in changed["blocks"][0]["events"]
+                                                if event["event"] != "select_owner"]
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
 

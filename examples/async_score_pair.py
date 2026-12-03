@@ -74,7 +74,8 @@ def run_pair_async(*, policy, gap_ns, deadline_offsets, prepare, score, select_s
 
     def launch(role, key):
         job = dict(owner=role, key=key, subscribers=[role], launch_ns=None,
-                   score_complete_ns=None, published_ns=None, outcome=None, future=None)
+                   score_complete_ns=None, selection_start_ns=None,
+                   selection_complete_ns=None, published_ns=None, outcome=None, future=None)
         jobs.append(job)
 
         def work():
@@ -92,12 +93,19 @@ def run_pair_async(*, policy, gap_ns, deadline_offsets, prepare, score, select_s
             record("launch", role, job["launch_ns"], owner=role)
             outcome = score(role)
             score_complete = outcome.get("score_complete_ns", clock())
+            selection_start = outcome.get("selection_start_ns", score_complete)
+            selection_complete = outcome.get("selection_complete_ns", outcome.get("published_ns", clock()))
             published = outcome.get("published_ns", clock())
-            if not job["launch_ns"] <= score_complete <= published:
+            if not (job["launch_ns"] <= score_complete <= selection_start <=
+                    selection_complete <= published):
                 raise ValueError("physical score timestamps are not monotone")
             with lock:
-                job.update(score_complete_ns=score_complete, published_ns=published, outcome=outcome)
+                job.update(score_complete_ns=score_complete, selection_start_ns=selection_start,
+                           selection_complete_ns=selection_complete,
+                           published_ns=published, outcome=outcome)
             record("score_complete", role, score_complete, owner=role)
+            record("select_owner", role, selection_start, owner=role,
+                   completed_ns=selection_complete)
             record("publish", role, published, owner=role)
             return outcome
 
@@ -222,14 +230,17 @@ def _physical_scorer(engine, member, request, deps):
         chunk = runner.decide(request)
         words = tuple(tuple(candidate) for candidate in chunk.logprob_bits)
         score_complete = perf_counter_ns()
+        selection_start = perf_counter_ns()
         result = workload.select(words)
         chosen = member["menu"][result.choice_index]
+        selection_complete = perf_counter_ns()
         published = perf_counter_ns()
     finally:
         runner.release()
     return dict(words=words, selected=dict(chosen=chosen, ranking=list(result.ranking),
                                            bits_sha256=result.bits_sha256),
                 start_ns=start, score_complete_ns=score_complete, published_ns=published,
+                selection_start_ns=selection_start, selection_complete_ns=selection_complete,
                 device_span_ns=chunk.device_span_ns,
                 counters={k: v-before[k] for k, v in engine.counters().items()},
                 peak_allocated_bytes=engine.memory()["allocated_peak_bytes"])
