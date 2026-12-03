@@ -407,7 +407,7 @@ class TorchEngine:
         if not self._on_device:
             return None
         event = self._torch.cuda.Event(enable_timing=True)
-        event.record()
+        event.record(self._torch.cuda.current_stream(self._device))
         return event
 
     @_guarded
