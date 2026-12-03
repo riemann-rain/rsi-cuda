@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import unittest
 
+from examples.heldout_cuda_grouped_summary import summarize
 from rsi.workload import select
 
 
@@ -13,6 +14,16 @@ RESULTS = Path(__file__).resolve().parents[1] / "examples" / "results"
 
 
 class GroupedMeasurementTest(unittest.TestCase):
+    def test_score_ready_at_cutoff(self):
+        report = json.loads((RESULTS / "heldout_cuda_grouped.json").read_bytes())
+        intervals = {"serial": 39_999_999, "grouped": 40_000_000, "serial-twin": 40_000_001}
+        for row in report["rows"]:
+            row["on_path_ns"] = intervals[row["mode"]]
+            row["total_ns"] = row["on_path_ns"] + row["prefetch_ns"]
+        cells = summarize(report)["cells"]
+        self.assertEqual([cells[mode]["on_path_by_40ms"] for mode in intervals], [6, 6, 0])
+        self.assertEqual([cells[mode]["on_path_under_40ms"] for mode in intervals], [6, 0, 0])
+
     def test_pairs_match_inputs_scores_and_work(self):
         raw = (RESULTS / "heldout_cuda.json").read_bytes()
         baseline = json.loads(raw)

@@ -58,6 +58,7 @@ def summarize(report):
             rankings=sorted({tuple(r["ranking"]) for r in rows}),
             score_digests=sorted({r["bits_sha256"] for r in rows}),
             on_path_under_40ms=sum(r["on_path_ns"] < 40_000_000 for r in rows),
+            on_path_by_40ms=sum(r["on_path_ns"] <= 40_000_000 for r in rows),
             same_winner_as_serial=sum(b[mode]["chosen"] == b["serial"]["chosen"] for b in paired),
             same_ranking_as_serial=sum(b[mode]["ranking"] == b["serial"]["ranking"] for b in paired),
             same_bits_as_serial=sum(b[mode]["bits_sha256"] == b["serial"]["bits_sha256"] for b in paired))

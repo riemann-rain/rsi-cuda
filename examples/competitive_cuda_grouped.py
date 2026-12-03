@@ -25,6 +25,13 @@ def measure(pin):
     report.update(historical=history, historical_model=evidence["model"],
                   historical_session_id=evidence["session_id"], source_decision_id=evidence["source_decision_id"],
                   selection_sha256=schema.sha256_hex(evidence))
+    comparisons, reproduced = compare_history(report, history)
+    report.update(historical_comparisons=comparisons, historical_serial_reproduced=reproduced)
+    return report
+
+
+def compare_history(report, history):
+    """Compare every distinct measured score and both serial controls to one ledger row."""
     historical_sums = tuple(map(Fraction, history["score_sum"]))
     comparisons = {}
     for digest, words in report["scores"].items():
@@ -36,11 +43,9 @@ def measure(pin):
                                    ranking=list(selected.ranking) == history["ranking"],
                                    winner=selected.choice_index == history["choice_index"],
                                    margin=selected.margin == Fraction(history["margin"]))
-    report["historical_comparisons"] = comparisons
-    report["historical_serial_reproduced"] = all(
-        all(comparisons[row["bits_sha256"]].values()) for row in report["rows"]
-        if row["mode"] in ("serial", "serial-twin"))
-    return report
+    serial_rows = [row for row in report["rows"] if row["mode"] in ("serial", "serial-twin")]
+    reproduced = bool(serial_rows) and all(all(comparisons[row["bits_sha256"]].values()) for row in serial_rows)
+    return comparisons, reproduced
 
 
 if __name__ == "__main__":

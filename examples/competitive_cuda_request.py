@@ -67,6 +67,21 @@ def read_choices(raw):
     return rows
 
 
+def verified_tokens(text, tokens, workload, header, tokenizer, selected):
+    key = text["library_key"]
+    inputs = dict(env=header["prepend_token_ids"] + header["preamble_ids"], lib=header["library_ids"][key],
+                  task=tokens["task_ids"], candidates=tokens["candidate_ids"])
+    def encode(s):
+        return tokenizer.encode(s, add_special_tokens=False).ids
+    if (header["prepend_token_ids"] + encode(workload["preamble"]["text"]) != inputs["env"] or
+            encode(workload["libraries"][key]["text"]) != inputs["lib"] or
+            encode(text["task_text"]) != inputs["task"] or
+            [encode(c["text"]) for c in text["candidates"]] != inputs["candidates"] or
+            [c["option_id"] for c in text["candidates"]] != selected["option_ids"]):
+        raise ValueError("selected archived input disagrees with text and menu")
+    return inputs, header["dependency_keys"]["env"], header["dependency_keys"]["lib"][key]
+
+
 def freeze(session, tokenizer_path, output):
     from tokenizers import Tokenizer
 
@@ -85,24 +100,14 @@ def freeze(session, tokenizer_path, output):
     workload, header = json.loads(files["workload.json"]), json.loads(files["tokens.json"])
     host = json.loads(files["host.json"])
     ref = json.loads(checked((RESULTS / "heldout_cuda.json").read_bytes(), CUDA_REF_SHA))
-    key = text["library_key"]
-    inputs = dict(env=header["prepend_token_ids"] + header["preamble_ids"], lib=header["library_ids"][key],
-                  task=tokens["task_ids"], candidates=tokens["candidate_ids"])
     tokenizer = Tokenizer.from_str(checked(tokenizer_path.read_bytes(), host["model"]["tokenizer_sha256"]).decode())
-    def encode(s):
-        return tokenizer.encode(s, add_special_tokens=False).ids
-    if (header["prepend_token_ids"] + encode(workload["preamble"]["text"]) != inputs["env"] or
-            encode(workload["libraries"][key]["text"]) != inputs["lib"] or
-            encode(text["task_text"]) != inputs["task"] or
-            [encode(c["text"]) for c in text["candidates"]] != inputs["candidates"] or
-            [c["option_id"] for c in text["candidates"]] != selected["option_ids"]):
-        raise ValueError("selected archived input disagrees with text and menu")
+    inputs, env_key, lib_key = verified_tokens(text, tokens, workload, header, tokenizer, selected)
     report = dict(session_id=json.loads(files["session.json"])["session_id"], source_sha256=FILES,
                   choices_sha256=CHOICES, reference_cuda_sha256=CUDA_REF_SHA, model=host["model"],
                   reference_model=ref["model"], stack=host["stack"], historical=selected,
                   source_decision_id=text["source_decision_id"], record_count=len(rows), eligible_count=count,
-                  inputs=inputs, input_digest=sha256_hex(inputs), env_key=header["dependency_keys"]["env"],
-                  lib_key=header["dependency_keys"]["lib"][key], historical_token_bits=None)
+                  inputs=inputs, input_digest=sha256_hex(inputs), env_key=env_key,
+                  lib_key=lib_key, historical_token_bits=None)
     verify(report, rows, ref)
     output.mkdir(parents=True, exist_ok=True)
     zipped, frozen = output / "competitive_cuda_choices.zip", output / "competitive_cuda_request.json"
@@ -136,11 +141,16 @@ def verify(report, rows, ref):
             list(map(len, ids["candidates"])) != selected["n_tokens"] or
             ids_key(env) != report["env_key"] or ids_key(env + lib) != report["lib_key"]):
         raise ValueError("selected tokens or dependency keys differ")
-    env_key, lib_key = report["env_key"], report["lib_key"]
+    req, deps = decision_input(selected["request_id"], ids, report["env_key"], report["lib_key"])
+    return report, req, deps
+
+
+def decision_input(request_id, ids, env_key, lib_key):
+    env, lib = tuple(ids["env"]), tuple(ids["lib"])
     deps = {env_key: DependencyInput(env_key, "env", None, env),
             lib_key: DependencyInput(lib_key, "lib", env_key, lib)}
-    req = DecisionInput(selected["request_id"], env_key, lib_key, tuple(ids["task"]), tuple(map(tuple, ids["candidates"])))
-    return report, req, deps
+    req = DecisionInput(request_id, env_key, lib_key, tuple(ids["task"]), tuple(map(tuple, ids["candidates"])))
+    return req, deps
 
 
 def load(directory=RESULTS):
