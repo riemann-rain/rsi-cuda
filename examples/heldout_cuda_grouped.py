@@ -20,13 +20,18 @@ class GroupedLayoutExecutor(executor.LayoutExecutor):
         return self.engine.score_group(task_state, last, candidate_views)
 
 
-def frozen_inputs(pin):
+def cuda_reference():
     raw = ARCHIVE.with_name("heldout_cuda.json").read_bytes()
     if hashlib.sha256(raw).hexdigest() != CUDA_REF_SHA:
         raise ValueError("wrong #56 CUDA measurement")
     ref = json.loads(raw)
     if ref["archive_sha256"] != SHA256 or ref["model_files_unchanged"] is not True:
         raise ValueError("invalid #56 archive or model verification")
+    return ref
+
+
+def frozen_inputs(pin):
+    ref = cuda_reference()
     arm = ref["arms"]["A3"]
     tokenizer = Path(json.loads(pin.read_bytes())["model_dir"]) / "tokenizer.json"
     request, deps, meta = reconstruct(tokenizer, "available")
@@ -55,14 +60,12 @@ def trial(engine, request, deps, menu, mode):
     return row
 
 
-def measure(pin):
-    ref, request, deps, baseline = frozen_inputs(pin)
+def measure_request(pin, ref, request, deps, metadata, reference_digest, reference_winner):
     cfg = physical.load_physical_config(ROOT / "configs/physical.json")
     model = backend.make_backend("torch", device="cuda", model_config=pin, repo_root=ROOT,
                                  execution=cfg["execution"], budget=cfg["budget"], toy=cfg["toy"])
-    metadata = ref["arms"]["A3"]["request"]
-    report = dict(cuda_reference_sha256=CUDA_REF_SHA, archive_sha256=SHA256, request=metadata,
-                  reference_B1_bits_sha256=baseline["bits_sha256"], rows=[], scores={},
+    report = dict(cuda_reference_sha256=CUDA_REF_SHA, request=metadata,
+                  reference_B1_bits_sha256=reference_digest, rows=[], scores={},
                   protocol="B1 prefetch for every cell, one warm model, fresh dependency state. "
                            "One discarded warmup per mode followed by all six mode orders. "
                            "Host times end after selection. Every total includes prefetch. "
@@ -91,8 +94,9 @@ def measure(pin):
                         raise ValueError("scorer returned the wrong number of token scores")
                     if report["scores"].setdefault(row["bits_sha256"], words) != words:
                         raise ValueError("score digest collision")
-                    row.update(block=block, position=position, matches_reference_bits=words == baseline["bits"],
-                               matches_reference_winner=row["chosen"] == baseline["chosen"])
+                    row.update(block=block, position=position,
+                               matches_reference_bits=row["bits_sha256"] == reference_digest,
+                               matches_reference_winner=row["chosen"] == reference_winner)
                     report["rows"].append(row)
     finally:
         closed = model.close()
@@ -100,15 +104,27 @@ def measure(pin):
     return report
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+def measure(pin):
+    ref, request, deps, baseline = frozen_inputs(pin)
+    report = measure_request(pin, ref, request, deps, ref["arms"]["A3"]["request"],
+                             baseline["bits_sha256"], baseline["chosen"])
+    report["archive_sha256"] = SHA256
+    return report
+
+
+def run_cli(measurement, description):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("pin", type=Path)
     parser.add_argument("output", type=Path, help="fresh measurement JSON file")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("output file already exists")
-    result = measure(args.pin)
+    result = measurement(args.pin)
     with args.output.open("x", encoding="utf-8", newline="\n") as dest:
         json.dump(result, dest, indent=2)
         dest.write("\n")
     raise SystemExit(int(not result["model_files_unchanged"]))
+
+
+if __name__ == "__main__":
+    run_cli(measure, __doc__)
