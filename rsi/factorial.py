@@ -14,6 +14,7 @@ from . import schema as S
 ARMS = ("A2", "A3")
 B0, B1 = PM.CONTRASTS["prefetch"]
 TWIN = PM.CONTRASTS["twin"][1]
+DEVICE_BYTES = ("h2d_bytes", "d2h_bytes", "hbm_allocated_peak_bytes")
 SCHEDULE_FIELDS = ("block_no", "regime", "cycle", "unit", "row", "position", "seq_id", "cell")
 
 
@@ -89,8 +90,10 @@ def _row(sessions: Mapping[str, Any], regime: str, statistic: str) -> Dict[str, 
     schedule = sessions["A2"]["schedule"]
     units = {(b["cycle"], b["seq_id"]): str(b["unit"])
              for b in schedule["blocks"] if b["regime"] == regime}
-    values = {arm: PM.unit_values(sessions[arm]["blocks"], regime=regime, statistic=statistic)
-              for arm in ARMS}
+    byte_metric = statistic in DEVICE_BYTES
+    field = PM.STATISTIC_FIELDS.get(statistic, statistic)
+    values = {arm: PM.unit_block_means(sessions[arm]["blocks"], regime=regime, field=field)
+              for arm in ARMS if not byte_metric or sessions[arm]["settings"]["device_class"] != "cpu"}
     rows: List[Dict[str, Any]] = []
     interactions = []
     controls: Dict[str, list] = {arm: [] for arm in ARMS}
@@ -98,7 +101,7 @@ def _row(sessions: Mapping[str, Any], regime: str, statistic: str) -> Dict[str, 
         data = {"cycle": cycle, "seq_id": seq_id}
         effects = {}
         for arm in ARMS:
-            by_cell = values[arm][unit]
+            by_cell = values[arm][unit] if arm in values else {}
             layout = by_cell[B1] - by_cell[B0] if B0 in by_cell and B1 in by_cell else None
             twin = by_cell[TWIN] - by_cell[B0] if B0 in by_cell and TWIN in by_cell else None
             data[arm.lower() + "_layout_diff"] = PM.frac(layout) if layout is not None else None
@@ -116,7 +119,7 @@ def _row(sessions: Mapping[str, Any], regime: str, statistic: str) -> Dict[str, 
     available = len(interactions) == len(rows)
     config = sessions["A2"]["settings"]["physical"]
     return {
-        "regime": regime, "statistic": statistic, "unit": "ns", "units": rows,
+        "regime": regime, "statistic": statistic, "unit": "bytes" if byte_metric else "ns", "units": rows,
         "primary": ["prefetch", regime, statistic] in config["analysis"]["primary"],
         "status": "available" if available else "unavailable",
         "n_units": len(interactions), "expected_units": len(rows),
@@ -149,9 +152,9 @@ def compare_factorial(session_dirs: Sequence[Path], *, repo_root: Path,
     simulated = left["number_status"] == "simulated"
     rows = [_row(sessions, regime, statistic) for regime in PM.MEASURED_REGIMES
             if regime in sessions["A2"]["schedule"]["regimes"]
-            for statistic in PM.STATISTICS[regime]]
+            for statistic in PM.STATISTICS[regime] + DEVICE_BYTES]
     report = {
-        "schema": S.PHYSICAL_SCHEMA, "analysis": "paired_layout_interaction/0.1.0",
+        "schema": S.PHYSICAL_SCHEMA, "analysis": "paired_layout_interaction/0.2.0",
         "banner": (S.SIMULATED_PHYSICAL_BANNER if simulated else
                    "MEASURED physical replay costs for one matched A2/A3 session pair; "
                    "logic held fixed within each arm; no verdict produced."),
@@ -190,13 +193,13 @@ def render_factorial(report: Mapping[str, Any]) -> str:
         flags = ", ".join(name for name, value in sorted(detail["flags"].items()) if value)
         lines.append(f"- {arm}: `{detail['session']}`, {detail['n_requests']} scored requests. "
                      f"Active flags: {flags or 'none'}.")
-    lines.extend(["", "| Regime | Statistic | Primary | Paired units | Median interaction (ns) "
-                  "| A2 max abs twin (ns) | A3 max abs twin (ns) |",
-                  "|---|---|---|---:|---:|---:|---:|"])
+    lines.extend(["", "| Regime | Statistic | Unit | Primary | Paired units | Median interaction "
+                  "| A2 max abs twin | A3 max abs twin |",
+                  "|---|---|---|---|---:|---:|---:|---:|"])
     for row in report["rows"]:
         twins = row["max_abs_twin"]
         lines.append("| " + " | ".join(str(v) if v is not None else "unavailable" for v in (
-            row["regime"], row["statistic"], "yes" if row["primary"] else "",
+            row["regime"], row["statistic"], row["unit"], "yes" if row["primary"] else "",
             f"{row['n_units']}/{row['expected_units']}", row["median_interaction"],
             twins["A2"], twins["A3"])) + " |")
     return "\n".join(lines) + "\n"

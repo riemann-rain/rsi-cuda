@@ -104,6 +104,26 @@ class FactorialTests(unittest.TestCase):
             with self.subTest(inputs=inputs), self.assertRaises(physmetrics.SessionError):
                 factorial.compare_factorial(inputs, repo_root=F.REPO)
 
+    def test_resource_interaction_keeps_fractional_block_means_and_missing_peaks(self):
+        blocks = []
+        for cell, readings in ((factorial.B0, (10, 11)), (factorial.B1, (17, 17)),
+                               (factorial.TWIN, (10, 10))):
+            for value in readings:
+                blocks.append(dict(regime="asap", cycle=0, seq_id="s", unit=0, cell=cell,
+                                   complete=True, hbm_allocated_peak_bytes=value))
+        settings = {"device_class": "cuda", "physical": {"analysis": {"primary": []}}}
+        a2 = dict(schedule={"blocks": blocks}, blocks=blocks, settings=settings)
+        a3_blocks = [dict(b, hbm_allocated_peak_bytes=20) for b in blocks]
+        sessions = {"A2": a2, "A3": dict(a2, blocks=a3_blocks)}
+        row = factorial._row(sessions, "asap", "hbm_allocated_peak_bytes")
+        self.assertEqual((row["unit"], row["median_interaction"]), ("bytes", "-13/2"))
+        self.assertEqual(row["max_abs_twin"]["A2"], "1/2")
+        a3_blocks[-1]["hbm_allocated_peak_bytes"] = None
+        row = factorial._row(sessions, "asap", "hbm_allocated_peak_bytes")
+        self.assertEqual((row["n_units"], row["status"], row["median_interaction"]),
+                         (0, "unavailable", None))
+        self.assertIsNone(row["max_abs_twin"]["A3"])
+
     def test_changed_file_fails_without_emitting_report(self):
         records = self.a3 / "on_demand" / "choices.jsonl"
         out = self.root / "bad-report"
@@ -138,6 +158,10 @@ class FactorialTests(unittest.TestCase):
                          ("unavailable", 0, 4))
         self.assertIsNone(row["median_interaction"])
         self.assertTrue(all(u["interaction"] is None for u in row["units"]))
+        byte_rows = [r for r in report["rows"] if r["unit"] == "bytes"]
+        self.assertEqual({r["statistic"] for r in byte_rows}, set(factorial.DEVICE_BYTES))
+        for resource in byte_rows:
+            self.assertEqual((resource["n_units"], resource["median_interaction"]), (0, None))
         with self.assertRaises(physmetrics.SessionError):
             factorial.compare_factorial([self.a2, cpu[1]], repo_root=F.REPO)
 

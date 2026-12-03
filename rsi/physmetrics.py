@@ -350,12 +350,17 @@ def unit_values(blocks: Sequence[Mapping[str, Any]], *, regime: str,
     (a backend that cannot read it) has no value in that unit."""
     if regime not in STATISTICS or statistic not in STATISTICS[regime]:
         raise SessionError(f"{statistic} is not a statistic of regime {regime}")
-    name = STATISTIC_FIELDS.get(statistic, statistic)
+    return unit_block_means(blocks, regime=regime, field=STATISTIC_FIELDS.get(statistic, statistic))
+
+
+def unit_block_means(blocks: Sequence[Mapping[str, Any]], *, regime: str,
+                     field: str) -> Dict[str, Dict[str, Fraction]]:
+    """Mean of complete block values by unit and cell; a missing reading stays missing."""
     seen: Dict[str, Dict[str, List[Any]]] = {}
     for block in blocks:
         if block["regime"] == regime and block.get("complete", True):
             seen.setdefault(str(block["unit"]), {}).setdefault(block["cell"], []).append(
-                block.get(name))
+                block.get(field))
     return {unit: {cell: Fraction(sum(values), len(values))
                    for cell, values in by_cell.items() if all(v is not None for v in values)}
             for unit, by_cell in seen.items()}
