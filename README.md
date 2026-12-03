@@ -892,6 +892,13 @@ as a timing comparison for this workload pair. The router's decisions were
 recorded before scoring, so proof delivery and reasoning ability remain
 open questions. The example uses simulated costs.
 
+The same paired calculation reports H2D and D2H tensor payload bytes and
+peak allocated device memory in bytes. Transfer counts cover the backend's
+explicit copies during each block. The memory statistic averages the
+individual block peaks within a layout and unit. CPU sessions report these
+three device resource contrasts as unavailable. A missing block reading or
+twin leaves that unit's interaction and the overall median unavailable.
+
 ### Where a session writes
 
 `<runs root>/physical/<12 hex of the effective config digest>-s<session index>/`:
