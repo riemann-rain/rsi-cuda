@@ -73,6 +73,12 @@ def summarize(report, manifest):
             raise ValueError("invalid subscriber inventory")
         if [e["at_ns"] for e in row["events"]] != sorted(e["at_ns"] for e in row["events"]):
             raise ValueError("event trace is not chronological")
+        sequences = [event.get("sequence") for event in row["events"]]
+        if (any(type(sequence) is not int for sequence in sequences) or
+                sorted(sequences) != list(range(1, len(sequences) + 1)) or
+                [(event["at_ns"], event["sequence"]) for event in row["events"]] !=
+                sorted((event["at_ns"], event["sequence"]) for event in row["events"])):
+            raise ValueError("event trace sequence is missing, duplicated or out of order")
         allowed_events = {"arrive", "key_ready", "attach", "launch", "skip", "expire",
                           "score_complete", "select_owner", "publish", "select_shared",
                           "deliver", "ignore"}
@@ -149,7 +155,7 @@ def summarize(report, manifest):
             for event_name, at_ns in required_events:
                 matches = [event for event in row["events"]
                            if event["event"] == event_name and event["role"] == job["owner"]
-                           and event["at_ns"] == at_ns]
+                           and event["at_ns"] == at_ns and event.get("owner") == job["owner"]]
                 if len(matches) != 1:
                     raise ValueError("physical service and owner-selection events differ from the job")
                 if (event_name == "select_owner" and
@@ -234,6 +240,11 @@ def summarize(report, manifest):
                 if (selected["bits_sha256"], selected["chosen"]) != (historical_bits, historical_choice):
                     raise ValueError("delivered score differs from the registered history")
             elif job_index is not None and jobs[job_index]["published_ns"] is not None:
+                late_ignores = [event for event in row["events"]
+                                if event["event"] == "ignore" and event["role"] == role_index]
+                if any(event.get("owner") != jobs[job_index]["owner"]
+                       for event in late_ignores):
+                    raise ValueError("late result event names a different physical owner")
                 if terminal[0]["event"] != "ignore":
                     expected_counts["ignore"] += 1
         for role_index, subscriber in enumerate(subscribers):

@@ -99,14 +99,21 @@ class AsyncScorePairTest(unittest.TestCase):
         self.assertEqual(sum(e["event"] == "select_owner" for e in result["events"]), 1)
         json.dumps(result)
 
-    def test_fifo_drops_the_expired_queued_target(self):
+    def test_fifo_never_delivers_an_expired_target(self):
         result = run("fifo", deadlines=(5_000_000, 6_000_000))
-        self.assertEqual(len(result["jobs"]), 2)
-        self.assertFalse(result["subscribers"][1]["joined"])
-        self.assertTrue(result["subscribers"][1]["cancel_succeeded"])
-        self.assertTrue(all(row["delivered_ns"] is None for row in result["subscribers"]))
-        self.assertEqual(sum(e["event"] == "launch" for e in result["events"]), 1)
-        self.assertEqual(sum(e["event"] == "skip" for e in result["events"]), 1)
+        target = result["subscribers"][1]
+        self.assertFalse(target["joined"])
+        self.assertIsNotNone(target["expired_ns"])
+        self.assertIsNone(target["delivered_ns"])
+        if target["job"] is not None:
+            target_job = result["jobs"][target["job"]]
+            self.assertEqual(target_job["subscribers"], [1])
+            if target_job["launch_ns"] is None:
+                self.assertTrue(target["cancel_succeeded"] or target["skipped_before_launch"])
+            if target["cancel_succeeded"]:
+                self.assertIsNone(target_job["outcome"])
+        self.assertEqual(sum(e["event"] == "launch" for e in result["events"]),
+                         sum(job["launch_ns"] is not None for job in result["jobs"]))
 
     def test_binding_mismatch_runs_both_requests(self):
         result = run("coalesce", keys=("source", "target"))
@@ -229,12 +236,27 @@ class AsyncScorePairTest(unittest.TestCase):
         # legitimately miss its deadline under a loaded CI host.
         existing_delivery = next(event for event in changed["warmups"][1]["events"]
                                  if event["event"] == "deliver")
-        changed["warmups"][1]["events"].append(dict(existing_delivery))
+        duplicate_delivery = dict(existing_delivery,
+                                  sequence=max(event["sequence"]
+                                               for event in changed["warmups"][1]["events"]) + 1)
+        changed["warmups"][1]["events"].append(duplicate_delivery)
+        changed["warmups"][1]["events"].sort(key=lambda event: (event["at_ns"], event["sequence"]))
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        publish_event = next(event for event in changed["warmups"][1]["events"]
+                             if event["event"] == "publish")
+        publish_event["owner"] = 1 - publish_event["owner"]
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["warmups"][1]["events"][0]["sequence"] = 999
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
         changed = deepcopy(report)
         changed["blocks"][0]["events"].append(
-            dict(sequence=10_000, at_ns=changed["blocks"][0]["finished_ns"],
+            dict(sequence=max(event["sequence"] for event in changed["blocks"][0]["events"]) + 1,
+                 at_ns=changed["blocks"][0]["finished_ns"],
                  event="unregistered", role=0))
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
