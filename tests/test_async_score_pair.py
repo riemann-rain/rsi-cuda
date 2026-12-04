@@ -140,6 +140,11 @@ class AsyncScorePairTest(unittest.TestCase):
                         target=dict(historical_bits_sha256="bits", historical_choice="same",
                                     decision_ns=1_000_000, deadline_ns=100_000_000))
         blocks = []
+        warmups = []
+        for position, policy in enumerate(("fifo", "coalesce")):
+            row = run(policy)
+            row.update(position=position, regime="warmup")
+            warmups.append(row)
         for block in range(6):
             position = 0
             for regime, deadlines in (("per_request_40ms", (40_000_000, 41_000_000)),
@@ -154,14 +159,30 @@ class AsyncScorePairTest(unittest.TestCase):
         report = dict(model_files_unchanged=True, input_manifest_sha256=sha256_hex(manifest),
                       model=reference["model"], stack=reference["stack"],
                       device={"devices": reference["device"]["devices"]},
-                      native_gap_ns=1_000_000, native_deadline_offset_ns=100_000_000, blocks=blocks)
+                      native_gap_ns=1_000_000, native_deadline_offset_ns=100_000_000,
+                      warmups=warmups, blocks=blocks)
         result = summarize(report, manifest)
         self.assertEqual(result["blocks"], 6)
+        self.assertEqual(result["pair_runs"], 38)
+        self.assertEqual(result["warmups"]["fifo"]["physical_jobs"], 2)
+        self.assertEqual(result["warmups"]["coalesce"]["physical_jobs"], 1)
+        expected_jobs = sum(job["launch_ns"] is not None
+                            for row in warmups+blocks for job in row["jobs"])
+        self.assertEqual(result["run_physical_totals"]["physical_jobs"], expected_jobs)
+        self.assertEqual(result["run_physical_totals"]["forward_calls"], 8*expected_jobs)
         self.assertEqual(result["cells"]["always_wait"]["fifo"]["physical_jobs"], 12)
         self.assertEqual(result["cells"]["always_wait"]["coalesce"]["physical_jobs"], 6)
         self.assertIn("pair_wall_ns", result["cells"]["native_task"]["fifo"])
         self.assertIn("owner_selection_ns", result["cells"]["native_task"]["fifo"])
         self.assertGreater(result["cells"]["always_wait"]["fifo"]["physical_worker_busy_ns"], 0)
+        changed = deepcopy(report)
+        changed["warmups"][0]["policy"] = "coalesce"
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["warmups"][0]["jobs"][0]["outcome"]["counters"]["h2d_bytes"] = -1
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
         changed = deepcopy(report)
         changed["blocks"][0]["deadline_offsets"][0] += 1
         with self.assertRaises(ValueError):

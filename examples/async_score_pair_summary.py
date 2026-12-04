@@ -37,19 +37,28 @@ def summarize(report, manifest):
         positions = [row["position"] for row in report["blocks"] if row["block"] == block]
         if sorted(positions) != list(range(6)):
             raise ValueError("rotated block positions are incomplete or duplicated")
+    warmups = report.get("warmups")
+    if (type(warmups) is not list or len(warmups) != len(POLICIES) or
+            [(row.get("position"), row.get("regime"), row.get("policy"))
+             for row in warmups] != [(position, "warmup", policy)
+                                     for position, policy in enumerate(POLICIES)]):
+        raise ValueError("expected one ordered physical warmup per policy")
     historical = {(member["historical_bits_sha256"], member["historical_choice"])
                   for member in (manifest["source"], manifest["target"])}
     if len(historical) != 1:
         raise ValueError("registered pair has different historical scores or winners")
     historical_bits, historical_choice = historical.pop()
 
-    cells = {(regime, policy): Counter() for regime in REGIMES for policy in POLICIES}
-    jitter = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
-    publish = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
-    selection = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
-    wall = {(regime, policy): [] for regime in REGIMES for policy in POLICIES}
-    for row in report["blocks"]:
+    regimes = ("warmup",) + REGIMES
+    cells = {(regime, policy): Counter() for regime in regimes for policy in POLICIES}
+    jitter = {(regime, policy): [] for regime in regimes for policy in POLICIES}
+    publish = {(regime, policy): [] for regime in regimes for policy in POLICIES}
+    selection = {(regime, policy): [] for regime in regimes for policy in POLICIES}
+    wall = {(regime, policy): [] for regime in regimes for policy in POLICIES}
+    for row in warmups + report["blocks"]:
         key = row["regime"], row["policy"]
+        if key not in cells:
+            raise ValueError("unknown measurement regime or policy")
         total = cells[key]
         subscribers, jobs = row["subscribers"], row["jobs"]
         if row["gap_ns"] != native_gap or row["policy"] != key[1]:
@@ -177,14 +186,23 @@ def summarize(report, manifest):
                 if (selected["bits_sha256"], selected["chosen"]) != (historical_bits, historical_choice):
                     raise ValueError("delivered score differs from the registered history")
         jitter[key].append(subscribers[1]["arrival_jitter_ns"])
-    return dict(blocks=6, scope="Real host arrivals and one physical scoring worker; score delivery only.",
+    def aggregate(regime, policy):
+        return dict(cells[regime, policy],
+                    target_arrival_jitter_ns=distribution(jitter[regime, policy]),
+                    pair_wall_ns=distribution(wall[regime, policy]),
+                    owner_selection_ns=distribution(selection[regime, policy]),
+                    launched_job_publish_ns=distribution(publish[regime, policy]))
+
+    physical_names = ("physical_jobs", "cancelled_before_launch", "physical_worker_busy_ns",
+                      "forward_calls", "h2d_bytes", "d2h_bytes")
+    physical_totals = {name: sum(cells[key][name] for key in cells) for name in physical_names}
+    return dict(blocks=6, pair_runs=len(warmups)+len(report["blocks"]),
+                scope="Real host arrivals and one physical scoring worker; score delivery only.",
                 limits="No native atomic action, proof generation or proof checking is executed.",
-                cells={regime: {policy: dict(cells[regime, policy],
-                                             target_arrival_jitter_ns=distribution(jitter[regime, policy]),
-                                             pair_wall_ns=distribution(wall[regime, policy]),
-                                             owner_selection_ns=distribution(selection[regime, policy]),
-                                             launched_job_publish_ns=distribution(publish[regime, policy]))
-                                for policy in POLICIES} for regime in REGIMES})
+                run_physical_totals=physical_totals,
+                warmups={policy: aggregate("warmup", policy) for policy in POLICIES},
+                cells={regime: {policy: aggregate(regime, policy) for policy in POLICIES}
+                       for regime in REGIMES})
 
 
 if __name__ == "__main__":

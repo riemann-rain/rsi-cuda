@@ -265,7 +265,8 @@ def measure(pin, source_session):
     model = backend.make_backend("torch", device="cuda", model_config=pin, repo_root=ROOT,
                                  execution=cfg["execution"], budget=cfg["budget"], toy=cfg["toy"])
     report = dict(input_manifest_sha256=schema.sha256_hex(manifest), model_files_unchanged=False,
-                  native_gap_ns=gap, native_deadline_offset_ns=native_deadline, blocks=[])
+                  native_gap_ns=gap, native_deadline_offset_ns=native_deadline,
+                  warmups=[], blocks=[])
     try:
         model.start()
         hardware = model.inventory()
@@ -295,10 +296,14 @@ def measure(pin, source_session):
             return dict(chosen=member["menu"][result.choice_index], ranking=list(result.ranking),
                         bits_sha256=result.bits_sha256)
 
-        # Warm both scheduling paths without keeping their evidence.
-        for policy in POLICIES:
-            run_pair_async(policy=policy, gap_ns=gap, deadline_offsets=(None, None),
-                           prepare=prepare, score=score, select_shared=select_shared)
+        # Warm both scheduling paths, but retain their physical work separately
+        # from the randomized measurement cells.
+        for position, policy in enumerate(POLICIES):
+            result = run_pair_async(policy=policy, gap_ns=gap, deadline_offsets=(None, None),
+                                    prepare=prepare, score=score,
+                                    select_shared=select_shared)
+            result.update(position=position, regime="warmup")
+            report["warmups"].append(result)
 
         cells = [(regime, policy) for regime in REGIMES for policy in POLICIES]
         for block in range(len(cells)):
