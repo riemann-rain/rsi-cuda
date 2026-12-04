@@ -75,11 +75,15 @@ class AsyncScorePairTest(unittest.TestCase):
             self.assertFalse(failed.exists())
             self.assertFalse(lock.exists())
 
-    def test_cuda_lock_is_stable_per_physical_slot(self):
-        self.assertEqual(cuda_measurement_lock(0), cuda_measurement_lock(0))
-        self.assertNotEqual(cuda_measurement_lock(0), cuda_measurement_lock(1))
+    def test_cuda_lock_uses_physical_identity_not_logical_index(self):
+        device = dict(index=0, name="GPU", total_bytes=8_000, capability="8.9")
+        renumbered = dict(device, index=7)
+        self.assertEqual(cuda_measurement_lock(device), cuda_measurement_lock(renumbered))
+        self.assertNotEqual(cuda_measurement_lock(device),
+                            cuda_measurement_lock(dict(device, total_bytes=16_000)))
+        self.assertNotIn(device["name"], cuda_measurement_lock(device).name)
         with self.assertRaises(ValueError):
-            cuda_measurement_lock(-1)
+            cuda_measurement_lock(dict(index=0, name="GPU"))
 
     def test_empty_physical_distribution_is_an_explicit_zero_not_an_error(self):
         self.assertEqual(distribution([]), dict(count=0, min=None, median=None, max=None))

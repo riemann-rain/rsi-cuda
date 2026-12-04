@@ -320,11 +320,22 @@ def measure(pin, source_session):
     return report
 
 
-def cuda_measurement_lock(device_index):
-    """Return the host-wide reservation used by this runner for one CUDA slot."""
-    if type(device_index) is not int or device_index < 0:
-        raise ValueError("a nonnegative CUDA device index is required")
-    return Path(gettempdir()) / f"rsi-cuda-async-score-pair-device-{device_index}.lock"
+def cuda_measurement_lock(device):
+    """Return the host-wide reservation for one frozen physical device identity.
+
+    The logical index is deliberately excluded: CUDA visibility can renumber a
+    device between processes.  The public reference does not retain a UUID, so
+    identical cards conservatively share one lock rather than risk overlap.
+    """
+    keys = ("name", "total_bytes", "capability")
+    if (type(device) is not dict or type(device.get("name")) is not str or
+            not device["name"] or type(device.get("total_bytes")) is not int or
+            device["total_bytes"] <= 0 or type(device.get("capability")) is not str or
+            not device["capability"]):
+        raise ValueError("a frozen CUDA device identity is required")
+    identity = {key: device[key] for key in keys}
+    digest = schema.sha256_hex(identity)[:24]
+    return Path(gettempdir()) / f"rsi-cuda-async-score-pair-physical-{digest}.lock"
 
 
 def write_measurement(output, measurement, *, lock_path=None):
@@ -366,7 +377,12 @@ if __name__ == "__main__":
     parser.add_argument("--source-session", type=Path, required=True)
     args = parser.parse_args()
     cfg = physical.load_physical_config(ROOT / "configs/physical.json")
-    lock_path = cuda_measurement_lock(cfg["execution"]["device_index"])
+    device_index = cfg["execution"]["device_index"]
+    expected = [device for device in cuda_reference()["device"]["devices"]
+                if device["index"] == device_index]
+    if len(expected) != 1:
+        parser.error("configured CUDA device has no unique frozen identity")
+    lock_path = cuda_measurement_lock(expected[0])
     try:
         result = write_measurement(args.output, lambda: measure(args.pin, args.source_session),
                                    lock_path=lock_path)
