@@ -225,9 +225,11 @@ class AsyncScorePairTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
         changed = deepcopy(report)
-        existing_delivery = next(event for event in changed["blocks"][0]["events"]
+        # The untimed coalesce warmup always publishes; a timed trial may
+        # legitimately miss its deadline under a loaded CI host.
+        existing_delivery = next(event for event in changed["warmups"][1]["events"]
                                  if event["event"] == "deliver")
-        changed["blocks"][0]["events"].append(dict(existing_delivery))
+        changed["warmups"][1]["events"].append(dict(existing_delivery))
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
         changed = deepcopy(report)
