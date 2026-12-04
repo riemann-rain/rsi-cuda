@@ -257,6 +257,18 @@ def summarize(report, manifest):
                                             event["at_ns"] > subscriber["deadline_ns"])
                                            for event in selects):
                     raise ValueError("shared selection event is duplicated or outside visibility window")
+                if subscriber["delivered_ns"] is not None:
+                    if (len(selects) != 1 or type(selects[0].get("completed_ns")) is not int or
+                            selects[0]["completed_ns"] != subscriber["delivered_ns"] or
+                            selects[0]["completed_ns"] < selects[0]["at_ns"]):
+                        raise ValueError("delivered subscriber lacks its completed shared selection")
+                elif selects:
+                    completed = selects[0].get("completed_ns")
+                    if (type(completed) is not int or completed < selects[0]["at_ns"] or
+                            subscriber["deadline_ns"] is None or
+                            completed <= subscriber["deadline_ns"] or
+                            completed > subscriber["expired_ns"]):
+                        raise ValueError("expired shared selection does not cross its deadline")
                 expected_counts["select_shared"] += len(selects)
             elif any(event["event"] == "select_shared" and event["role"] == role_index
                      for event in row["events"]):

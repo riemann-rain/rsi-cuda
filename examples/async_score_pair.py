@@ -181,7 +181,8 @@ def run_pair_async(*, policy, gap_ns, deadline_offsets, prepare, score, select_s
                             selection_start = clock()
                             selected = select_shared(outcome["words"], role)
                             delivered = clock()
-                            record("select_shared", role, selection_start, owner=job["owner"])
+                            record("select_shared", role, selection_start, owner=job["owner"],
+                                   completed_ns=delivered)
                     if delivered is not None and (deadline is None or delivered <= deadline):
                         sub.update(delivered_ns=delivered, selected=selected)
                         record("deliver", role, delivered, owner=job["owner"])

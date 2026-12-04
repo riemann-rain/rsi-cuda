@@ -189,6 +189,9 @@ class AsyncScorePairTest(unittest.TestCase):
         self.assertIn("pair_wall_ns", result["cells"]["native_task"]["fifo"])
         self.assertIn("owner_selection_ns", result["cells"]["native_task"]["fifo"])
         self.assertGreater(result["cells"]["always_wait"]["fifo"]["physical_worker_busy_ns"], 0)
+        shared = [event for event in warmups[1]["events"] if event["event"] == "select_shared"]
+        self.assertEqual(len(shared), 1)
+        self.assertEqual(shared[0]["completed_ns"], warmups[1]["subscribers"][1]["delivered_ns"])
         changed = deepcopy(report)
         changed["scoring_counter_delta"]["forward_calls"] += 1
         with self.assertRaises(ValueError):
@@ -241,6 +244,19 @@ class AsyncScorePairTest(unittest.TestCase):
                                                for event in changed["warmups"][1]["events"]) + 1)
         changed["warmups"][1]["events"].append(duplicate_delivery)
         changed["warmups"][1]["events"].sort(key=lambda event: (event["at_ns"], event["sequence"]))
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["warmups"][1]["events"] = [event for event in changed["warmups"][1]["events"]
+                                               if event["event"] != "select_shared"]
+        for sequence, event in enumerate(changed["warmups"][1]["events"], 1):
+            event["sequence"] = sequence
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        shared_event = next(event for event in changed["warmups"][1]["events"]
+                            if event["event"] == "select_shared")
+        shared_event["completed_ns"] += 1
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
         changed = deepcopy(report)
