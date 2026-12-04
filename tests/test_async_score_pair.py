@@ -7,7 +7,7 @@ import json
 import unittest
 
 from examples.async_score_pair import (can_attach_inflight, cuda_measurement_lock, launch_allowed,
-                                       run_pair_async, write_measurement)
+                                       run_pair_async, SCORING_COUNTERS, write_measurement)
 from examples.async_score_pair_summary import distribution, summarize
 from examples.heldout_cuda_grouped import cuda_reference
 from rsi.schema import sha256_hex
@@ -24,7 +24,8 @@ def outcome(role, delay=0.02):
                 score_complete_ns=scored, selection_start_ns=selection_start,
                 selection_complete_ns=selection_complete, published_ns=perf_counter_ns(),
                 role=role, start_ns=start,
-                counters=dict(forward_calls=8, h2d_bytes=32, d2h_bytes=8))
+                counters=dict(forward_calls=8, h2d_bytes=32, d2h_bytes=8,
+                              h2d_calls=2, d2h_calls=1, positions=64))
 
 
 def run(policy, deadlines=(None, None), keys=("same", "same")):
@@ -156,11 +157,15 @@ class AsyncScorePairTest(unittest.TestCase):
                     blocks.append(row)
                     position += 1
         reference = cuda_reference()
+        counter_delta = {name: sum(job["outcome"]["counters"][name]
+                                   for row in warmups+blocks for job in row["jobs"]
+                                   if job["outcome"] is not None)
+                         for name in SCORING_COUNTERS}
         report = dict(model_files_unchanged=True, input_manifest_sha256=sha256_hex(manifest),
                       model=reference["model"], stack=reference["stack"],
                       device={"devices": reference["device"]["devices"]},
                       native_gap_ns=1_000_000, native_deadline_offset_ns=100_000_000,
-                      warmups=warmups, blocks=blocks)
+                      scoring_counter_delta=counter_delta, warmups=warmups, blocks=blocks)
         result = summarize(report, manifest)
         self.assertEqual(result["blocks"], 6)
         self.assertEqual(result["pair_runs"], 38)
@@ -170,17 +175,27 @@ class AsyncScorePairTest(unittest.TestCase):
                             for row in warmups+blocks for job in row["jobs"])
         self.assertEqual(result["run_physical_totals"]["physical_jobs"], expected_jobs)
         self.assertEqual(result["run_physical_totals"]["forward_calls"], 8*expected_jobs)
+        self.assertEqual({name: result["run_physical_totals"][name]
+                          for name in SCORING_COUNTERS}, counter_delta)
         self.assertEqual(result["cells"]["always_wait"]["fifo"]["physical_jobs"], 12)
         self.assertEqual(result["cells"]["always_wait"]["coalesce"]["physical_jobs"], 6)
         self.assertIn("pair_wall_ns", result["cells"]["native_task"]["fifo"])
         self.assertIn("owner_selection_ns", result["cells"]["native_task"]["fifo"])
         self.assertGreater(result["cells"]["always_wait"]["fifo"]["physical_worker_busy_ns"], 0)
         changed = deepcopy(report)
+        changed["scoring_counter_delta"]["forward_calls"] += 1
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
         changed["warmups"][0]["policy"] = "coalesce"
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
         changed = deepcopy(report)
         changed["warmups"][0]["jobs"][0]["outcome"]["counters"]["h2d_bytes"] = -1
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["warmups"][0]["jobs"][0]["outcome"]["counters"].pop("positions")
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
         changed = deepcopy(report)

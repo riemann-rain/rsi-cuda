@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from statistics import median
 
-from examples.async_score_pair import CUTOFF_NS, POLICIES, REGIMES
+from examples.async_score_pair import CUTOFF_NS, POLICIES, REGIMES, SCORING_COUNTERS
 from examples.heldout_cuda_grouped import cuda_reference
 from rsi.schema import sha256_hex
 
@@ -120,7 +120,10 @@ def summarize(report, manifest):
             publish[key].append(job["published_ns"] - job["launch_ns"])
             selection[key].append(job["selection_complete_ns"] - job["selection_start_ns"])
             total["physical_worker_busy_ns"] += job["published_ns"] - job["launch_ns"]
-            for name in ("forward_calls", "h2d_bytes", "d2h_bytes"):
+            if type(outcome.get("counters")) is not dict or \
+                    set(outcome["counters"]) != set(SCORING_COUNTERS):
+                raise ValueError("physical work counter inventory differs")
+            for name in SCORING_COUNTERS:
                 if type(outcome["counters"][name]) is not int or outcome["counters"][name] < 0:
                     raise ValueError("physical work counters must be nonnegative integers")
                 total[name] += outcome["counters"][name]
@@ -193,9 +196,15 @@ def summarize(report, manifest):
                     owner_selection_ns=distribution(selection[regime, policy]),
                     launched_job_publish_ns=distribution(publish[regime, policy]))
 
-    physical_names = ("physical_jobs", "cancelled_before_launch", "physical_worker_busy_ns",
-                      "forward_calls", "h2d_bytes", "d2h_bytes")
+    physical_names = ("physical_jobs", "cancelled_before_launch", "physical_worker_busy_ns") + \
+        SCORING_COUNTERS
     physical_totals = {name: sum(cells[key][name] for key in cells) for name in physical_names}
+    counter_delta = report.get("scoring_counter_delta")
+    if (type(counter_delta) is not dict or set(counter_delta) != set(SCORING_COUNTERS) or
+            any(type(counter_delta[name]) is not int or counter_delta[name] < 0
+                for name in SCORING_COUNTERS) or
+            any(counter_delta[name] != physical_totals[name] for name in SCORING_COUNTERS)):
+        raise ValueError("engine counter delta differs from the complete physical-job inventory")
     return dict(blocks=6, pair_runs=len(warmups)+len(report["blocks"]),
                 scope="Real host arrivals and one physical scoring worker; score delivery only.",
                 limits="No native atomic action, proof generation or proof checking is executed.",

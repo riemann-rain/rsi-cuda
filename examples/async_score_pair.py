@@ -24,6 +24,8 @@ from rsi import backend, executor, physical, resource, schema, workload
 POLICIES = ("fifo", "coalesce")
 REGIMES = ("per_request_40ms", "native_task", "always_wait")
 CUTOFF_NS = 40_000_000
+SCORING_COUNTERS = ("h2d_bytes", "d2h_bytes", "h2d_calls", "d2h_calls",
+                    "forward_calls", "positions")
 
 
 def launch_allowed(start_ns, deadline_ns):
@@ -243,12 +245,13 @@ def _physical_scorer(engine, member, request, deps):
         published = perf_counter_ns()
     finally:
         runner.release()
+    after = engine.counters()
     return dict(words=words, selected=dict(chosen=chosen, ranking=list(result.ranking),
                                            bits_sha256=result.bits_sha256),
                 start_ns=start, score_complete_ns=score_complete, published_ns=published,
                 selection_start_ns=selection_start, selection_complete_ns=selection_complete,
                 device_span_ns=chunk.device_span_ns,
-                counters={k: v-before[k] for k, v in engine.counters().items()},
+                counters={k: after[k]-before[k] for k in SCORING_COUNTERS},
                 peak_allocated_bytes=engine.memory()["allocated_peak_bytes"])
 
 
@@ -276,6 +279,7 @@ def measure(pin, source_session):
         report.update(model=identity[0], stack=identity[1], device=hardware)
         import torch
         engine = model.engine()
+        scoring_before = engine.counters()
 
         def prepare(role):
             member = manifest[("source", "target")[role]]
@@ -319,6 +323,10 @@ def measure(pin, source_session):
                                         prepare=prepare, score=score, select_shared=select_shared)
                 result.update(block=block, position=position, regime=regime)
                 report["blocks"].append(result)
+        scoring_after = engine.counters()
+        report["scoring_counter_delta"] = {
+            name: scoring_after[name]-scoring_before[name] for name in SCORING_COUNTERS
+        }
     finally:
         closed = model.close()
     report["model_files_unchanged"] = closed["model_files_unchanged"]
