@@ -225,6 +225,18 @@ class AsyncScorePairTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize(changed, manifest)
         changed = deepcopy(report)
+        existing_delivery = next(event for event in changed["blocks"][0]["events"]
+                                 if event["event"] == "deliver")
+        changed["blocks"][0]["events"].append(dict(existing_delivery))
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
+        changed["blocks"][0]["events"].append(
+            dict(sequence=10_000, at_ns=changed["blocks"][0]["finished_ns"],
+                 event="unregistered", role=0))
+        with self.assertRaises(ValueError):
+            summarize(changed, manifest)
+        changed = deepcopy(report)
         changed["blocks"][1]["jobs"][0]["subscribers"] = [0]
         with self.assertRaises(ValueError):
             summarize(changed, manifest)

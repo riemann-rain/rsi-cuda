@@ -73,6 +73,23 @@ def summarize(report, manifest):
             raise ValueError("invalid subscriber inventory")
         if [e["at_ns"] for e in row["events"]] != sorted(e["at_ns"] for e in row["events"]):
             raise ValueError("event trace is not chronological")
+        allowed_events = {"arrive", "key_ready", "attach", "launch", "skip", "expire",
+                          "score_complete", "select_owner", "publish", "select_shared",
+                          "deliver", "ignore"}
+        if any(event.get("event") not in allowed_events for event in row["events"]):
+            raise ValueError("event trace contains an unknown event kind")
+        expected_counts = Counter()
+        for role_index, subscriber in enumerate(subscribers):
+            expected_counts["arrive"] += 1
+            expected_counts["key_ready"] += 1
+            for name, at_ns, scheduled_ns in (
+                    ("arrive", subscriber["arrived_ns"], subscriber["scheduled_arrival_ns"]),
+                    ("key_ready", subscriber["key_ready_ns"], None)):
+                matches = [event for event in row["events"] if event["event"] == name and
+                           event["role"] == role_index and event["at_ns"] == at_ns]
+                if len(matches) != 1 or (name == "arrive" and
+                        matches[0].get("scheduled_ns") != scheduled_ns):
+                    raise ValueError("subscriber arrival or key-ready event differs from its record")
         if (type(row["finished_ns"]) is not int or row["finished_ns"] < row["origin_ns"] or
                 any(event["at_ns"] > row["finished_ns"] for event in row["events"])):
             raise ValueError("pair wall-clock interval does not contain its event trace")
@@ -91,7 +108,28 @@ def summarize(report, manifest):
                                                           "selection_start_ns", "selection_complete_ns",
                                                           "published_ns")):
                     raise ValueError("unlaunched job has physical timestamps")
+                if (type(job["owner"]) is not int or job["owner"] not in (0, 1) or
+                        job["subscribers"] != [job["owner"]]):
+                    raise ValueError("unlaunched physical job has invalid ownership")
+                owner_subscriber = subscribers[job["owner"]]
+                skips = [event for event in row["events"] if event["event"] == "skip" and
+                         event["role"] == job["owner"] and event.get("owner") == job["owner"]]
+                if owner_subscriber["cancel_succeeded"]:
+                    expected_counts["skip"] += 1
+                    if (not owner_subscriber["expired_ns"] or len(skips) != 1 or
+                            skips[0]["at_ns"] != owner_subscriber["expired_ns"] or
+                            "scheduled_ns" in skips[0]):
+                        raise ValueError("queued-job cancellation lacks its matching skip event")
+                elif owner_subscriber["skipped_before_launch"]:
+                    expected_counts["skip"] += 1
+                    if (len(skips) != 1 or owner_subscriber["deadline_ns"] is None or
+                            skips[0]["at_ns"] < owner_subscriber["deadline_ns"] or
+                            skips[0].get("scheduled_ns") != owner_subscriber["deadline_ns"]):
+                        raise ValueError("expired dispatch gate lacks its matching skip event")
+                else:
+                    raise ValueError("unlaunched physical job has no cancellation or deadline skip")
                 continue
+            expected_counts.update(("launch", "score_complete", "select_owner", "publish"))
             selected = outcome["selected"]
             if (selected["bits_sha256"], selected["chosen"]) != (historical_bits, historical_choice):
                 raise ValueError("physical score differs from the registered history")
@@ -146,6 +184,7 @@ def summarize(report, manifest):
             if row["policy"] == "fifo" and subscriber["joined"]:
                 raise ValueError("FIFO subscriber cannot join a physical score")
             if subscriber["joined"]:
+                expected_counts["attach"] += 1
                 if (role_index != 1 or job_index is None or job_index != subscribers[0]["job"] or
                         subscriber["joined_ns"] is None):
                     raise ValueError("invalid in-flight subscription")
@@ -174,11 +213,17 @@ def summarize(report, manifest):
                             event["role"] == role_index and event["at_ns"] == expired]
             if len(terminal) != 1:
                 raise ValueError("subscriber terminal event differs from its terminal state")
+            expected_counts[terminal[0]["event"]] += 1
             if subscriber["cancel_succeeded"]:
                 skipped = [event for event in row["events"] if event["event"] == "skip" and
                            event["role"] == role_index and event["at_ns"] == expired]
                 if len(skipped) != 1:
                     raise ValueError("successful cancellation lacks its skip event")
+            if subscriber["skipped_before_launch"] and not subscriber["cancel_succeeded"]:
+                matching_skip = [event for event in row["events"] if event["event"] == "skip" and
+                                 event["role"] == role_index and event.get("owner") == role_index]
+                if len(matching_skip) != 1:
+                    raise ValueError("skipped subscriber lacks exactly one dispatch-gate event")
             total[role+"_joined"] += subscriber["joined"]
             total[role+"_delivered"] += subscriber["delivered_ns"] is not None
             total[role+"_expired"] += subscriber["expired_ns"] is not None
@@ -188,6 +233,27 @@ def summarize(report, manifest):
                 selected = subscriber["selected"]
                 if (selected["bits_sha256"], selected["chosen"]) != (historical_bits, historical_choice):
                     raise ValueError("delivered score differs from the registered history")
+            elif job_index is not None and jobs[job_index]["published_ns"] is not None:
+                if terminal[0]["event"] != "ignore":
+                    expected_counts["ignore"] += 1
+        for role_index, subscriber in enumerate(subscribers):
+            if subscriber["joined"]:
+                job = jobs[subscriber["job"]]
+                selects = [event for event in row["events"] if event["event"] == "select_shared" and
+                           event["role"] == role_index and event.get("owner") == job["owner"]]
+                if len(selects) > 1 or any(event["at_ns"] < job["published_ns"] or
+                                           (subscriber["deadline_ns"] is not None and
+                                            event["at_ns"] > subscriber["deadline_ns"])
+                                           for event in selects):
+                    raise ValueError("shared selection event is duplicated or outside visibility window")
+                expected_counts["select_shared"] += len(selects)
+            elif any(event["event"] == "select_shared" and event["role"] == role_index
+                     for event in row["events"]):
+                raise ValueError("unsubscribed request has a shared-selection event")
+        observed_counts = Counter(event["event"] for event in row["events"])
+        if observed_counts != expected_counts:
+            raise ValueError(f"event trace contains missing, duplicated or unbound events: "
+                             f"observed={observed_counts}, expected={expected_counts}")
         jitter[key].append(subscribers[1]["arrival_jitter_ns"])
     def aggregate(regime, policy):
         return dict(cells[regime, policy],
