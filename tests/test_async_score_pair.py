@@ -6,8 +6,8 @@ from time import perf_counter_ns, sleep
 import json
 import unittest
 
-from examples.async_score_pair import (can_attach_inflight, launch_allowed, run_pair_async,
-                                       write_measurement)
+from examples.async_score_pair import (can_attach_inflight, cuda_measurement_lock, launch_allowed,
+                                       run_pair_async, write_measurement)
 from examples.async_score_pair_summary import distribution, summarize
 from examples.heldout_cuda_grouped import cuda_reference
 from rsi.schema import sha256_hex
@@ -38,17 +38,31 @@ class AsyncScorePairTest(unittest.TestCase):
     def test_output_is_reserved_before_measurement_and_failures_are_cleaned(self):
         with TemporaryDirectory() as temporary:
             output = Path(temporary) / "measurement.json"
+            lock = Path(temporary) / "cuda.lock"
 
             def succeeds():
                 self.assertTrue(output.exists())
                 self.assertEqual(output.read_bytes(), b"")
+                self.assertTrue(lock.exists())
                 return {"model_files_unchanged": True}
 
-            result = write_measurement(output, succeeds)
+            result = write_measurement(output, succeeds, lock_path=lock)
             self.assertEqual(json.loads(output.read_bytes()), result)
+            self.assertFalse(lock.exists())
             with self.assertRaises(FileExistsError):
-                write_measurement(output, lambda: self.fail("existing output must block measurement"))
+                write_measurement(output, lambda: self.fail("existing output must block measurement"),
+                                  lock_path=lock)
             self.assertEqual(json.loads(output.read_bytes()), result)
+            self.assertFalse(lock.exists())
+
+            lock.write_text("active\n", encoding="utf-8")
+            other = Path(temporary) / "other.json"
+            with self.assertRaises(FileExistsError):
+                write_measurement(other, lambda: self.fail("active lock must block measurement"),
+                                  lock_path=lock)
+            self.assertFalse(other.exists())
+            self.assertEqual(lock.read_text(encoding="utf-8"), "active\n")
+            lock.unlink()
 
             failed = Path(temporary) / "failed.json"
 
@@ -57,8 +71,15 @@ class AsyncScorePairTest(unittest.TestCase):
                 raise RuntimeError("controlled measurement failure")
 
             with self.assertRaisesRegex(RuntimeError, "controlled measurement failure"):
-                write_measurement(failed, fails)
+                write_measurement(failed, fails, lock_path=lock)
             self.assertFalse(failed.exists())
+            self.assertFalse(lock.exists())
+
+    def test_cuda_lock_is_stable_per_physical_slot(self):
+        self.assertEqual(cuda_measurement_lock(0), cuda_measurement_lock(0))
+        self.assertNotEqual(cuda_measurement_lock(0), cuda_measurement_lock(1))
+        with self.assertRaises(ValueError):
+            cuda_measurement_lock(-1)
 
     def test_empty_physical_distribution_is_an_explicit_zero_not_an_error(self):
         self.assertEqual(distribution([]), dict(count=0, min=None, median=None, max=None))

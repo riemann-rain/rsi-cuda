@@ -12,6 +12,7 @@ from itertools import permutations
 import json
 from pathlib import Path
 from threading import Lock
+from tempfile import gettempdir
 from time import perf_counter_ns, sleep
 
 from examples.heldout_cuda_grouped import cuda_reference
@@ -319,26 +320,42 @@ def measure(pin, source_session):
     return report
 
 
-def write_measurement(output, measurement):
+def cuda_measurement_lock(device_index):
+    """Return the host-wide reservation used by this runner for one CUDA slot."""
+    if type(device_index) is not int or device_index < 0:
+        raise ValueError("a nonnegative CUDA device index is required")
+    return Path(gettempdir()) / f"rsi-cuda-async-score-pair-device-{device_index}.lock"
+
+
+def write_measurement(output, measurement, *, lock_path=None):
     """Reserve the fresh output before hardware work, then commit its report.
 
-    The exclusive create prevents two invocations with the same registered
-    output from both occupying the GPU.  A Python-level failure removes the
-    empty or partial reservation; a hard process failure intentionally leaves
-    it behind for inspection rather than silently permitting an expensive
-    duplicate run.
+    The optional host-wide lock prevents two invocations with different output
+    names from occupying the same registered CUDA slot.  Exclusive output
+    creation separately prevents accidental replacement.  Python-level
+    failures release both reservations; a hard process failure intentionally
+    leaves them behind for inspection rather than silently permitting an
+    expensive duplicate run.
     """
-    reserved = False
+    lock_reserved = False
+    output_reserved = False
     try:
+        if lock_path is not None:
+            with lock_path.open("x", encoding="utf-8", newline="\n") as reservation:
+                lock_reserved = True
+                reservation.write(f"output={output}\n")
         with output.open("x", encoding="utf-8", newline="\n") as destination:
-            reserved = True
+            output_reserved = True
             result = measurement()
             json.dump(result, destination, indent=2)
             destination.write("\n")
     except BaseException:
-        if reserved:
+        if output_reserved:
             output.unlink(missing_ok=True)
         raise
+    finally:
+        if lock_reserved:
+            lock_path.unlink(missing_ok=True)
     return result
 
 
@@ -348,8 +365,13 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--source-session", type=Path, required=True)
     args = parser.parse_args()
+    cfg = physical.load_physical_config(ROOT / "configs/physical.json")
+    lock_path = cuda_measurement_lock(cfg["execution"]["device_index"])
     try:
-        result = write_measurement(args.output, lambda: measure(args.pin, args.source_session))
-    except FileExistsError:
+        result = write_measurement(args.output, lambda: measure(args.pin, args.source_session),
+                                   lock_path=lock_path)
+    except FileExistsError as error:
+        if error.filename is not None and Path(error.filename) == lock_path:
+            parser.error(f"CUDA measurement lock already exists: {lock_path}")
         parser.error("output file already exists")
     raise SystemExit(int(not result["model_files_unchanged"]))
