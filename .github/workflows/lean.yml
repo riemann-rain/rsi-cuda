@@ -1,8 +1,12 @@
-# Lean workflow (stage pinned_lean): checks the fixture reference proofs with
-# a pinned Lean 4 toolchain and a pinned Mathlib.
+# Lean workflow (stages pinned_lean and fixed_library_online): checks the
+# fixture reference proofs with a pinned Lean 4 toolchain and a pinned
+# Mathlib, then sends the same check files to the persistent checker of stage
+# fixed_library_online and compares its verdicts with those of the fresh
+# processes.
 #
 # It runs when it is dispatched by hand, and on every push that changes what
-# the check depends on: fixtures/, rsi/, .github/scripts/ or this file.
+# the checks depend on: fixtures/, rsi/, .github/scripts/, the stage-3 config
+# and session example under configs/, or this file.
 #
 # Job "lean", on ubuntu-latest:
 #   1. installs elan from its installer script, fetched at the commit
@@ -19,10 +23,19 @@
 #      library path derived from the project). Every reference must be
 #      accepted by two separate Lean processes, and the trap must be refused;
 #      the tasks whose reference no arm can reproduce are listed under
-#      not_sent;
+#      not_sent. The step also writes the toolchain record to the runner's
+#      temporary directory, outside the checkout and outside the report;
 #   4. compiles every fixtures/hidden/*/Solution.lean directly with
 #      "lake env lean", the not_sent ones included;
-#   5. uploads the report directory and checks that the checkout is unchanged.
+#   5. sends the cases of step 3 to rsi.verifier.LeanSessionChecker, the
+#      persistent checker of stage fixed_library_online, in two passes (two
+#      new processes, two orders), with the hash allowlist of the check files
+#      that the grammar of configs/stage3.json enumerates and the limits of
+#      configs/lean_session.example.json (lean_fixture_check.py session). For
+#      every case both passes must report the verdict, reason, check-file
+#      SHA-256, axioms and message digest that the fresh processes of step 3
+#      reported;
+#   6. uploads the report directory and checks that the checkout is unchanged.
 #
 # What a failure looks like in the log:
 #   - step 1 stops at "sha256sum -c" when the installer script differs from
@@ -34,7 +47,20 @@
 #     module without an .olean file) and nothing was sent; exit 3 means the
 #     Lean executable was not found;
 #   - in step 4 a file with an error or a warning is printed as "FAIL <task>"
-#     followed by Lean's messages, and the step fails after all files.
+#     followed by Lean's messages, and the step fails after all files;
+#   - in step 5 a case on which a persistent pass differs is a line marked
+#     DIFFERS, followed by the fields that differ and by the persistent
+#     checker's messages, and the step exits 1 after the last case. Before
+#     the first pass the helper prints the number of threads of the runner
+#     account, as in step 3, and for each checker that became ready one line
+#     of readiness facts. For a checker that does not become ready, for
+#     every checker process that was replaced, and for every process of a
+#     pass that has an infra_error case, it prints the end of what the
+#     process wrote to stderr; when a checker does not become ready, the
+#     step exits 1 after session_report.json is written with the passes that
+#     ran. Exit 2 is a missing or unusable report, toolchain record or
+#     session record, or a record that is not the toolchain of step 3;
+#     nothing was sent then. Exit 3 means the Lean executable was not found.
 #
 # What is pinned: the installer script (commit and SHA-256), the toolchain
 # name, the Mathlib commit, and each action (the full commit SHA of its
@@ -53,6 +79,8 @@ on:
       - "fixtures/**"
       - "rsi/**"
       - ".github/scripts/**"
+      - "configs/stage3.json"
+      - "configs/lean_session.example.json"
       - ".github/workflows/lean.yml"
 
 permissions:
@@ -66,10 +94,12 @@ jobs:
   lean:
     name: lean fixtures (pinned toolchain)
     runs-on: ubuntu-latest
-    # Step 3 is two Lean passes per reference, tens of seconds each, with an
-    # olean digest of the whole library path before each pass; step 4 is one
-    # more pass per hidden reference file; step 2 downloads the toolchain and
-    # Mathlib's build cache.
+    # Step 3 is two Lean passes per reference, each of which imports
+    # Mathlib, with an olean digest of the whole library path before each
+    # pass; step 4 is one more pass per hidden reference file; step 5 starts
+    # two persistent checkers, each of which imports Mathlib once and then
+    # checks every case; step 2 downloads the toolchain and Mathlib's build
+    # cache.
     timeout-minutes: 240
     defaults:
       run:
@@ -123,9 +153,12 @@ jobs:
           #   - LeanVerifier also sets RLIMIT_NPROC 64, which on Linux counts every process
           #     and thread of the runner account. The helper prints that count before the
           #     first case; at or above 64 the Lean process cannot start a thread.
+          # The toolchain record holds the runner's local paths: it goes to the runner's
+          # temporary directory, which the upload below does not include.
           $PY .github/scripts/lean_fixture_check.py check \
             --project "$RUNNER_TEMP/lean-project" --lean "$LEAN_EXE" \
-            --report "$RUNNER_TEMP/lean-report" --timeout-s 300 --memory-bytes 17179869184
+            --report "$RUNNER_TEMP/lean-report" --timeout-s 300 --memory-bytes 17179869184 \
+            --write-toolchain "$RUNNER_TEMP/lean-toolchain.json"
 
       - name: Compile every hidden reference file directly (lake env lean, two at a time)
         # Also after a failure of the step above: a file that compiles here but
@@ -149,6 +182,23 @@ jobs:
             | sort -z | xargs -0 -n 1 -P 2 bash -c 'compile "$0"'
           n="$(find "$GITHUB_WORKSPACE/fixtures/hidden" -mindepth 2 -maxdepth 2 -name Solution.lean | wc -l)"
           echo "$n hidden reference files compiled without an error or a warning"
+
+      - name: Send the same cases to the persistent checker in two passes and compare with the fresh processes
+        # Whenever the verifier check has run, also after a failure of that
+        # step or of the direct compile. A missing report or record, a
+        # checker that does not become ready, a restart, and any difference
+        # from the fresh processes end the step with a non-zero status.
+        # The checker processes run under the same RLIMIT_NPROC 64 as the
+        # Lean processes of the verifier check, and under RLIMIT_AS 16 GiB
+        # (address_space_bytes of the session record): the helper prints the
+        # thread count of the runner account before the first pass, and the
+        # end of a checker process's stderr when one does not become ready,
+        # is replaced, or belongs to a pass with an infra_error case.
+        if: ${{ !cancelled() && (steps.check.conclusion == 'success' || steps.check.conclusion == 'failure') }}
+        run: |
+          $PY .github/scripts/lean_fixture_check.py session \
+            --report "$RUNNER_TEMP/lean-report" --toolchain-record "$RUNNER_TEMP/lean-toolchain.json" \
+            --session-record configs/lean_session.example.json
 
       - name: Upload the Lean report
         if: always()

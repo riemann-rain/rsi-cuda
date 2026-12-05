@@ -19,15 +19,27 @@ abstract: >-
   implements stage fixture_fake_clock, in which every outcome of an arm is
   simulated. For stage pinned_lean, a workflow checks the reference proofs
   of the fixtures with a pinned Lean 4 toolchain and a pinned Mathlib
-  commit; that check covers the reference proofs only, not the outcomes of
-  the arms. For stage physical_factorial, a physical command replays one
-  frozen scoring workload, derived from a simulated logic trace, under three
-  execution layouts and compares their physical cost against a same-layout
-  control, after checking that the logical outputs are bit-identical across
-  layouts. A toy backend on a fake clock gives simulated costs; an optional
-  backend runs a locally pinned model on one machine and gives measured
-  physical costs. The logic is held fixed, no verdict is produced, and no
-  cost difference is read as a change in reasoning ability.
+  commit, and requires a persistent Lean checker to give the same verdicts
+  on the same check files; that check covers the reference proofs only, not
+  the outcomes of the arms. For stage physical_factorial, a physical command
+  replays one frozen scoring workload, derived from a simulated logic trace,
+  under three execution layouts and compares their physical cost against a
+  same-layout control, after checking that the logical outputs are
+  bit-identical across layouts. A toy backend on a fake clock gives
+  simulated costs; an optional backend runs a locally pinned model on one
+  machine and gives measured physical costs. The logic is held fixed, no
+  verdict is produced, and no cost difference is read as a change in
+  reasoning ability. For stage fixed_library_online, a live command runs
+  three arms over the fixed action menu under real deadlines: a frozen local
+  model ranks the options at every decision, and two persistent Lean
+  processes check every submitted plan that passes the lexical layer and
+  recheck every accepted one. A pilot checks with Lean every check file
+  that the menu allows (plans that end in the trap are refused by the
+  lexical layer and have none) and scores every decision point twice, a
+  calibration fixes one time unit, and a prediction computed from these
+  tables on a virtual clock is compared with the live outcomes. Live numbers
+  are measured on one machine for these fixtures, this model and this budget
+  only, and none of them is part of the software.
 keywords:
   - Lean 4
   - experiment harness
@@ -37,3 +49,6 @@ keywords:
   - execution layout
   - physical cost measurement
   - bit-identical replay
+  - persistent proof checker
+  - frozen scorer
+  - deadline-bounded evaluation

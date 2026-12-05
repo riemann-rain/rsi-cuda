@@ -914,3 +914,109 @@ def build_physical_manifest(config: Mapping[str, Any], logic: RunManifest, *, ce
         return RunManifest.from_dict(data)
     except SchemaError as exc:
         raise ManifestError(f"manifest invalid: {exc}") from None
+
+
+# ---------------------------------------------------------------- stage fixed_library_online
+LIVE_CONFIG_KEYS = ("schema_version", "stage", "fixtures_root", "arrivals_path", "timeline_from",
+                    "sequences", "seed_sets", "schedule", "arms", "grammar", "model",
+                    "verification", "calibration", "budget_rule", "routers", "prediction",
+                    "metrics", "guards", "lean")
+LIVE_RULE_SECTIONS = ("grammar", "model", "verification", "calibration", "budget_rule",
+                      "routers", "prediction", "metrics", "guards")
+
+
+def load_live_config(path: Path) -> Dict[str, Any]:
+    """A stage-3 config (rules only): exactly LIVE_CONFIG_KEYS, no floats."""
+    from .schema import LIVE_SCHEMA, LIVE_STAGES
+    cfg = _read_json(Path(path), "config")
+    if not isinstance(cfg, dict):
+        raise ManifestError("config must be an object")
+    _reject_floats(cfg)
+    if cfg.get("stage") not in LIVE_STAGES or cfg.get("schema_version") != LIVE_SCHEMA:
+        raise ManifestError(f"not a config of stage {LIVE_STAGES[0]}")
+    if sorted(cfg) != sorted(LIVE_CONFIG_KEYS):
+        raise ManifestError(f"config keys must be exactly {sorted(LIVE_CONFIG_KEYS)}")
+    return cfg
+
+
+def live_rule_digests(config: Mapping[str, Any]) -> Dict[str, str]:
+    return {k: sha256_hex(config[k]) for k in LIVE_RULE_SECTIONS}
+
+
+def build_live_manifest(config: Mapping[str, Any], spec: Any, *, budget: Any,
+                        calibration_digest: str, table_digests: Mapping[str, str],
+                        model_record: Mapping[str, Any], repo_root: Path,
+                        run_id: Optional[str] = None, env_fingerprint: Optional[str] = None,
+                        arrivals: Optional[Sequence[TaskArrival]] = None,
+                        base_arrivals: Optional[Mapping[str, Any]] = None) -> Any:
+    """The LiveManifest of one block: the contract keys, the digests that
+    bind code, fixtures, config, tables and calibration, the frozen-scorer
+    record (path-free) and the block's factors."""
+    from .schema import LIVE_SCHEMA, LIVE_VERIFICATION_SCOPE, LiveManifest, stable_id
+    root = Path(repo_root)
+    seeds = config["seed_sets"][spec.seed_set]
+    raw_arrivals = _read_json(root / config["arrivals_path"], "arrival manifest")
+    scaled = sha256_hex({spec.seq_id: [a.to_dict() for a in (arrivals or [])]})
+    model = {"kind": "frozen_scorer",
+             "record_digest": str(model_record.get("record_digest")
+                                  or model_record.get("model_record_digest")
+                                  or sha256_hex(dict(model_record))),
+             "template": config["model"]["prompt_template"],
+             "scoring_rule": config["model"]["scoring_rule"], "layout": config["model"]["layout"],
+             "sampling": None}
+    resource = {"unit_ns": budget.unit_ns, "deadline_ns": budget.deadline_ns,
+                "grace_ns": budget.grace_ns, "horizon_ns": budget.horizon_ns,
+                "backstop_ns": budget.backstop_ns, "cpu_cap_ns": budget.cpu_cap_ns,
+                "watermark_ns": budget.watermark_ns, "max_attempts": budget.max_attempts,
+                "max_decisions": budget.max_decisions, "max_queue": budget.max_queue,
+                "scale": budget.scale, "calibration_digest": calibration_digest,
+                "rule": budget.rule, "slots": {"scorer": 1, "A": 1, "B": 1}}
+    man = LiveManifest(
+        schema_version=LIVE_SCHEMA,
+        run_id=run_id or stable_id("live", spec.arm, spec.seed_set, spec.seq_id),
+        stage=config["stage"], arm=spec.arm, sequence_ids=(spec.seq_id,),
+        seeds={"router": int(seeds["router"]), "bootstrap": int(seeds["bootstrap"]),
+               "schedule": int(config["schedule"]["seed"]),
+               "predict": int(config["prediction"]["seed"])},
+        arrival_manifest_hash=arrival_manifest_hash(raw_arrivals), scaled_arrivals_hash=scaled,
+        family_split_hash=family_split_hash(load_catalog(config, root)),
+        toolchain_digest=sha256_hex({"session_env": env_fingerprint}),
+        library_snapshot_hash=library_snapshot_hash(load_actions(config, root)),
+        verification_scope=dict(LIVE_VERIFICATION_SCOPE),
+        device_inventory={"digest": sha256_hex(dict(model_record.get("device") or {}))},
+        resource_budget=resource, rule_digests=live_rule_digests(config),
+        code_digest=code_digest(root / "rsi"),
+        fixtures_digest=fixtures_digest(root / config["fixtures_root"]),
+        config_digest=config_digest(config), env_fingerprint=env_fingerprint or "0" * 64,
+        action_menu=action_ids(load_actions(config, root)), model=model,
+        tables={"verdict_table": table_digests["verdict_table"],
+                "w_table": table_digests["w_table"]},
+        factors={"arm": spec.arm, "seed_set": spec.seed_set, "seq_id": spec.seq_id,
+                 "replicate": spec.replicate, "position": spec.position,
+                 "deadline_units": spec.deadline_units, "variant": spec.variant,
+                 "model_role": spec.model_role})
+    man.validate()
+    return man
+
+
+def validate_live_manifest_file(path: Path, *, repo_root: Path) -> List[str]:
+    """Schema check of a block manifest and recomputation of the code,
+    fixtures and config digests (the config is the block's config.json)."""
+    from .schema import LiveManifest
+    problems: List[str] = []
+    try:
+        man = LiveManifest.from_dict(_read_json(Path(path), "manifest"))
+        man.validate()
+    except (ManifestError, SchemaError, TypeError, KeyError) as exc:
+        return [f"manifest invalid: {exc}"]
+    root = Path(repo_root)
+    cfg_path = Path(path).parent / "config.json"
+    if not cfg_path.is_file():
+        return ["the block has no config.json"]
+    cfg = _read_json(cfg_path, "config")
+    for name, want in (("code_digest", code_digest(root / "rsi")),
+                       ("fixtures_digest", fixtures_digest(root / cfg["fixtures_root"])),
+                       ("config_digest", config_digest(cfg))):
+        if getattr(man, name) != want:
+            problems.append(f"{name} differs from the recomputed value")
+    return problems

@@ -547,8 +547,13 @@ class DenyList(unittest.TestCase):
 OPTIONAL_LIBRARIES = ("torch", "transformers", "tokenizers", "safetensors", "huggingface_hub")
 PHYSICAL_MODULES = ("backend.py", "executor.py", "toy_backend.py", "torch_backend.py",
                     "modelpin.py", "hostmem.py", "workload.py", "physical.py", "physmetrics.py")
-# verifier.py: the Windows Job object for the Lean limits; hostmem.py: two
-# read-only calls on the own process.
+# The modules of stage fixed_library_online. The Lean-backed checkers and the
+# scorer are built by cli.py and passed in, so none of these names Lean or
+# hidden fixture material.
+LIVE_MODULES = ("liveproto.py", "grammar.py", "scorer.py", "live.py", "pilot.py",
+                "livemetrics.py", "livereplay.py")
+# verifier.py: the Windows Job objects for the Lean limits, their accounting
+# and the host census; hostmem.py: two read-only calls on the own process.
 CTYPES_MODULES = ("verifier.py", "hostmem.py")
 HOSTMEM_CALLS = {"GetCurrentProcess", "K32GetProcessMemoryInfo"}
 CTYPES_IMPORT = re.compile(r"^\s*(import ctypes|from ctypes)", re.M)
@@ -752,6 +757,15 @@ class PhysicalBoundaries(unittest.TestCase):
             self.assertEqual(text_ban_problems("x.py", sample), [], sample)
         self.assertTrue(text_ban_problems("x.py", "M.from_pre" + "trained(d)"))
         self.assertEqual(text_ban_problems("torch_backend.py", "M.from_pre" + "trained(d)"), [])
+
+
+class LiveBoundaries(unittest.TestCase):
+    def test_live_modules_avoid_hidden_material_lean_and_coarse_clocks(self):
+        sources = rsi_sources()
+        for name in LIVE_MODULES:
+            self.assertIn(name, sources)
+            for word in HIDDEN_WORDS + ("ctypes", "time.monotonic", "time.time_ns"):
+                self.assertNotIn(word, sources[name], (name, word))
 
 
 if __name__ == "__main__":

@@ -2,34 +2,60 @@
 
 ## What the code can do
 
-- **Processes.** The package can start exactly one kind of process: the
-  pinned Lean executable, launched by `rsi.verifier.LeanVerifier._run_lean`.
-  No run of an arm reaches it: `run-arm`, `replay`, `summarize`,
+- **Processes.** The package can start one program only, the pinned Lean
+  executable, in two forms, both in `rsi/verifier.py`:
+  - a fresh process per check, launched by
+    `rsi.verifier.LeanVerifier._run_lean` and run to its end;
+  - a long-lived persistent checker of stage `fixed_library_online`, owned
+    by `rsi.verifier.LeanSessionChecker`, which receives one check file per
+    request on its stdin (see "The persistent checkers and the local
+    session record" below).
+
+  No run of `run-arm` reaches Lean: `run-arm`, `replay`, `summarize`,
   `validate-manifest` and `verify` with the stage-1 checker start no
   process, and neither does any code of the physical command (`physical
-  pin`, `run` and `compare`). Lean is started in three places only, and each needs a toolchain
-  record:
+  pin`, `run` and `compare`) or `live wtable`, `live predict`, `live audit`
+  and `live summarize`. Lean is started in these places only:
   - `python -m rsi verify --verifier lean`, when the environment variable
-    `RSI_LEAN_TOOLCHAIN_FILE` names a usable record;
+    `RSI_LEAN_TOOLCHAIN_FILE` names a usable record (fresh processes);
+  - `live table` (two persistent passes, an overlap probe with two more
+    persistent checkers, and the fresh processes of `LeanVerifier.verify`
+    on every check file), `live calibrate` (checkers A and B of every
+    calibration block) and `live run` (checkers A and B of every block),
+    when `RSI_LEAN_TOOLCHAIN_FILE` and `RSI_LEAN_SESSION_FILE` name usable
+    records;
   - the live Lean test (`tests/test_verifier.py`, `LeanVerifierLiveTests`),
-    when that variable or `configs/lean_toolchain.local.json` supplies one;
-  - the helper of the Lean workflow,
-    `.github/scripts/lean_fixture_check.py check`. The helper starts no
-    process itself: it calls `LeanVerifier`.
+    when that variable or `configs/lean_toolchain.local.json` supplies one,
+    and the local Lean tests of the live layer
+    (`tests/test_live_local.py`, `LeanSessionLocalTests`), when both
+    variables name existing files;
+  - the helper of the Lean workflow, `.github/scripts/lean_fixture_check.py`:
+    `check` (fresh processes, under a toolchain record that it builds from
+    the Lake project and the executable it is given) and `session` (two
+    persistent checkers, under a toolchain record that must match the one
+    in the report of `check`). The helper starts no process itself: it
+    calls `LeanVerifier` and `LeanSessionChecker`.
 
-  The launch uses a fixed argv (`lean --json -DmaxHeartbeats=<n> Check.lean`)
+  A fresh launch uses a fixed argv (`lean --json -DmaxHeartbeats=<n> Check.lean`)
   with `shell=False`, a fresh working directory, closed stdin, and an
   environment that holds only `LEAN_PATH` (plus `SYSTEMROOT` on Windows).
-  There is no wrapper command.
-- **Checks before every launch.** The disk is compared with the toolchain
-  record, and when a check fails Lean is not started:
+  A persistent checker uses the second fixed argv
+  (`lean --run RsiChecker.lean maxHeartbeats=<n> Mathlib RsiLean.Common`,
+  built only by `rsi.verifier.lean_session_argv`) with `shell=False`, a
+  working directory of its own that holds only its script, stdin and stdout
+  as the request channel, and the same environment. There is no wrapper
+  command, and every `Popen` of `rsi/verifier.py` takes its argv from
+  `lean_argv` or `lean_session_argv`.
+- **Checks before a launch.** The disk is compared with the toolchain
+  record, and when a check fails Lean is not started (the paragraph after
+  this list says which check runs before which launch):
   - The executable's SHA-256 must equal the recorded value. If the
     executable is absent or differs, the result is `infra_error` with
     reason `toolchain_missing`.
   - Every `lean_path` entry of the record must be an absolute path of an
     existing directory (`rsi.verifier.lean_path_problem`). Lean is started
-    in a fresh working directory, where a relative entry would point at
-    nothing. A record that fails this gives `infra_error` with reason
+    in a working directory of its own, where a relative entry would point
+    at nothing. A record that fails this gives `infra_error` with reason
     `toolchain_missing` as well; the `detail` of the diagnostic starts with
     `lean_path_invalid` and names the entry by its position, never by its
     path.
@@ -41,12 +67,21 @@
 
   `LeanVerifier.verify` checks the executable and the library path before
   anything else, and `_run_lean` repeats all of these checks before each of
-  its two launches. Every key of `configs/lean_toolchain.example.json`,
+  its two launches. A persistent checker checks the executable and the
+  library path before every start and restart (`toolchain_missing`
+  otherwise); the two digests are compared at the start and at the end of
+  every live block and calibration block, where a difference refuses the
+  block or marks it incomplete, and by the helper's `session` before its
+  first pass and after its second. `live table` compares no digest around
+  its persistent passes; its fresh processes compare both before every
+  launch. Every key of `configs/lean_toolchain.example.json`,
   including `common_lean_sha256`, is required, and placeholders are refused.
   These checks compare the disk with a local record; they are consistency
   checks, not a trust anchor.
-- **Limits.** Every launch has a wall-clock timeout and an output cap; when
-  either is hit, the whole process tree is killed.
+- **Limits.** Every fresh launch has a wall-clock timeout and an output cap;
+  when either is hit, the whole process tree is killed. The limits of the
+  persistent checkers are listed under "The persistent checkers and the
+  local session record" below.
   - POSIX: `RLIMIT_AS` (the configured memory limit), `RLIMIT_CPU` (the
     timeout rounded up to whole seconds, plus one; the hard limit is one
     second higher), `RLIMIT_NPROC` 64, `RLIMIT_FSIZE` 64 MiB and
@@ -82,7 +117,14 @@
   statement by the same binder the stage-1 checker uses
   (`artifact_inconsistent` otherwise). The statement comes from the fixture,
   never from the candidate. Anything else is rejected before a file is
-  written.
+  written. A persistent checker runs the same precheck with its session
+  environment fingerprint (an artifact stamped for the fresh-process
+  verifier is refused with `env_mismatch`) and the answer-reuse rule, and
+  then sends a check file only when its SHA-256 is on the checker's hash
+  allowlist for the same task (`not_allowlisted` otherwise, before
+  anything is sent). The allowlist holds the check files that the grammar
+  of `configs/stage3.json` enumerates from the visible menu and binder, so
+  only fixed-menu plans of these fixtures reach a persistent checker.
 - **Lexical filter (second layer).** `rsi.verifier.lexical_trust_check` runs
   on both verifiers' input. It is a second layer behind the fixed-menu
   binding above: on the Lean path it runs before the binding, but the
@@ -172,18 +214,22 @@
   appends to the check file. Axiom-like text in any other message is
   ignored. Without exactly one such message the check is rejected with
   `lean_error`.
-- **Isolation.** The Lean process is not sandboxed. It runs with the network
-  and file access of the account that starts it. Where that matters, run it
-  on a host or in a container without network access. The Lean workflow
-  runs it on a hosted runner; the job's token can only read the
-  repository's contents (`permissions: contents: read`).
+- **Isolation.** No Lean process is sandboxed. A fresh process and a
+  persistent checker alike run with the network and file access of the
+  account that starts them. Where that matters, run them on a host or in a
+  container without network access. The Lean workflow runs them on a
+  hosted runner; the job's token can only read the repository's contents
+  (`permissions: contents: read`).
 - **Inputs.** The code never executes model-generated shell and never
   evaluates fixture or log content. It loads no library beyond the
-  standard library, with one exception: `physical run --backend torch`
-  imports the optional libraries `torch`, `transformers`, `tokenizers`,
-  `safetensors` and `huggingface_hub` by fixed name, inside functions of
+  standard library, with one exception: `physical run --backend torch`,
+  `live wtable`, `live calibrate` and `live run` import the optional
+  libraries `torch`, `transformers`, `tokenizers`, `safetensors` and
+  `huggingface_hub` by fixed name, inside functions of
   `rsi/torch_backend.py` only (see "The physical command and the local
-  model pin"). Nothing generates text: the model only scores a fixed menu.
+  model pin"). Nothing generates text: the model only scores a fixed menu,
+  and the steps it ranks are rendered by the action menu, never by the
+  model.
 - **Network.** The code of the package makes no network connections, and
   neither does the helper `.github/scripts/lean_fixture_check.py`. The
   optional libraries of the torch backend contain network clients; the
@@ -229,8 +275,9 @@
 - **Enforcement.** On every test run, `tests/test_boundaries.py` checks:
   - the process and import boundaries: `subprocess` only in
     `rsi/verifier.py`; an import of `ctypes` (either form, `import ctypes`
-    or `from ctypes`) only in `rsi/verifier.py` (the Windows job object)
-    and `rsi/hostmem.py` (the memory counters of the own process), and
+    or `from ctypes`) only in `rsi/verifier.py` (the Windows job objects,
+    their accounting and the host census) and `rsi/hostmem.py` (the memory
+    counters of the own process), and
     `rsi/hostmem.py` calls `GetCurrentProcess` and
     `K32GetProcessMemoryInfo` and no other system function and names no
     process-start or library-loading interface; no `shell=True`, `os.system`,
@@ -238,7 +285,13 @@
     `importlib`, `__import__` or numpy anywhere in `rsi/`;
   - the hidden-material boundary: routers and proposers never open hidden
     fixtures, and outside `rsi/theorem.py` and `rsi/verifier.py` every module
-    requests hidden access only for its allowlisted purposes;
+    requests hidden access only for its allowlisted purposes; the modules
+    of the live layer (`rsi/liveproto.py`, `rsi/grammar.py`,
+    `rsi/scorer.py`, `rsi/live.py`, `rsi/pilot.py`, `rsi/livemetrics.py`,
+    `rsi/livereplay.py`) name no hidden fixture material, no
+    `LeanVerifier`, no `lean_argv`, no `subprocess` and no `ctypes`, and
+    use neither `time.monotonic` nor `time.time_ns`: the command line
+    builds the Lean-backed checkers and the scorer and passes them in;
   - every text file (Python, JSON, Markdown, Lean, TOML, YAML, CFF and the
     other text files): UTF-8 without BOM, LF line endings and a final
     newline, no absolute local path, and no build-process note. These
@@ -298,16 +351,35 @@
   both files; that the Lean workflow fetches the installer at a 40-hex
   commit and checks it against a 64-hex SHA-256 before it runs, and holds
   no other `curl` or `wget` command; that Mathlib is pinned by a 40-hex
-  commit and the toolchain by name; and that the test workflow has no Lean
-  step. `tests/test_lean_fixture_check.py` checks that the source of the
-  helper holds no `subprocess`, `os.system`, `os.popen`, `eval`, `exec`,
-  `pickle`, socket, URL client or `shell=True`.
+  commit and the toolchain by name; that the persistent-checker step comes
+  right after the direct compile, reads the report and the toolchain record
+  of the same run (the record outside the uploaded report) and the
+  committed session example; that no step of the Lean workflow can pass
+  after a failing command (no `continue-on-error`, no `|| true`, no
+  `set +e`, and the job's shell stops at the first error); and that the
+  test workflow has no Lean step. `tests/test_lean_fixture_check.py` checks
+  that the source of the helper holds no `subprocess`, `os.system`,
+  `os.popen`, `eval`, `exec`, `pickle`, socket, URL client or `shell=True`,
+  and runs its `session` against a fake checker transport: agreement, a
+  different message line, a persistent reject, a restart, a checker that
+  does not start, and the configuration errors.
+
+  `tests/test_session_checker.py` checks the persistent checkers without
+  Lean, through a scripted transport: the exact second argv, that every
+  `Popen` of `rsi/verifier.py` takes its argv from an argv builder, the
+  token on stdin and never in argv, the refusal of a check file off the
+  allowlist before anything is sent, the refusal of the trap without a
+  request, stray and wrong-id replies, the reply cap, the wall backstop,
+  the CPU cap and the end of a process (each with a restart), the verdict
+  from the repository's judge, and a replay that disagrees.
 
   `tests/test_verifier.py` checks, without starting a process, the
   fixed-menu binding, the lexical filter, the limit values, the environment
   check, the library-path check and the axiom-report binding. One test of
   that file starts Lean, and only when a toolchain record is supplied
-  (`LeanVerifierLiveTests`). For the lexical filter the file renders
+  (`LeanVerifierLiveTests`); the tests of `tests/test_live_local.py` start
+  persistent checkers and two fresh processes only when a toolchain record
+  and a session record are named. For the lexical filter the file renders
   every task's menu steps (single steps, ordered pairs and block form) and
   requires every rendering to pass. It also checks that the filter refuses
   payloads that hide code behind a hash command, a block comment or a
@@ -343,7 +415,11 @@
 Stage `physical_factorial` adds the entry point `python -m rsi physical`
 (`pin`, `run`, `compare`). Its toy backend is standard-library code on a
 fake clock and loads no model. Its torch backend runs a frozen local model,
-for scoring only.
+for scoring only. The frozen scorer of the live layer (`live wtable`,
+`live calibrate`, `live run`) loads its model through the same backend,
+with the same pin and the same checks before loading; unlike a physical
+session, the live commands do not compare the model files with the pin
+again after a run.
 
 - **Core and optional libraries.** The core stays standard-library only
   and imports without the optional libraries; `pyproject.toml` declares
@@ -416,11 +492,15 @@ directories. Keep it out of version control.
 
 - `lean_fixture_check.py check --write-toolchain FILE` writes a record.
   Inside the checkout it accepts only `configs/<name>.local.json`, and
-  `.gitignore` ignores every `configs/*.local.json`.
+  `.gitignore` ignores every `configs/*.local.json`. The Lean workflow
+  writes its record to the runner's temporary directory, which it does not
+  upload.
 - A record can live outside the tree instead: the environment variable
-  `RSI_LEAN_TOOLCHAIN_FILE` names it for `verify --verifier lean` and for
-  the live Lean test. The record names the executable that these two
-  start, so point the variable only at a record you wrote.
+  `RSI_LEAN_TOOLCHAIN_FILE` names it for `verify --verifier lean`, for the
+  live commands `live table`, `live calibrate` and `live run`, for the live
+  Lean test and for the local Lean tests of the live layer. The record
+  names the executable that these start, so point the variable only at a
+  record you wrote.
 - A message about a record never prints its path. An unusable record is
   named by an error type, by the loader's message or by the position of a
   library-path entry.
@@ -432,6 +512,13 @@ directories. Keep it out of version control.
 - The check files (`work/` in the report directory of the helper, and
   `runs/verify/` for `verify`) hold the fixture statement and fixed-menu
   tactic text, and no path.
+- `session_report.json`, which the helper's `session` writes next to
+  `lean_report.json`, holds the toolchain record without paths, the session
+  limits, both sides of every case and the readiness and close facts of the
+  checkers, without paths. The persistent checker's messages are printed to
+  the terminal only, for a case that differs; one line of readiness facts
+  per checker and the end of a checker process's stderr are printed to the
+  terminal only as well.
 
 `.gitignore` also ignores `runs/`, `__pycache__/`, the build outputs
 `build/`, `dist/` and `*.egg-info/`, the virtual environments `.venv/` and
@@ -439,6 +526,124 @@ directories. Keep it out of version control.
 `.vscode/`, and the system files `Thumbs.db`, `desktop.ini` and
 `.DS_Store`. The text checks above skip every path that `.gitignore`
 ignores.
+
+## The persistent checkers and the local session record
+
+Stage `fixed_library_online` adds long-lived Lean processes, the persistent
+checkers. `rsi.verifier.LeanSessionChecker` owns each of them and is the
+only code that starts one. `rsi/live.py` and `rsi/pilot.py` receive their
+checkers from the command line (`rsi/cli.py`) and start no process; the
+helper of the Lean workflow builds its two checkers itself.
+
+- **Start.** The argv is fixed:
+  `lean --run RsiChecker.lean maxHeartbeats=<n> Mathlib RsiLean.Common`.
+  `lean_session_argv` accepts no other script name and only module names
+  made of dotted identifiers. `RsiChecker.lean` is the script
+  `SESSION_CHECKER_SOURCE`, a constant of `rsi/verifier.py` that the code
+  digest covers; it is written into a directory of the checker's own that
+  holds only the script (under the runs root, or under the helper's report
+  directory), which becomes the process's working directory. The
+  environment holds only `LEAN_PATH` (plus `SYSTEMROOT` on Windows). On
+  Windows the process is created suspended, assigned to its job object and
+  resumed only after it has joined; on POSIX it starts in a new session
+  with its rlimits set before Lean runs. A process that is not ready within
+  `start_timeout_ns` is killed, and the checker does not start
+  (`toolchain_missing`).
+- **Protocol** (`rsi-checker/0.2`). The first line on stdin is a JSON object
+  with a per-process token, 16 random bytes from the `secrets` module and
+  never part of argv, and the largest reply in bytes. The process then
+  imports `Init`, `Mathlib` and `RsiLean.Common` once, at trust level 1024
+  (imported declarations are not checked again) and with the initializers
+  of the imported modules enabled, prints a ready line, and answers one
+  JSON request per line: a request id with the text of one check file, or
+  the controls `ping` and `exit`. Every reply carries the protocol name,
+  the token and the request id; a line without the token or with another
+  id is a stray line, counted and ignored. The checker builds every check
+  file itself from the fixture statement and the fixed-menu text of the
+  artifact (`check_file_text`); a caller never passes file text.
+- **What a request can and cannot do.** The header of the text must import
+  exactly the preloaded modules, or nothing; otherwise nothing is
+  elaborated, and the request ends as `infra_error` `lean_error`. The text
+  is elaborated by Lean's own frontend in a new command state built from
+  the imported environment and the base options, so nothing that one
+  request declares or sets is seen by the next. The constants a request
+  adds are replayed into the imported environment through the kernel, and
+  the target's axioms are collected before and after that replay; an
+  accept needs the replay `ok` with equal axioms. State that is global to
+  the process (references held by Lean's runtime, caches of the
+  interpreter) is not reset between requests: a check file that ran code
+  could reach it, and it could use the account's file and network access,
+  as any Lean process can. Only the enumerated check files of the fixed
+  menu reach a checker (the hash allowlist; `not_allowlisted` otherwise),
+  and each of them is a fixed-menu rendering that passes the binding and
+  the lexical filter, so no such text reaches one with these fixtures. A
+  filter of command kinds inside the checker is not implemented; it would
+  be needed for any set of check files that is not an enumerated list of
+  hashes.
+- **Limits of one request**, from the session record:
+  - `request_timeout_ns`, the wall backstop: when no reply arrives in time,
+    the process is killed and restarted, and the request ends as
+    `infra_error` `timeout`;
+  - `request_cpu_ns`: the CPU time the process may spend on one request,
+    read after the reply from job accounting on Windows and from
+    `/proc/<pid>/stat` on Linux; above it, the process is restarted and the
+    request ends as `infra_error` `timeout`. Where neither exists (macOS),
+    the CPU cap is not checked;
+  - `response_bytes`, the largest reply line: the script replaces a longer
+    reply by a short `too_large` reply, and the reader drops any longer
+    line; either way the process is restarted, and the request ends as
+    `infra_error` `output_limit`;
+  - a process that ends is restarted, and the request ends as `infra_error`
+    with the reason its exit status gives (`timeout`, `output_limit` or
+    `memory_limit`, else `lean_error`); a malformed reply is `infra_error`
+    `lean_error`. A running check is never interrupted for a deadline.
+- **Limits of one process.** On POSIX: `RLIMIT_AS` = `address_space_bytes`,
+  `RLIMIT_NPROC` 64, `RLIMIT_FSIZE` 64 MiB and `RLIMIT_CORE` 0, each
+  lowered to the current hard limit when that is lower, and no
+  `RLIMIT_CPU`, which would add up over the life of the process. On
+  Windows: a job object with kill-on-close, one active process
+  (`ActiveProcessLimit` 1) and a per-process memory cap of `memory_bytes`.
+  When these cannot be applied, the checker does not start
+  (`memory_limit`). The checker keeps a bounded tail of stderr; only the
+  helper prints it: for a checker that does not start, for a process that
+  was replaced, and for the processes of a pass that has an `infra_error`
+  case.
+- **Facts it writes.** The readiness and close facts of a checker (time to
+  ready, import time, number of constants, `maxHeartbeats`, the modules,
+  requests, restarts, stray lines, CPU time, peak memory) go to `host.json`
+  of a block or to `session_report.json` of the helper; they hold no path
+  and no process id, and a checker is named by an opaque instance index.
+  Lean's message text stays in memory for the verdict, except in
+  `messages.jsonl` of `live table` under the runs root and on the terminal,
+  where the helper prints it for a case that differs; block records hold
+  only its SHA-256.
+- **The session record.** `RSI_LEAN_SESSION_FILE` names a local JSON object
+  with the six positive integers `request_timeout_ns`, `request_cpu_ns`,
+  `response_bytes`, `memory_bytes`, `address_space_bytes` and
+  `start_timeout_ns`. Keys that start with `_` are comments; any other key,
+  a float, a boolean or a missing key is refused, with a message that names
+  the problem and never the path. `configs/lean_session.example.json`
+  holds example values and no path, and the Lean workflow uses it as it
+  stands. Keep your own records outside the tree or as
+  `configs/<name>.local.json`, which `.gitignore` ignores.
+- **The host census.** Before a block starts Lean, `rsi.verifier.host_census`
+  counts the running processes whose image name is `lean` (with a process
+  snapshot through `ctypes` on Windows, from `/proc/<pid>/comm` on Linux),
+  reads the available physical memory and counts the logical CPUs. It
+  returns counts only, never a name, a path or a process id; the guard uses
+  them to refuse a busy machine. On macOS it reads neither count, and the
+  guard lets the block start.
+- **Where live numbers go.** Every measured or predicted number of the live
+  layer (check and scorer times, CPU times, memory peaks, the pilot tables,
+  the calibration, the prediction, every block) is written under
+  `<runs root>/stage3/`, and a summary goes where `live summarize --out`
+  points. Keep both at `runs/`, which git ignores, or outside the
+  repository: unlike the physical command, `live` refuses no place inside
+  the repository. A live block records
+  no device name: its manifest holds the digest of the model record, and
+  its device-inventory digest covers no device fact, because the live
+  scorer reports none. The messages of `live` hold no path inside the
+  repository.
 
 ## Reporting a problem
 

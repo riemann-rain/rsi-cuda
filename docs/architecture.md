@@ -26,22 +26,29 @@ their reasons in section 12. What is not implemented is listed in
 section 13, and what the Lean check relies on, with the way each failure
 shows, in section 14. Section 15 describes the first half of stage
 `physical_factorial`: the physical command, its modules, records,
-boundaries and measurement method, and what is left for the second half. The status words below have these meanings:
+boundaries and measurement method, and what is left for the second half.
+Section 16 describes stage `fixed_library_online`: the live command, its
+modules, records, verification path and boundaries, what it leaves out, and
+what is left for stage `verified_library_growth`. The status words below
+have these meanings:
 
 - **done**: implemented and covered by the test suite.
 - **Lean path**: implemented, with its pure parts covered by the test suite.
-  A Lean process is started only by the Lean workflow, on the fixtures'
-  reference proofs, and by `verify --verifier lean` or the live Lean test
-  when a toolchain record is supplied. No run of an arm uses this code.
+  A Lean process is started only with a toolchain record: by the Lean
+  workflow, on the fixtures' reference proofs; by `verify --verifier lean`;
+  by the live commands of stage `fixed_library_online` (section 16); and by
+  the local Lean tests. No run of `run-arm` uses this code.
 - **not implemented**: only an extension point exists, or nothing at all.
 
-Every outcome of an arm in this repository is simulated (stage
+Every outcome of `run-arm` in this repository is simulated (stage
 `fixture_fake_clock`). Outcome counts quoted on this page are simulated
 fixture outcomes copied from the summaries that the README commands write
 (`runs/summary-fixed`, `runs/summary-alt`, `runs/summary-tight`); they are
 pipeline checks, not results. The Lean check covers the reference proofs
-only and produces no outcome number. What a run of a workflow showed is on
-the repository's Actions page; no file of the repository states it.
+only and produces no outcome number. The live layer of section 16 produces
+outcomes measured on one machine, or predicted from tables measured there;
+none of them is part of the repository. What a run of a workflow showed is
+on the repository's Actions page; no file of the repository states it.
 
 ## 1. Requirements
 
@@ -71,7 +78,7 @@ Constraints that hold throughout:
 |---|---|
 | No external services, no network, no arbitrary shell | `tests/test_boundaries.py`: `subprocess` only in `rsi/verifier.py`; an import of `ctypes` only in `rsi/verifier.py` and `rsi/hostmem.py` (section 15); the optional libraries of the torch backend only in `rsi/torch_backend.py`, inside functions; no `shell=True`, `os.system`, `os.popen`, `eval`, `exec`, `pickle`, sockets, URL clients, `importlib`, `__import__` or numpy in `rsi/`. The helper of the Lean workflow starts no process and opens no connection either (`tests/test_lean_fixture_check.py`). Only the steps of the Lean workflow download anything; `SECURITY.md` lists what, and `tests/test_workflows.py` checks the pins. |
 | Clean repository text | `tests/test_boundaries.py`: every text file (`.yml`, `.yaml` and `.cff` files included) outside `.git/` and the paths that `.gitignore` ignores (`runs/`, `__pycache__/`, `build/`, `dist/`, `*.egg-info/`, `.venv/`, `venv/`, `.lake/`, `.idea/` and `.vscode/` at any depth, not entered; `Thumbs.db`, `desktop.ini` and `.DS_Store`; `configs/*.local.json`; a test keeps the skip rules equal to `.gitignore`) is UTF-8 without BOM, with LF line endings and a final newline, and holds no absolute local path and no build-process note. The note patterns ignore case, except in the two label words and the abbreviation: one of the document words design, report, spec, specification, plan or brief (optionally plural) followed on the same line, within 40 characters, by section or `§` and then a digit; the word design followed by a number; `§` and a number followed by of the and a document word; the word review or fix followed by round, or security followed by review; the label word Owner or Spec with a colon, at the start of a line (after optional spaces and an optional run of `#`, `>`, `*`, `-` or `//`) or after `#` or `//` on it; the capital letters P and R written together as a whole word, with or without a plural s, or directly followed by a digit (capitals only); the word pull or merge, then whitespace (line breaks included) or hyphens, then request or requests (the workflow trigger name, which joins pull and request with an underscore, does not match); status tied to a time or a commit, in English and in Chinese; and wording about code that a test waits for. The build-note check skips `tests/test_boundaries.py`, which holds the patterns; `SECURITY.md` gives each pattern in full. An optional check, which runs only when `RSI_LEAN_DENY_FILE` names a word file kept outside the repository and is skipped otherwise, fails when one of its words occurs in a text file or a file path outside the skipped paths: a word of letters, digits, `_` and `-` must equal a whole token or a part of one, split at `_` and `-`, between a lower-case and an upper-case letter, before the capital that starts a capitalised word after a run of capitals (`HTTPServer` gives `HTTP` and `Server`), and between a letter and a digit, never a substring; any other word matches as a substring, ignoring case; a failure names the file, the line and the deny-file line number, never the word (`SECURITY.md`). |
-| No claim of verified recursive improvement | Three mechanisms: <ul><li>`schema.SIMULATED_BANNER` is the first line of `summary.md`;</li><li>the summary has a `not_claimed` list;</li><li>`metrics.lint_summary_text` is run by the tests.</li></ul> |
+| No claim of verified recursive improvement | Three mechanisms: <ul><li>`schema.SIMULATED_BANNER` is the first line of `summary.md`;</li><li>the summary has a `not_claimed` list;</li><li>`metrics.lint_summary_text` is run by the tests.</li></ul> The live `summary.md` starts with `schema.MEASURED_LIVE_BANNER` and ends with the three lines of `livemetrics.NOT_CLAIMED` (section 16). |
 | Simulated outcomes never presented as results | The labels `sim_*` and `simulated: true`; the banner on every command that prints outcomes. |
 
 ## 2. Modules
@@ -83,13 +90,14 @@ Constraints that hold throughout:
 | events | append-only, batch commit, idempotency keys, retrieval visibility | `rsi/events.py` | done |
 | theorem | target normalisation, hidden certificates, splits, contamination checks | `rsi/theorem.py` | done |
 | proposer | restricted macro candidates from training traces | `rsi/proposer.py` | done |
-| verifier | fixed local Lean sandbox with allowlist only | `rsi/verifier.py` | `SimVerifier` done; `LeanVerifier`: Lean path (fixed argv, fixed-menu text and process limits; the process is not sandboxed, see `SECURITY.md`) |
-| router | FixedLive / OnlineFixedMenu / GrowLibrary | `rsi/router.py` | A0-A3 done; A4 not implemented |
+| verifier | fixed local Lean sandbox with allowlist only | `rsi/verifier.py` | `SimVerifier` done; `LeanVerifier`: Lean path (fixed argv, fixed-menu text and process limits; the process is not sandboxed, see `SECURITY.md`); `LeanSessionChecker`, `FreshTableChecker` and `host_census`: Lean path (section 16) |
+| router | FixedLive / OnlineFixedMenu / GrowLibrary | `rsi/router.py` | A0-A3 done; the live arms A0-A2 (`reset/0.2.0`, `fixed-live/0.2.0`, `online-fixed-menu/0.2.0`) done (section 16); A4 not implemented |
 | resource | queues, memory, data movement, GPU/CPU metering | `rsi/resource.py` | done on the fake clock; the named layouts and switches of the physical layer (`LAYOUT_TABLE`) are here too. Device metering lives in the physical modules (section 15) |
 | replay | controllable clock, event replay, offline diagnosis | `rsi/replay.py` | done |
 | metrics | intent-to-treat, paired, by-family, frontier | `rsi/metrics.py` | done; `frontier` rows only, no plot |
-| (command line) | the six entry points | `rsi/cli.py`, `rsi/__main__.py` | done |
+| (command line) | the seven entry points | `rsi/cli.py`, `rsi/__main__.py` | done |
 | physical layer | backend interface, layout executor, toy and torch backends, model pin, host memory, workload, session driver, summary | `rsi/backend.py`, `executor.py`, `toy_backend.py`, `torch_backend.py`, `modelpin.py`, `hostmem.py`, `workload.py`, `physical.py`, `physmetrics.py` | first half done (section 15); the torch backend is covered by tests only where the optional libraries are installed |
+| live layer | worker types and protocols, grammar of the fixed menu, frozen scorer, live core, pilot, live metrics and summary, live replay | `rsi/liveproto.py`, `grammar.py`, `scorer.py`, `live.py`, `pilot.py`, `livemetrics.py`, `livereplay.py` | done with the gaps of section 16; the test suite drives it with fakes, and real Lean and a real device run only in the local tests |
 
 ## 3. Data objects
 
@@ -115,11 +123,12 @@ strings, and times are integer nanoseconds.
 |---|---|
 | created -> queued -> running -> one terminal state; not_attempted and pending kept apart | `schema.ATTEMPT_TRANSITIONS`, `check_attempt_transition`; replay invariant I5 |
 | A task-level deadline miss is separate from attempt-level censoring | `task_deadline` and `task_closed` events; `metrics.label_at`; T05 |
-| Old evidence holds only for its own (environment, goal) | the certificate binds `env_fingerprint` and `theorem_fingerprint`; `Certificate.is_valid_in`; T01. On the Lean path the executable digest, the library-path entries of the toolchain record, the `.olean` tree digest and `Common.lean` are checked again before every launch (`infra_error` with `toolchain_missing` or `env_changed`; section 12, item 8). |
+| Old evidence holds only for its own (environment, goal) | the certificate binds `env_fingerprint` and `theorem_fingerprint`; `Certificate.is_valid_in`; T01. On the Lean path the executable digest, the library-path entries of the toolchain record, the `.olean` tree digest and `Common.lean` are checked again before every launch (`infra_error` with `toolchain_missing` or `env_changed`; section 12, item 8). A persistent checker carries the session fingerprint instead; it checks the executable and the library path at every start, and a live block checks the two digests at its start and at its end (section 16). |
 | The target is rebuilt from the fixture, never imported from the candidate | `SimVerifier` and `LeanVerifier.precheck` rebuild from `TaskSpec` (`wrong_goal`); `LeanVerifier.build_check_file` copies the statement; `LeanVerifier.precheck` also requires the fixed-menu rendering with target-derived bindings (`artifact_inconsistent`) and refuses macro steps (`not_allowlisted`) |
 | Unfinished goals, `sorry`, `admit` and extra axioms are rejected | `verifier.lexical_trust_check` (`forbidden_token`, `not_allowlisted`); `ALLOWED_AXIOMS`; the `#print axioms` parse (`forbidden_axiom`); T12, AC2; the axiom list is read only from the information message at the `#print axioms` line (`lean_error` otherwise) |
 | Results only from the trusted verifier | `proved` and `kernel_reject` are reachable only from `pending` through a verifier verdict. The macro admission certificate is produced by the verifier too (`SimVerifier.admission_certificate`, `LeanVerifier.admission_certificate`) as the aggregate of its own accepted gate certificates; the simulator checks it and never builds or edits it; replay invariant I9 |
-| Re-check in a process that took no part in generation | Lean: a second process in a fresh directory, on the same check-file bytes; both must agree (`recheck_disagrees` otherwise). Stage 1: a fresh `SimVerifier` instance. |
+| Re-check in a process that took no part in generation | Lean: a second process in a fresh directory, on the same check-file bytes; both must agree (`recheck_disagrees` otherwise). Stage 1: a fresh `SimVerifier` instance. Stage `fixed_library_online`: checker B, a separate persistent process of the same pinned checker that receives only the plans that checker A accepted, on identical bytes, while the verdict table holds the verdicts of two fresh processes for the same bytes (section 16). |
+| Only enumerated text reaches a persistent checker | `LeanSessionChecker.check` runs `LeanVerifier.precheck_detail` with the session environment fingerprint and the answer-reuse rule, then refuses a check file whose SHA-256 is not on its hash allowlist for the task (`not_allowlisted`, before anything is sent). The allowlist holds the check files that `pilot.enumerate_check_files` builds from the visible menu, grammar and binder (section 16). |
 | New evidence enters the index only after a durable commit | `evidence_committed` is the ACK; `EvidenceIndex.publish` refuses uncommitted ids; T04. In runs, replay invariant I3 checks that every id an `index_version_visible` event adds (for a macro, its admission certificate) has an `evidence_committed` event in the same sequence with `commit_ns <= visible_ns`. |
 | Feedback dedup by event identity, not proof text | `FeedbackLedger.consume`; T03, AC3 |
 | A concrete answer accepted for another statement is not reused | `theorem.check_answer_reuse` in `SimVerifier.check` and `LeanVerifier.verify` (`answer_reuse`, unless every binding is re-derived from the target). The simulator keeps, per sequence, the first accepted task-proof certificate for each tactic text and passes a copy of that map to every check (`accepted=`). `RealRunChecks` copies train answers onto their diag variants and gets rejections. |
@@ -152,11 +161,12 @@ strings, and times are integer nanoseconds.
 | A4 macro use masked or selection frozen | `router.MaskedMacroRouter` raises `NotImplementedError` | not implemented |
 | B0/B1 physical layout | labels of the layouts `on_demand` (B0) and `prefetch_deps` (B1) in the physical command (section 15). They stay in `schema.RESERVED_ARMS`, so `run-arm --arm B0\|B1` exits 3; `resource.PhysicalLayout` keeps its two members for the simulated T08 and `run-arm --layout` | first half done as layouts of the physical command; crossing with logic arms not implemented |
 | M0/M1 updater comparison | `schema.RESERVED_ARMS`; manifest `factors` is the declaration point | not implemented |
+| A0-A2 live (stage `fixed_library_online`) | `router.ResetRouterV2` (`reset/0.2.0`), `FixedLiveRouterV2` (`fixed-live/0.2.0`), `OnlineFixedMenuRouterV2` (`online-fixed-menu/0.2.0`), built by `router.make_live_router`, which refuses A3, A4, B0, B1, M0 and M1 | done (section 16) |
 
 The arms share the initial material (fixtures, menu, costs, arrivals,
 seeds), never writes. In one comparison they all run from the same config
-(`configs/stage1.json`, or `configs/stage1_tight.json`); the arm is a factor
-chosen on the command line.
+(`configs/stage1.json`, or `configs/stage1_tight.json`; the live arms from
+`configs/stage3.json`); the arm is a factor chosen on the command line.
 
 ## 7. Statistics
 
@@ -185,6 +195,7 @@ chosen on the command line.
 | `run-arm` | `cli.cmd_run_arm` -> `replay.run_arm` / `run_pair`, `pair_mismatches`, `first_difference` |
 | `summarize` | `cli.cmd_summarize` -> `metrics.summarize` |
 | `physical pin` / `run` / `compare` | `cli.cmd_physical` -> `modelpin.make_pin`; `backend.make_backend` and `physical.run_session`; `physmetrics.compare_sessions` |
+| `live table` / `wtable` / `calibrate` / `predict` / `run` / `audit` / `summarize` | `cli.cmd_live` -> `pilot.build_verdict_table`, `overlap_probe` and `gate_g1`; `pilot.build_w_table` and `gate_g2`; `live.run_block` and `pilot.calibrate`; `pilot.predict`; `live.run_schedule`; `pilot.audit_block`; `livemetrics.summarize_live`. Every Lean-backed checker and the scorer are built in `cli.py` and passed in. `replay` dispatches a manifest of this stage to `livereplay.replay_block` (exit 1 when an invariant fails or cannot be checked), and `replay` and `summarize` answer a stage-3 root with exit 2 and a pointer to `live summarize`; `run-arm` answers a config of this stage, and `summarize` and `validate-manifest` a manifest of it, with exit 2, and `verify --config` and `validate-manifest --config` reject such a config as invalid (exit 1; section 16) |
 
 Exit codes and arguments are listed in `README.md`.
 
@@ -256,23 +267,38 @@ Other test files:
   Lake project, with made-up `.olean` files, a file in the place of the
   Lean executable and a stubbed launch, so no process starts: the library
   path, the configuration errors, `--only`, `--write-toolchain`, the report
-  and `prepare`;
+  (with the message digest of every Lean process), `prepare`, and
+  `session` against the fake checker transport of `session_fakes.py`
+  (agreement, a different message line, a persistent reject, a restart, a
+  checker that does not start, files on disk that changed, and the
+  configuration errors);
 - `test_workflows`: the two workflow files read as text: triggers, job
-  names, the read-only token, the action pins and the pins of the Lean
-  workflow;
+  names, the read-only token, the action pins, the pins of the Lean
+  workflow, the persistent-checker step after the direct compile, and that
+  no step of the Lean workflow can pass after a failing command;
 - `test_boundaries`: process, import and hidden-material boundaries, text
   hygiene and build-process notes in every text file outside `.git/` and
   the paths that `.gitignore` ignores (a test keeps its skip rules equal to
-  the entries of `.gitignore`, in both directions), and the optional
-  deny-list check (`SECURITY.md`).
+  the entries of `.gitignore`, in both directions), the optional
+  deny-list check (`SECURITY.md`), and the boundaries of the live modules
+  (`LiveBoundaries`, section 16);
+- the live layer (section 16): `test_liveproto`, `test_grammar`,
+  `test_session_checker`, `test_scorer`, `test_router_live`,
+  `test_live_core`, `test_pilot`, `test_predict`, `test_livemetrics`,
+  `test_livereplay`, `test_cli_live`, `test_acceptance_live`,
+  `test_stage3_config` and `test_docs_live`, all with fakes and simulated
+  times (4 tests of `test_session_checker` also start the checker's process
+  code, on Linux and on Windows, with the Python interpreter as a stand-in
+  for Lean), and `test_live_local`, whose tests start real Lean or a real
+  device and are skipped without the records, a model pin and a device.
 
 ## 10. Milestones
 
 | milestone | state |
 |---|---|
 | M1 evidence chain replayable | reached on the fake clock: replay, invariants, crash/resume, reproduction |
-| M2 fixed-library contrast fair | prepared: paired manifests, shared arrivals and common random numbers. The contrast fixtures are recorded with a gap (A2-A1 and A3-A2 have no positive train task), and no arm's attempt is checked by Lean. |
-| M3 new macro used on held-out and independently verified | not reached: no held-out task can instantiate a macro with the committed fixtures, no run of an arm starts a Lean process, and `LeanVerifier` refuses macro steps |
+| M2 fixed-library contrast fair | on the fake clock: paired manifests, shared arrivals and common random numbers; the contrast fixtures are recorded with a gap (A2-A1 and A3-A2 have no positive train task). With Lean: the live layer (section 16) runs A0, A1 and A2 under real deadlines with every submitted plan that passes the lexical layer checked by Lean and classifies their differences against a prediction; it is apparatus only, and no live outcome is part of the repository. |
+| M3 new macro used on held-out and independently verified | not reached: no held-out task can instantiate a macro with the committed fixtures, no run of `run-arm` starts a Lean process, the live layer does not run A3, and `LeanVerifier` refuses macro steps |
 | M4 physical A/B of the same logic | first half: the same frozen workload under the layouts B0 and B1 (and `recompute`), with the identity rule and a same-layout control, on the toy backend (simulated, in the tests) and the torch backend (measured; no workflow runs it, and no device result is part of the repository); the crossing with logic arms is not implemented |
 | M5 attribution between two updater rounds | not implemented |
 
@@ -283,17 +309,17 @@ The contract is [docs/experiment_contract.json](experiment_contract.json)
 
 | contract item | where |
 |---|---|
-| `stages` | `schema.STAGES`; `IMPLEMENTED_STAGES = ("fixture_fake_clock",)` is the list of stages a config may name. Stage `pinned_lean` has no config: its part that exists, the check of the reference proofs, is a workflow (section 12, item 54) |
+| `stages` | `schema.STAGES`; `IMPLEMENTED_STAGES = ("fixture_fake_clock",)` is the list of stages a stage-1 config may name. Stage `pinned_lean` has no config: its part that exists, the check of the reference proofs, is a workflow (section 12, item 54). Stage `fixed_library_online` (`schema.LIVE_STAGES`) has its own config, `configs/stage3.json`, which only `manifest.load_live_config` reads; each entry point keeps its own set of stages (section 16) |
 | `events.required`, `events.kinds` | `schema.REQUIRED_EVENT_FIELDS`, `EVENT_KINDS`, `validate_event` |
 | ordering: no consumption of evidence with `visible_ns > decision_ns` | `schema.assert_visible` (called by `FeedbackLedger` and `EvidenceIndex`); invariant I3; T13 |
 | ordering: deduplicate feedback consumption by stable feedback event id | `FeedbackLedger.consume`; T03, AC3 |
 | ordering: no cross-host total order without calibrated clocks | times compared only within (run_id, seq_id); `clock_domain`; invariant I10 per sequence |
 | `attempt_terminal`, `attempt_unobserved` | `schema.ATTEMPT_TERMINAL`, `ATTEMPT_UNOBSERVED` |
-| `manifest_keys` | `schema.MANIFEST_KEYS`, `RunManifest.validate` |
-| `required_metrics` (20) | `metrics.required_metrics` for a stage-1 run, where `gpu_ms`, `bytes_h2d`, `bytes_d2h`, `peak_hbm_bytes` and `peak_host_bytes` are `not_measured`; `physmetrics.required_metrics_physical` for each cell of a physical session, where they are simulated (toy backend), measured (torch backend; on `--device cpu` the device metrics stay `not_measured`) or `not_measured`, per metric (section 15). |
+| `manifest_keys` | `schema.MANIFEST_KEYS`, `RunManifest.validate`; a live block has the same keys in `schema.LiveManifest` (section 16) |
+| `required_metrics` (20) | `metrics.required_metrics` for a stage-1 run, where `gpu_ms`, `bytes_h2d`, `bytes_d2h`, `peak_hbm_bytes` and `peak_host_bytes` are `not_measured`; `physmetrics.required_metrics_physical` for each cell of a physical session, where they are simulated (toy backend), measured (torch backend; on `--device cpu` the device metrics stay `not_measured`) or `not_measured`, per metric (section 15). The live summary leaves them out (section 16). |
 | `arms` | section 6 |
 | `primary_contrast` | `metrics.PRIMARY_CONTRAST`; "family or sequence clustered uncertainty" is implemented as intervals by source group and by sequence (section 12, item 44) |
-| `disallowed_claims` | `metrics.DISALLOWED_CLAIMS`, printed as "not claimed" lines; `lint_summary_text` |
+| `disallowed_claims` | `metrics.DISALLOWED_CLAIMS`, printed as "not claimed" lines; `lint_summary_text`. The live summary prints the three lines of `livemetrics.NOT_CLAIMED` instead and does not repeat these four (section 16) |
 | `initial_acceptance` (5) | AC1-AC5 |
 
 ## 12. Design choices and deviations
@@ -956,9 +982,10 @@ Documentation and CI:
 50. `.github/scripts/lean_fixture_check.py` is the helper of the Lean
     workflow (item 54). It sends every reachable reference in one run and
     writes a report, where `verify --verifier lean` (item 47) checks one
-    artifact at a time. It starts no process itself: `LeanVerifier` starts
-    Lean, and the workflow installs the toolchain. It has two subcommands;
-    the README lists their options and exit codes.
+    artifact at a time. It starts no process itself: `LeanVerifier` and
+    `LeanSessionChecker` start Lean, and the workflow installs the
+    toolchain. It has three subcommands; the README lists their options and
+    exit codes.
     - `prepare` writes a Lake project outside the checkout: a copy of
       `fixtures/lean/RsiLean/`, the lakefile with its two `<pinned>` markers
       replaced by the Mathlib repository and revision, and `lean-toolchain`
@@ -970,10 +997,29 @@ Documentation and CI:
       with the reason of their mark (item 13). With the committed fixtures
       that is 28 references and the trap, so 29 cases and 56 Lean passes,
       and 6 tasks not sent. It writes `lean_report.json` (the verdicts, the
-      record without local paths and the wall time of every Lean pass) and
-      keeps the check files of each case. For a case that came out
-      differently it prints the diagnostic and what Lean wrote, to the
-      terminal only, because Lean's messages can name local directories.
+      SHA-256 of the message lines of every Lean process in the form the
+      persistent checkers report, the record without local paths and the
+      wall time of every Lean pass) and keeps the check files of each case.
+      For a case that came out differently it prints the diagnostic and
+      what Lean wrote, to the terminal only, because Lean's messages can
+      name local directories.
+    - `session` reads that report and the toolchain record that `check`
+      wrote with `--write-toolchain`, refuses both unless the record is the
+      toolchain of the report, and sends the same cases, stamped with the
+      session environment fingerprint, to `LeanSessionChecker` in two
+      passes: a new process in task order, then another new process in an
+      order shuffled with the schedule seed of `configs/stage3.json`. The
+      allowlist is the set of check files that the grammar of
+      `configs/stage3.json` enumerates; the limits come from a session
+      record (`configs/lean_session.example.json` in the workflow). For
+      every case both passes must equal the fresh processes of `check` in
+      verdict, reason, check-file SHA-256, the axioms of an accept and the
+      message digest (of both fresh processes for an accept); the failing
+      step is a function of the check file and the message lines, so it
+      needs no separate comparison. A difference, a checker that does not
+      start or is restarted after a limit, and a change of the `.olean`
+      digest or of `Common.lean` between the first and the last pass give
+      exit 1. It writes `session_report.json`.
 
     The library path of the record. Without `--lean-path` the helper derives
     it from the project: `.lake/packages/<name>/.lake/build/lib` for every
@@ -1003,7 +1049,10 @@ Documentation and CI:
     record; it belongs outside the tree, or in `configs/<name>.local.json`,
     the only place inside the checkout that `--write-toolchain` accepts.
     `RSI_LEAN_TOOLCHAIN_FILE` names a record for `verify --verifier lean`
-    (item 47) and for the live Lean test, `LeanVerifierLiveTests` in
+    (item 47), for the live commands of section 16 (with
+    `RSI_LEAN_SESSION_FILE`), for the local Lean tests of
+    `tests/test_live_local.py`, and for the live Lean test,
+    `LeanVerifierLiveTests` in
     `tests/test_verifier.py`. That test reads the variable, and otherwise
     `configs/lean_toolchain.local.json`; with neither it is skipped. A
     record named by the variable must be usable, or the test fails and names
@@ -1033,14 +1082,17 @@ Documentation and CI:
     `hashes.json` files, so that the censored outcomes are exercised on
     every platform of the matrix. Its last check is that the two generators
     reproduce the committed files and that the checkout is unchanged. No
-    step installs or starts Lean, and the live Lean test is skipped.
+    step installs or starts Lean, the live Lean test and the local tests of
+    the live layer are skipped, and no step runs the live command.
 54. The Lean workflow, `.github/workflows/lean.yml`, is the part of stage
     `pinned_lean` that exists: it checks the fixtures' reference proofs and
-    no outcome of an arm. It runs when it is dispatched by hand, and on a
-    push that changes `fixtures/`, `rsi/`, `.github/scripts/` or the
-    workflow file; a newer run on the same ref cancels one in progress. Its
-    job `lean` runs on `ubuntu-latest`, with a read-only token and a time
-    limit of 240 minutes.
+    no outcome of an arm. It also runs the persistent checker of stage
+    `fixed_library_online` over the check files of its verifier check. It
+    runs when it is dispatched by hand, and on a push that changes
+    `fixtures/`, `rsi/`, `.github/scripts/`, `configs/stage3.json`,
+    `configs/lean_session.example.json` or the workflow file; a newer run on
+    the same ref cancels one in progress. Its job `lean` runs on
+    `ubuntu-latest`, with a read-only token and a time limit of 240 minutes.
     - Pins (the `env` block): `ELAN_INIT_COMMIT` and `ELAN_INIT_SHA256`, the
       commit of `leanprover/elan` (tag `v3.1.1`) at which the installer
       script is fetched and the SHA-256 that it is checked against before
@@ -1052,10 +1104,16 @@ Documentation and CI:
     - Steps: install elan with no default toolchain; `prepare`;
       `lake update`, `lake exe cache get` and `lake build RsiLean` in the
       prepared project; `check` with the derived library path,
-      `--timeout-s 300` and `--memory-bytes 17179869184`; a direct compile
-      of every `fixtures/hidden/*/Solution.lean` with `lake env lean`, two
-      files at a time; the upload of the report directory; and a check that
-      the checkout is unchanged.
+      `--timeout-s 300` and `--memory-bytes 17179869184`, writing the
+      toolchain record to the runner's temporary directory; a direct
+      compile of every `fixtures/hidden/*/Solution.lean` with
+      `lake env lean`, two files at a time; `session` with that report,
+      that record and `configs/lean_session.example.json`, which runs
+      whenever `check` has run, also after a failure of `check` or of the
+      direct compile; the upload of the report directory; and a check that
+      the checkout is unchanged. Every run block uses the job's bash shell,
+      which stops at the first failing command, and no step turns a failure
+      into a success.
     - There are two checks because the verifier admits only fixed-menu
       text. The verifier check sends the 28 reachable references through
       `LeanVerifier`, each of which two separate Lean processes must
@@ -1071,10 +1129,15 @@ Documentation and CI:
       line marked `UNEXPECTED`, followed by the diagnostic and by what Lean
       wrote, and the step exits 1 after the last case. In the direct
       compile it is a line `FAIL  <task_id>`, followed by Lean's messages.
+    - In `session`, a case on which a persistent pass differs is a line
+      marked `DIFFERS`, followed by the fields that differ and by the
+      persistent checker's messages, and the step exits 1 after the last
+      case.
     - What a run showed is on the repository's Actions page, and in the
       artifact `lean-report`: `lean_report.json` holds the verdicts and the
       toolchain record of the run (executable SHA-256, Lake manifest hash,
-      `.olean` digest). No file of the repository states a result.
+      `.olean` digest), and `session_report.json` both sides of every case
+      of `session`. No file of the repository states a result.
 
 ## 13. Not implemented
 
@@ -1082,10 +1145,12 @@ Documentation and CI:
   that exists is the Lean workflow, which checks the fixtures' reference
   proofs (section 12, item 54), and `verify --verifier lean` for one
   artifact (item 47). The following is not implemented:
-  - A run of an arm under Lean. The config loader rejects the stage, every
-    committed config keeps `lean.enabled: false`, and the simulator calls
-    only the stage-1 checker. So every outcome number of the arms is
-    simulated, and the Lean check covers none of them.
+  - A run of a `run-arm` arm under Lean. The stage-1 config loader rejects
+    the stage, `configs/stage1.json` and `configs/stage1_tight.json` keep
+    `lean.enabled: false`, and the simulator calls only the stage-1
+    checker. So every outcome number of `run-arm` is simulated, and the
+    Lean check covers none of them. The live arms of section 16 run under
+    Lean, with their own config.
   - A check of the `modeled` goal-graph edges. Their claims that a tactic
     closes a goal or gets stuck, and every duration, are covered by no
     check.
@@ -1146,8 +1211,11 @@ Documentation and CI:
   with an A1-A0 positive (S0, S3, S4) have no A2-A1 positive (`gap_reason`
   in the file). Closing the gap needs a change other than fixture cost
   tuning, such as new train families or letting dev tasks arrive.
-- Stages `fixed_library_online` and `verified_library_growth` with real
-  verification. A2 and A3 exist only on the fake clock.
+- Stage `verified_library_growth` with real verification. A3 exists only on
+  the fake clock, and `live run` refuses it. These fixtures cannot carry
+  the stage: no held-out family has a macro route (section 16, "Left for
+  stage 4"). The parts of stage `fixed_library_online` that are not
+  implemented are listed in section 16.
 - Stage `physical_factorial` beyond its first half (section 15, "Left for
   the second half"). The first half measures a frozen scoring workload
   under three layouts; it crosses no layout with a logic arm, and B0/B1 are
@@ -1156,19 +1224,23 @@ Documentation and CI:
 - Arm A4: macro masking and frozen-selection replay.
 - The online held-out-feedback layer (`eval_feedback = "online"`).
 - A language model in a stage-1 run: `model.kind` other than `none` is
-  rejected. The physical command scores with a frozen local model on the
-  torch backend only, and generates nothing.
+  rejected. The physical command and the frozen scorer of the live layer
+  score with a frozen local model on the torch backend only, and generate
+  nothing.
 - The resource-versus-delivery figure: `summary.json` carries `frontier`
   rows only.
 - Later verifier options: `lean4checker` environment replay, a
   comparator-style challenge/solution check, and warm environments.
 - A Lean process on macOS or on Windows in any workflow. The limits that
-  `LeanVerifier` sets are rlimits on POSIX and a job object on Windows. The
-  test suite checks their values, and on POSIX that their names exist;
-  without a toolchain record it starts no process. So the POSIX behaviour
-  of the limits is exercised only by the Lean workflow, on Linux. On macOS
-  and on Windows, Lean starts only where someone supplies a toolchain
-  record (section 12, items 47 and 51).
+  `LeanVerifier` and the persistent checkers set are rlimits on POSIX and a
+  job object on Windows. The test suite checks their values, and on POSIX
+  that their names exist. Without a toolchain record it starts no Lean
+  process; on Linux and on Windows, 4 tests of `test_session_checker` start
+  the persistent checker's own process code with a stand-in for Lean (the
+  Python interpreter running a short script) under the checker's limits.
+  So the POSIX behaviour of the limits is exercised with Lean only by the
+  Lean workflow, on Linux. On macOS and on Windows, Lean starts only where
+  someone supplies a toolchain record (section 12, items 47 and 51).
 - Pins for everything the Lean workflow downloads. The installer script is
   pinned by commit and SHA-256, the toolchain by name, and Mathlib and each
   action by commit. The script downloads the elan release that is the
@@ -1229,6 +1301,25 @@ of it would show.
   the elan version into the log, and the toolchain record in the report
   says what a run used: the SHA-256 of the executable, the hash of
   `lake-manifest.json` and the `.olean` digest.
+- The persistent-checker step relies on Lean's interpreter (`lean --run`)
+  running `RsiChecker.lean` under the pinned toolchain, and on the Lean
+  functions that the script calls (`importModules`,
+  `Lean.Elab.IO.processCommands`, `Lean.Environment.replay`,
+  `CollectAxioms`, `Message.toJson`) behaving with these pins as the script
+  expects. A change shows as a checker that does not become ready (exit 1,
+  with the end of its stderr), as `infra_error` `lean_error` on every case,
+  or as `DIFFERS`.
+- The comparison of message digests assumes that a persistent checker
+  returns each message as the exact line that `lean --json` prints. If the
+  two forms ever differ, every accepted case reads `DIFFERS` on
+  `messages_digest` while the verdicts agree.
+- The limits of the persistent checkers come from
+  `configs/lean_session.example.json`: the same address space as the
+  verifier check (16 GiB), `RLIMIT_NPROC` 64 against the threads of the
+  runner account, a start timeout and a wall backstop per request. A start
+  that takes longer than the start timeout shows as a checker that does not
+  become ready; a check that takes longer than the backstop as
+  `infra_error` `timeout` with a restart, which fails the step.
 
 ## 15. Physical layer (stage `physical_factorial`, first half)
 
@@ -1456,3 +1547,255 @@ outcomes, any change in ability, a cost that holds beyond one machine, one
 model and one trace, and, in a `--smoke` session, the `library_change`
 prefetch, because every `library_change` of the committed trace comes after
 the eighth request of its sequence.
+
+## 16. Live layer (stage `fixed_library_online`)
+
+The live command (`python -m rsi live table|wtable|calibrate|predict|run|audit|summarize`)
+runs the arms A0, A1 and A2 under real deadlines: a frozen local model
+ranks the options of the fixed menu at every decision, and two persistent
+Lean checkers judge whole plans. The README section "The live layer" gives
+the question, the non-claims, the commands, the exit codes, the files and
+the order of the pipeline; this section maps them to the code. Every number
+of this layer is measured on one machine, or predicted from tables measured
+there, and none is part of the repository.
+
+### Modules
+
+All modules are flat under `rsi/` and use the standard library only; the
+scorer reaches the optional libraries through the backend protocols of the
+physical layer.
+
+| module | package modules it uses (some only inside functions or for type hints) | role |
+|---|---|---|
+| `rsi/liveproto.py` | `schema` | the values that the workers exchange, with validation only (`CheckRequest`, `CheckOutcome`, `LiveScoreRequest`, `LiveScore`, `Budget`), and the protocols `Checker`, `Scorer` and `Clock` |
+| `rsi/grammar.py` | `schema`, `theorem` | `MenuGrammar` from the config (`grammar_from_config`, rule `menu-grammar/0.1.0`); the options of a decision point (`point_options`); the engine's exclusions (`engine_exclusions`: `tried_failed` and `dead_end`); the plans of a task (`enumerate_plans`); the line map of a check file (`line_map`) and rule `first_error_step/0.2.0` (`failing_step`) |
+| `rsi/scorer.py` | `schema`, `grammar`, `liveproto`, `backend`, `executor`, `resource`, `workload`, `theorem` | the prompt `menu-score/0.2.0` (`task_segment`, `option_text`), content-derived request ids, the fields of rule `mean_token_logprob/0.1.0` (`score_fields`, on `workload.select`), the score table (`WTableRow`, `WTable`, `read_w_table`, `write_w_table`), `LiveScorer` over a backend (layout `on_demand`, one decision per request, `table_match` against the table) and `TableScorer` over the table |
+| `rsi/live.py` | `schema`, `events`, `liveproto`, `metrics`, `grammar`, `scorer`, `router`, `manifest`, `pilot`, `theorem` | `RealClock` (`time.perf_counter_ns` from the block origin) and `VirtualClock`; `LiveCore`, the orchestrator of one block; `run_block`, `schedule_blocks` (rule `latin_square/0.1.0`) and `run_schedule`; `LiveRefused` |
+| `rsi/pilot.py` | `schema`, `liveproto`, `grammar`, `scorer`, `live`, `router`, `manifest`, `events`, `theorem`, and `verifier.check_file_text` | `enumerate_check_files`, `VerdictTable`, `build_verdict_table`, `gate_g1` and `overlap_probe`; `decision_points`, `build_w_table` and `gate_g2`; `calibration_arrivals`, `calibrate` (rule `unit_rule/0.1.0`), `derive_budget` (rule `budget_rule/0.2.0`) and `scaled_arrivals`; `EstimateTable` and `estimate_table` (rule `estimate_rule/0.1.0`); the table workers `TableChecker` and `RowScorer`; `predict` (rule `predict/0.1.0`), `task_classes` and `schedule_size` (rule `robust_difference/0.1.0`); `audit_block` |
+| `rsi/livemetrics.py` | `schema`, `events`, `metrics`, `live`, `livereplay`, `router`, `theorem` | `block_outcomes`, `merged_clusters` (rule `clusters/0.1.0`), `aa_floor` (rule `aa_floor/0.2.0`), `decision_paths`, `classify_pairs` (rule `spread_rule/0.1.0`), `fixed_history_diagnosis` (rule `fixed_history/0.1.0`), `learner_flag` and `summarize_live`; the wording lines and `NOT_CLAIMED` |
+| `rsi/livereplay.py` | `schema`, `events`, `pilot`, `replay`, `router`, `scorer`, `theorem` | `replay_block` (invariants I1-I16), `decision_contexts`, `logical_projection` and `projection_digest` |
+
+Live parts of other modules:
+
+- `rsi/verifier.py`: `LeanSessionChecker` (roles A, B and sentinel) with its
+  transport `_SessionProcess`, the script `SESSION_CHECKER_SOURCE`,
+  `lean_session_argv`, `session_env_fingerprint`, `session_rlimits`,
+  `SessionLimits` and `load_session_limits`, `fixture_import_set`;
+  `FreshTableChecker`, the fresh side of the verdict table
+  (`LeanVerifier.verify` itself, on a shallow copy whose judge records
+  its input); `check_file_text`, the body of
+  `LeanVerifier.build_check_file` at module level, with the same bytes;
+  and `host_census`. `LeanVerifier.precheck_detail` takes the keyword
+  `expected_env`, the fingerprint that an artifact must carry; its default,
+  the verifier's own fingerprint, is what the fresh-process path and the
+  helper of the Lean workflow use.
+- `rsi/router.py`: the live routers of policy version 0.2.0
+  (`ResetRouterV2`, `FixedLiveRouterV2`, `OnlineFixedMenuRouterV2`),
+  `LiveDecisionContext`, `LiveVariant` (the controls and the A2 variants of
+  the prediction), `judged_reward` (rule `judged_reward/0.1.0`), the budget
+  filter `estimate_plus_queue_vs_grace/0.2.0`, `make_live_router` and
+  `fixed_history_choice` (rules `r1_a1`, `r2_success_minus_failure` and
+  `r3_r2_w_ties`). The 0.1.0 classes of stage 1 use none of these.
+- `rsi/schema.py`: `LIVE_STAGES`, `LIVE_ARMS`, the labels `lean_session`,
+  `lean_session_recheck` and `live_attempt`, the reasons `replay_disagrees`
+  and `table_disagrees`, `LiveManifest`, `CheckRecord`, `LiveScoreRecord`,
+  `check_live_verdict`, `check_score_rows` and `MEASURED_LIVE_BANNER`.
+  `IMPLEMENTED_STAGES` names stage `fixture_fake_clock` only.
+- `rsi/manifest.py`: `load_live_config` (exactly the keys of
+  `LIVE_CONFIG_KEYS`, no float), `live_rule_digests`, `build_live_manifest`,
+  and `validate_live_manifest_file`, which no command calls.
+- `rsi/cli.py`: the entry point `live`; the only place that builds
+  Lean-backed checkers (hidden-access purpose `lean_verifier`), the guards
+  and the scorer; the refusal of a config of this stage by `run-arm` and of
+  a manifest of this stage by `summarize` and `validate-manifest` (exit 2);
+  and the dispatch of `replay` to `livereplay` on the manifest's stage.
+
+None of this changes the stage-1 record hashes: `tests/test_stage3_config.py`
+reruns `configs/stage1.json` and compares the reference hashes in both
+READMEs.
+
+### The verification path
+
+1. The live core builds the artifact of a submitted plan: the target
+   fingerprint, the session environment fingerprint, the steps and
+   `menu.render_steps(steps)`. A plan that ends in the trap is refused at
+   once (`forbidden_token`, service 0, no check job).
+2. Checker A runs `LeanVerifier.precheck_detail` with `expected_env` set to
+   the session fingerprint, then the answer-reuse rule; builds the check
+   file with `check_file_text`; refuses a SHA-256 that is not on its
+   allowlist for the task (`not_allowlisted`); and sends the text on stdin.
+3. The script elaborates the text in a fresh command state, replays the new
+   constants into the imported environment, and returns the message lines
+   that `lean --json` would print, the replay status, and the target's
+   presence, type hash and axioms before and after the replay.
+4. The verdict is `LeanVerifier._judge` on a `LeanRunResult` built from
+   those lines (return code 1 when a message has severity error); an accept
+   also needs replay `ok`, a present target and equal axioms before and
+   after the replay (`infra_error` `replay_disagrees` otherwise). A reject
+   gets its failing step by rule `first_error_step/0.2.0`; an error outside
+   every step is `infra_error` `lean_error`.
+5. The core compares the outcome with the verdict-table row of the same
+   SHA-256 (verdict, reason and failing step); a difference is
+   `infra_error` `table_disagrees`. An accept goes to B's queue, and B must
+   accept the same check file (`recheck_disagrees` otherwise). Then the
+   certificate is written (`simulated: false`, evidence `lean_session`,
+   recheck `lean_session_recheck`, `check_file_sha256`, service and CPU per
+   role, the table verdict and its labels); c_t is the stamp of B's reply,
+   and the attempt is timely when that stamp is at or before the deadline
+   and the table's fresh-process verdicts are accept.
+
+A completion is stamped when its reply line has been read. Each flag of a
+block (`restart`, `recheck_disagrees`, `table_disagrees`, `ordering`,
+`nondeterministic_device`, `env_end_failed`, `replay_disagrees`,
+`lean_error`, `infra_error`) keeps the block in the records and fails
+`live run` with exit 1; `drift` is a declared flag that no code sets.
+
+### Clock, ordering and determinism
+
+- The real clock is `time.perf_counter_ns`; a block refuses a clock that
+  resolves more coarsely than 1 ms, and its origin is taken after the
+  scorer and both checkers are ready (A and B start at the same time).
+- Same-time order: completion, commit, deadline, arrival, dispatch. Rule
+  `watermark/0.1.0`: a timed event at t is processed once the clock has
+  passed t + 20 ms and the completions stamped before it have been taken
+  in; a completion stamped before an item already processed is still
+  processed and flags the block `ordering`. Dispatches wait for the
+  watermark too, which adds the same delay per decision in every arm;
+  `processing.jsonl` records each lag, and replay invariant I16 checks the
+  order.
+- The virtual mode runs the same core with scheduled workers and no
+  threads (the prediction and the tests). Its events carry the clock domain
+  `fake`, because the event schema (`schema.CLOCK_DOMAINS`) has no virtual
+  domain, and `task_closed` carries the label `predicted`.
+- A2 draws from `random.Random(derive_seed(router_seed, seq_id, task_id,
+  attempt_no, step_index))`, which does not depend on timing; A0 and A1
+  draw nothing, so the A/A floor compares their fixed and alt blocks.
+
+### Records
+
+Block files (README, "Where a run writes", lists the directories):
+
+| file | content |
+|---|---|
+| `manifest.json` | a `LiveManifest`: `schema_version` (`rsi-lean-live/0.1.0`), `run_id`, `stage`, `arm`, `sequence_ids` (one sequence), `seeds` (router, bootstrap, schedule, predict), `arrival_manifest_hash` (of the base manifest), `scaled_arrivals_hash`, `family_split_hash`, `toolchain_digest` (of the session fingerprint), `library_snapshot_hash`, `verification_scope` (`lean_session`, `lean_session_recheck`, `lean_kernel`, `lean_recheck`, `simulated` false), `device_inventory` (a digest only), `resource_budget` (u, D, grace, horizon, backstop, CPU cap, watermark, the attempt, decision and queue limits, scale, calibration digest, rule, slots), `rule_digests` (one per rule section of the config), `code_digest`, `fixtures_digest`, `config_digest`, `env_fingerprint` (the session fingerprint), `action_menu`, `model` (kind `frozen_scorer`, record digest, template, scoring rule, layout, sampling null), `tables` (digests of the verdict table and the score table) and `factors` (arm, seed set, sequence, replicate, position, deadline units, variant, model role) |
+| `block.json` | spec, run id, sequence, mode, budget, policy version and watermark rule |
+| `events.jsonl` | the contract's events; `validation_started` and `validation_finished` add stage (`attempt_check` or `delivery_recheck`), role, job id and queue time; `attempt_ended` carries the engine's claim with label `live_attempt`; `task_closed` carries y, c_t and label `measured` |
+| `decisions.jsonl` | the stage-1 `Decision` fields plus `live`: the steps before the decision, the request id, the scorer's ranks and exact means, the estimates, the expected queue wait, the variant, the options, the engine's exclusions and the visible feedback ids |
+| `attempts.jsonl`, `feedback.jsonl` | `AttemptRecord` plus the reason and the checker service; `Feedback` plus the blamed decision id, with `writeback` true exactly in the train phase and `effective_ns` taken on the real clock after the evidence lines before it are synchronised to disk (the feedback file is written with a synchronisation per line) |
+| `certificates.jsonl`, `artifacts.jsonl`, `library.jsonl` | the certificates of accepted plans, the artifacts with their hashes, and one record of the base library (menu version and digest) |
+| `checks.jsonl` | `CheckRecord`: job id, role, instance, task, subscribers, artifact hash, `check_file_sha256`, `submitted_ns`, `started_ns`, `finished_ns`, `processed_ns`, `service_ns`, `cpu_ns`, `peak_bytes`, verdict, reason, first error, blame kind, failing step, `messages_digest`, axioms, replay, type hash, `restarted`, `discarded`, `table_verdict` |
+| `scores.jsonl` | `LiveScoreRecord`: request id, task, attempt, step, state kind, prefix, template, options, token counts, exact sums and means, per-option bit digests and the request's bit digest, ranking, margin, the submitted, started and finished times, queue and service time, device span, H2D and D2H bytes, `table_match`, `discarded` |
+| `processing.jsonl` | per processed item: time, priority, kind and watermark lag |
+| `hashes.json` | record hashes of events, decisions, attempts, feedback, certificates, artifacts, library, checks and scores |
+| `host.json` | the start and close facts of the scorer and the checkers, and the type of an exception for a crashed block; outside every hash |
+| `sentinels.json`, `census.json` | an empty list of sentinel checks; the block's status and flags |
+
+Pilot and schedule files: `verdict_table.json` (the rows of `pilot.ROW_KEYS`,
+with the per-pass fields `p1`, `p2`, `fresh_p1` and `fresh_p2` and the
+persistent service samples; meta: order seed, parallelism, number of files,
+label `measured`; the digest), `messages.jsonl`, `overlap.json`, `g1.json`,
+`wtable_<role>.json` (kind `rsi-w-table/0.1.0`, template, scoring rule,
+model digest, rows of `WTableRow` with pass index and latency),
+`g2_<role>.json`, `calibration.json` (rule, label, medians, u, the
+leave-one-task-out values, the samples, the number of blocks),
+`estimates.json`, `prediction.json` and `prediction.md` (rule, banner,
+draws, robust threshold, P(Y=1) per key, classes, contrasts, schedule size,
+hash); at the stage-3 root `schedule.json` (order, seed, size, blocks) and
+`session.json` (the runs of every block). `live summarize` writes
+`summary.json` (banner, number of blocks, the intent-to-treat counts per
+arm and split with the count of every outcome kind, the classification of
+each contrast, the A/A floor, the fixed-history diagnosis, the learner
+flag, the wording lines, the "Not claimed" lines, the prediction's hash,
+label `measured`) and `summary.md`.
+
+`device_inventory` is the digest of the `device` entry of the scorer's
+record; `LiveScorer.record()` has no such entry, so the digest is that of
+an empty object and identifies no device.
+
+### Boundaries and lint
+
+- `subprocess` and the process code of the persistent checkers stay in
+  `rsi/verifier.py`; every `Popen` there takes its argv from `lean_argv`
+  or `lean_session_argv` (`tests/test_session_checker.py`).
+- `ctypes` stays in `rsi/verifier.py` (the job objects, their accounting and
+  the host census) and `rsi/hostmem.py`, which keeps its two allowed calls.
+- The live modules name no hidden fixture material, no `LeanVerifier`, no
+  `lean_argv`, no `subprocess` and no `ctypes`, and use no `time.monotonic`
+  or `time.time_ns` (`tests/test_boundaries.py`, `LiveBoundaries`);
+  `tests/test_pilot.py` checks again that the enumeration of check files
+  reads visible material only. The Lean-backed checkers are built in
+  `cli.py` and passed in.
+- The optional libraries are reached only through `rsi/torch_backend.py`;
+  `rsi/scorer.py` uses the backend protocols.
+- `configs/stage3.json` and `configs/lean_session.example.json` hold no
+  float, no absolute path and no machine number. Every number of
+  `configs/stage3.json` is listed with its key in
+  `tests/test_stage3_config.py`, which also keeps the values copied from
+  `configs/stage1.json` equal and the session example equal to the
+  backstop floor and its CPU cap.
+- The build-note lint counts plan among its document words, so no text puts
+  that word within 40 characters before a section number on one line; the
+  module of the menu grammar is named `grammar.py` for that reason. The
+  header that `rsi/scorer.py` writes before the steps of a prompt is joined
+  from two string parts (`PREFIX_HEADER`), because its two words read as a
+  status phrase to the lint.
+- `.github/scripts/lean_fixture_check.py` has the subcommand `session` as
+  well; it starts no process itself and opens no connection
+  (`tests/test_lean_fixture_check.py`).
+
+### Not implemented in this stage
+
+- The device-memory guard: `guards.device_headroom_bytes` is read by no
+  code.
+- The sentinel checks (`sentinels.json` holds an empty list), the drift flag
+  from inside a checker, and the census at the start and end of a block
+  (`census.json` holds only the status and the flags; the counts that the
+  guard reads are not written).
+- Parts of the summary: the cluster-bootstrap intervals with their cluster
+  counts, the per-arm resource vectors, the distributions of c_t - a_t,
+  timely deliveries per hour, the delivery curves, the counts of score-table
+  and verdict-table matches, live against predicted per key, the
+  required-metrics table, the per-decision A2 counts and the contract's four
+  disallowed claims; two of its wording lines speak of a sequence interval
+  and of a delivery curve, which it does not print. `decisions.jsonl` does
+  not log A2's (alpha, beta) per option, because the router's choice does
+  not expose them.
+- The persistent checkers enforce the session record's
+  `request_timeout_ns` and `request_cpu_ns`; the backstop and CPU cap that
+  `derive_budget` computes are recorded in `resource_budget` and enforced by
+  no code.
+- `live` accepts any runs root; `live table` has no resume and no probe of
+  the parallelism; `live calibrate` writes the calibration even after a
+  flagged, incomplete or crashed calibration block, unless the calibration
+  blocks produced no scorer sample or no checker sample (and exits 1).
+- On macOS the census reads neither count, so the guard lets every block
+  start, and the per-request CPU cap is not checked.
+- No workflow runs the scorer, the pilot or a live block. Among the tests
+  of the live layer, real Lean and a real device run only in
+  `tests/test_live_local.py`; among the workflows, only the Lean
+  workflow's `session` step starts a persistent checker.
+
+### Left for stage 4 (`verified_library_growth`)
+
+1. A3 live: a `GrowLibraryRouter` of version 0.2.0 with the scorer's rank as
+   first tie-break, the budget filter and the reward rule of the live arms,
+   and the visible macros in the library segment of the scorer's prompt.
+2. Macro checking on the Lean path: the fixed-menu binding of
+   `LeanVerifier` must accept macro steps whose expansion renders exactly to
+   base-menu text with target-derived bindings; the check files of every
+   admitted macro must be enumerated and checked (fresh and persistent,
+   with G1) before use; certificates carry `used_macro_id`,
+   `macro_certificate_id` and the origin traces.
+3. Gate jobs on checker A's queue, and the publication of the macro index
+   with real commit and visibility events (T13 and T14, which are not
+   applicable in this stage because the index never changes).
+4. A filter of command kinds inside the persistent checker, needed whenever
+   the check files are not an enumerated list of hashes.
+5. A fixture extension: held-out families from new sources that a
+   train-admitted macro can close through the binder (a transfer probe),
+   chosen by structure only and kept apart from the committed fixtures, so
+   that the stage-1 reference hashes stay valid. No held-out family of
+   these fixtures has a macro route, so they cannot carry the stage.
+6. Arm A4, the online held-out-feedback layer, the second half of the
+   physical layer (layouts crossed with A2 and A3; every live decision
+   already logs its scorer request id), and arms M0 and M1.

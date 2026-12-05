@@ -1,0 +1,8 @@
+{
+  "request_timeout_ns": 60000000000,
+  "request_cpu_ns": 240000000000,
+  "response_bytes": 1048576,
+  "memory_bytes": 8589934592,
+  "address_space_bytes": 17179869184,
+  "start_timeout_ns": 180000000000
+}

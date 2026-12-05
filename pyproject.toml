@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "rsi-lean"
 version = "0.1.0"
-description = "Offline experiment harness over Lean 4 fixture tasks: stage fixture_fake_clock (all outcomes simulated) and a physical layer that runs one frozen scoring workload under several execution layouts (toy backend simulated; torch backend measured, physical cost only)."
+description = "Offline experiment harness over Lean 4 fixture tasks: stage fixture_fake_clock (all outcomes simulated), a physical layer that runs one frozen scoring workload under several execution layouts (toy backend simulated; torch backend measured, physical cost only), and a live layer that runs fixed-menu arms with a frozen scorer and persistent Lean checkers under real deadlines (measured on one machine)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

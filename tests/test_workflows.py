@@ -1,8 +1,10 @@
 """Checks on the two workflow files, read as text (the standard library has
 no YAML parser): the triggers, the job names, the action pins, and the pins
 of the Lean workflow (elan installer by commit and SHA-256, toolchain name,
-Mathlib by commit), and the toy-backend steps of the physical command in the
-test workflow, which installs nothing.
+Mathlib by commit), the persistent-checker step of the Lean workflow (after
+the direct compile, on the cases and the toolchain record of the verifier
+check, with no way to pass after an error), and the toy-backend steps of the
+physical command in the test workflow, which installs nothing.
 
 These tests read files only. What a workflow does on a runner is on the
 repository's Actions page, not here.
@@ -12,13 +14,19 @@ import re
 import unittest
 from pathlib import Path
 
+from rsi import verifier as V
+
 REPO = Path(__file__).resolve().parents[1]
 WORKFLOWS = REPO / ".github" / "workflows"
 HELPER = REPO / ".github" / "scripts" / "lean_fixture_check.py"
 USES = re.compile(r"\s*(?:-\s+)?uses:\s+([A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-/]+)@([0-9a-f]{40})"
                   r"\s{2}#\s(v\d+\.\d+\.\d+)")
 ELAN_URL = "https://raw.githubusercontent.com/leanprover/elan/${ELAN_INIT_COMMIT}/elan-init.sh"
-LEAN_PATHS = ('"fixtures/**"', '"rsi/**"', '".github/scripts/**"', '".github/workflows/lean.yml"')
+LEAN_PATHS = ('"fixtures/**"', '"rsi/**"', '".github/scripts/**"', '"configs/stage3.json"',
+              '"configs/lean_session.example.json"', '".github/workflows/lean.yml"')
+RECORD = '"$RUNNER_TEMP/lean-toolchain.json"'
+SESSION_IF = ("if: ${{ !cancelled() && (steps.check.conclusion == 'success' || "
+              "steps.check.conclusion == 'failure') }}")
 
 
 def workflow(name):
@@ -140,9 +148,42 @@ class WorkflowFileTests(unittest.TestCase):
             ln for ln in self.lean.split("\n")
             if "lean_fixture_check.py" in ln or ln.strip().startswith("--"))))
         self.assertEqual(used, {"--out", "--toolchain", "--mathlib-rev", "--project", "--lean",
-                                "--report", "--timeout-s", "--memory-bytes"})
+                                "--report", "--timeout-s", "--memory-bytes", "--write-toolchain",
+                                "--toolchain-record", "--session-record"})
         for option in used:
             self.assertIn(f'"{option}"', src, option)
+
+    def test_session_step_follows_the_direct_compile_on_the_same_run(self):
+        steps = re.split(r"\n      - ", self.lean.split("    steps:\n", 1)[1])[1:]
+        names = [s.split("\n")[0] for s in steps]
+        session = next(s for s in steps if "$PY .github/scripts/lean_fixture_check.py session" in s)
+        check = next(s for s in steps if "$PY .github/scripts/lean_fixture_check.py check" in s)
+        k = steps.index(session)
+        self.assertIn("lake env lean", steps[k - 1])                     # the direct compile
+        self.assertTrue(names[k + 1].startswith("name: Upload the Lean report"), names[k + 1])
+        self.assertLess(steps.index(check), k)
+        # the verifier check writes the record outside the checkout and outside the report
+        self.assertIn(f"--write-toolchain {RECORD}", check)
+        self.assertNotIn("lean-report", RECORD)
+        self.assertIn("path: ${{ runner.temp }}/lean-report/\n", self.lean)
+        # the session step reads that record, the report of the same run and the
+        # committed session example, which the loader accepts
+        self.assertIn("lean_fixture_check.py session \\\n", session)
+        self.assertIn('--report "$RUNNER_TEMP/lean-report"', session)
+        self.assertIn(f"--toolchain-record {RECORD}", session)
+        self.assertIn("--session-record configs/lean_session.example.json\n", session)
+        V.load_session_limits(REPO / "configs" / "lean_session.example.json")
+        self.assertIn("id: check\n", check)
+        self.assertEqual([ln.strip() for ln in session.split("\n") if ln.strip().startswith("if:")],
+                         [SESSION_IF])
+
+    def test_no_step_of_the_lean_workflow_can_pass_after_an_error(self):
+        # every run block uses the job's bash shell, which stops at the first
+        # failing command; nothing turns a failure into a success
+        self.assertIn("    defaults:\n      run:\n        shell: bash\n", self.lean)
+        for word in ("continue-on-error", "|| true", "|| :", "set +e", "exit 0"):
+            self.assertNotIn(word, self.lean, word)
+        self.assertNotIn("shell:", self.lean.split("    steps:\n", 1)[1])
 
     def test_physical_steps_are_present(self):
         self.assertEqual(job_names(self.tests), ["tests"])          # no new job

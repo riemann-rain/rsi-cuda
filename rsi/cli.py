@@ -1,5 +1,5 @@
-"""Command-line entry points: validate-manifest, verify, replay, run-arm, summarize, physical.
-See docs/architecture.md, section 8.
+"""Command-line entry points: validate-manifest, verify, replay, run-arm, summarize,
+physical and live. See docs/architecture.md, section 8.
 
 Usage (from the repository root):
   python -m rsi validate-manifest runs/<run_id>/manifest.json
@@ -16,11 +16,23 @@ Usage (from the repository root):
                              [--device cuda|cpu] [--model-config FILE] [--session N]
                              [--runs-root runs] [--layouts NAME,NAME] [--smoke]
   python -m rsi physical compare SESSION_DIR [SESSION_DIR ...] [--out DIR] [--config FILE]
+  python -m rsi live table [--config FILE] [--runs-root DIR] [--parallel N]
+  python -m rsi live wtable [--config FILE] [--runs-root DIR] [--model-config FILE]
+                            [--device cuda|cpu] [--role primary|secondary]
+  python -m rsi live calibrate [--config FILE] [--runs-root DIR] [--model-config FILE]
+                               [--device cuda|cpu]
+  python -m rsi live predict [--config FILE] [--runs-root DIR] [--draws N]
+  python -m rsi live run [--config FILE] [--runs-root DIR] [--model-config FILE]
+                         [--device cuda|cpu] [--continue] [--max-blocks N] [--smoke]
+                         [--arms A0,A1,A2]
+  python -m rsi live audit BLOCK_DIR
+  python -m rsi live summarize STAGE3_ROOT --out DIR
 
 Exit codes: 0 ok; 1 check failed (invalid manifest, rejected artifact,
 invariant violation, hash mismatch between repeats); 2 usage error;
 3 not implemented / reserved arm or stage / Lean toolchain missing.
-Nothing here starts a subprocess except through verifier.LeanVerifier.
+Nothing here starts a subprocess except through verifier.LeanVerifier and
+verifier.LeanSessionChecker.
 Every outcome printed in stage fixture_fake_clock is simulated.
 
 verify --verifier lean (stage pinned_lean) starts Lean only with a pinned
@@ -42,6 +54,23 @@ measured. ``physical pin`` exits 1 for a refused model directory.
 session without identical records. The other entry points answer a manifest
 of that stage with a pointer to ``physical compare`` (exit 2). This module
 times nothing for the physical command.
+
+The seventh entry point, ``live`` (stage fixed_library_online): ``live
+table`` and ``live wtable`` build the pilot tables, ``live calibrate`` the
+calibration, ``live predict`` the prediction on a virtual clock, ``live run``
+the live blocks; ``live audit`` checks a block against the verdict table and
+``live summarize`` summarizes a complete schedule. ``live table``, ``live
+calibrate`` and ``live run`` start the persistent checkers of
+verifier.LeanSessionChecker, and ``live table`` also the fresh-process
+verifier. They exit 3 when the toolchain record, the session record, the
+scorer or a guard is unavailable, and then start nothing. run-arm answers a
+config of that stage, and summarize and validate-manifest a manifest of it,
+with a pointer to ``live`` (exit 2); verify --config and validate-manifest
+--config reject such a config as invalid (exit 1). replay dispatches a block
+of that stage to livereplay and exits 1 when an invariant fails or cannot be
+checked; a block without a manifest (a calibration block or a crashed block)
+and a stage-3 root are usage errors (exit 2), the root with a pointer to
+``live summarize``.
 """
 
 from __future__ import annotations
@@ -127,9 +156,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.description = (
         "rsi-lean entry points: validate-manifest, verify, replay, run-arm and summarize "
         "(stage fixture_fake_clock: all outcomes simulated; verify --verifier lean checks "
-        "one artifact with a pinned Lean toolchain), and physical (stage "
+        "one artifact with a pinned Lean toolchain), physical (stage "
         "physical_factorial: one scoring workload under several layouts; numbers simulated "
-        "on the toy backend, measured on the torch backend).")
+        "on the toy backend, measured on the torch backend), and live (stage "
+        "fixed_library_online: pilot tables, calibration, prediction, live blocks, audit and "
+        "summary; numbers measured on one machine or predicted from measured tables; replay "
+        "also replays a live block).")
     p.add_argument("--repo-root", default=".", help="repository root (default: current directory)")
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -152,7 +184,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="snapshot time in ns (default: end of the sequence)")
     f.set_defaults(func=cmd_verify)
 
-    r = sub.add_parser("replay", help="rebuild from logs, invariants I1-I12, hash check")
+    r = sub.add_parser("replay", help="rebuild from logs, invariants I1-I12 (I1-I16 for a live "
+                                      "block), hash check")
     r.add_argument("run_dir")
     r.set_defaults(func=cmd_replay)
 
@@ -198,6 +231,33 @@ def build_parser() -> argparse.ArgumentParser:
     cmp_.add_argument("--out", default=None)
     cmp_.add_argument("--config", default=None, help="config file (default: found by digest)")
     ph.set_defaults(func=cmd_physical)
+    lv = sub.add_parser("live", help="stage fixed_library_online: pilot tables, calibration, "
+                                     "prediction, live blocks, audit, summary")
+    lact = lv.add_subparsers(dest="action", required=True)
+    for name in ("table", "wtable", "calibrate", "predict", "run"):
+        q = lact.add_parser(name)
+        q.add_argument("--config", default="configs/stage3.json")
+        q.add_argument("--runs-root", default="runs")
+        if name == "table":
+            q.add_argument("--parallel", type=int, default=3)
+        if name in ("wtable", "calibrate", "run"):
+            q.add_argument("--model-config", default="configs/model.local.json")
+            q.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
+        if name == "wtable":
+            q.add_argument("--role", choices=("primary", "secondary"), default="primary")
+        if name == "predict":
+            q.add_argument("--draws", type=int, default=None)
+        if name == "run":
+            q.add_argument("--continue", dest="cont", action="store_true")
+            q.add_argument("--max-blocks", type=int, default=None)
+            q.add_argument("--smoke", action="store_true")
+            q.add_argument("--arms", default="A0,A1,A2")
+    au = lact.add_parser("audit")
+    au.add_argument("block_dir")
+    su = lact.add_parser("summarize")
+    su.add_argument("stage3_root")
+    su.add_argument("--out", required=True)
+    lv.set_defaults(func=cmd_live)
     return p
 
 
@@ -215,6 +275,15 @@ def _physical_guard(manifest: Path, root: Path) -> None:
                          "use `python -m rsi physical compare <session directory>`")
 
 
+def _stage3_root_guard(path: Path, root: Path, hint: str) -> None:
+    """A stage-3 root (a directory with ``pilot/`` and no manifest) is not a
+    run directory: a usage error that ends with ``hint`` (exit 2). It holds
+    a session.json, so it is asked about before _physical_guard."""
+    if (path / "pilot").is_dir() and not (path / "manifest.json").is_file():
+        raise UsageError(f"{_rel(path, root)} is a root of stage {S.LIVE_STAGES[0]}, not a "
+                         f"run directory; {hint}")
+
+
 # ---------------------------------------------------------------- validate-manifest
 def cmd_validate_manifest(args: argparse.Namespace) -> int:
     from . import manifest as M
@@ -223,6 +292,7 @@ def cmd_validate_manifest(args: argparse.Namespace) -> int:
     if not path.is_file():
         raise UsageError(f"no manifest at {_rel(path, root)}")
     _physical_guard(path, root)
+    _live_guard(path, root, "audit <block directory>")
     cfg = _under(root, args.config) if args.config else None
     problems = M.validate_manifest_file(path, repo_root=root, config_path=cfg)
     for prob in problems:
@@ -374,8 +444,23 @@ def cmd_replay(args: argparse.Namespace) -> int:
     from . import replay as R
     root = _repo_root(args)
     run_dir = _under(root, args.run_dir)
+    if _stage_of(run_dir / "manifest.json") in S.LIVE_STAGES:
+        from . import livereplay as LR
+        violations, report = LR.replay_block(run_dir, repo_root=root)
+        _out(json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False))
+        # an invariant that could not be checked (missing input) fails the replay
+        ok = not violations and bool(report.get("ok"))
+        missing = list(report.get("not_checked") or [])
+        note = f"; not checked: {', '.join(missing)}" if missing else ""
+        _out(f"replay {_rel(run_dir, root)}: {'ok' if ok else 'FAILED'} (live block{note})")
+        return EXIT_OK if ok else EXIT_CHECK_FAILED
+    _stage3_root_guard(run_dir, root, "replay takes one block directory under blocks/, and "
+                       "`python -m rsi live summarize <stage3 root> --out <dir>` the root")
     _physical_guard(run_dir / "manifest.json", root)
     if not (run_dir / "manifest.json").is_file():
+        if (run_dir / "block.json").is_file():
+            raise UsageError(f"{_rel(run_dir, root)} is a live block without a manifest (a "
+                             "calibration block or a crashed block); replay needs the manifest")
         raise UsageError(f"{_rel(run_dir, root)} is not a run directory")
     report = R.replay_log(run_dir, repo_root=root)
     _out(json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False))
@@ -408,6 +493,7 @@ def cmd_run_arm(args: argparse.Namespace) -> int:
     crash = R.CrashPoint.parse(args.crash_after) if args.crash_after else None
     layout = PhysicalLayout(args.layout)
     cfg = _under(root, args.config)
+    _live_guard(cfg, root, "run")
     runs_root = _under(root, args.runs_root)
     failed = False
     _out(S.SIMULATED_BANNER)
@@ -447,7 +533,10 @@ def cmd_summarize(args: argparse.Namespace) -> int:
     root = _repo_root(args)
     dirs = [_under(root, d) for d in args.run_dirs]
     for d in dirs:
+        _stage3_root_guard(d, root, "use `python -m rsi live summarize <stage3 root> --out "
+                           "<dir>`")
         _physical_guard(d / "manifest.json", root)
+        _live_guard(d / "manifest.json", root, "summarize <stage3 root> --out <dir>")
         if not (d / "manifest.json").is_file():
             raise UsageError(f"{_rel(d, root)} is not a run directory")
     out = _under(root, args.out)
@@ -600,6 +689,318 @@ def cmd_physical(args: argparse.Namespace) -> int:
     if args.action == "run":
         return _physical_run(args, root)
     return _physical_compare(args, root)
+
+
+# ---------------------------------------------------------------- live (stage fixed_library_online)
+LIVE_REFUSED_ARMS = ("A3", "A4", "B0", "B1", "M0", "M1")
+
+
+class _Unavailable(Exception):
+    """Lean, the session record, the scorer or the guards are not available
+    (exit 3; nothing was started)."""
+
+
+def _stage_of(path: Path) -> Optional[str]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data.get("stage") if isinstance(data, dict) else None
+
+
+def _live_guard(path: Path, root: Path, command: str) -> None:
+    """A config or manifest of stage fixed_library_online is answered by
+    ``rsi live``: a usage error that says so (exit 2)."""
+    if _stage_of(path) in S.LIVE_STAGES:
+        raise UsageError(f"{_rel(path, root)} belongs to stage {S.LIVE_STAGES[0]}; "
+                         f"use `python -m rsi live {command}`")
+
+
+def _live_lean(config: Dict[str, Any], root: Path, work: Path):
+    """(verifier module, LeanVerifier, session limits, store); every
+    Lean-backed checker of stage 3 is built here."""
+    from . import verifier as V
+    from .theorem import FixtureStore
+    tc = os.environ.get(V.TOOLCHAIN_FILE_ENV, "")
+    ss = os.environ.get(V.SESSION_FILE_ENV, "")
+    if not tc or not ss:
+        raise _Unavailable(f"toolchain_missing (set {V.TOOLCHAIN_FILE_ENV} and "
+                           f"{V.SESSION_FILE_ENV})")
+    try:
+        toolchain, limits = V.load_toolchain(Path(tc))
+        slimits = V.load_session_limits(Path(ss))
+    except (V.VerificationError, OSError, ValueError, KeyError, TypeError) as exc:
+        raise _Unavailable(f"toolchain_missing ({type(exc).__name__})") from None
+    if not V.lean_available(toolchain):
+        raise _Unavailable("toolchain_missing")
+    store = FixtureStore(root / config["fixtures_root"])
+    work.mkdir(parents=True, exist_ok=True)
+    lv = V.LeanVerifier(toolchain, limits, store, store.grant_hidden("lean_verifier"), work)
+    return V, lv, slimits, store
+
+
+def _live_guards(config: Dict[str, Any]):
+    from . import verifier as V
+    g = config["guards"]
+
+    def check() -> Optional[str]:
+        census = V.host_census()
+        if census.get("other_lean_processes", 0) > g["other_lean_processes"]:
+            return "another Lean process is running"
+        free = census.get("free_host_bytes")
+        if free is not None and free < 2 * g["checker_reserve_bytes"] + g["host_headroom_bytes"]:
+            return "not enough free host memory"
+        return None
+    return check
+
+
+def _live_scorer(config: Dict[str, Any], root: Path, args: argparse.Namespace, *,
+                 table: Any, clock: Any) -> Any:
+    from . import physical as PH
+    from . import scorer as SC
+    from .backend import make_backend
+    from .theorem import FixtureStore
+    phys = PH.load_physical_config(_under(root, config["model"]["execution_from"]))
+    backend = make_backend("torch", device=args.device, execution=phys["execution"],
+                           budget=phys["budget"], toy=phys["toy"], repo_root=root,
+                           model_config=_under(root, args.model_config))
+    store = FixtureStore(root / config["fixtures_root"])
+    return SC.LiveScorer(backend, store.actions(), store.spec, layout=config["model"]["layout"],
+                         table=table, clock=clock)
+
+
+def _same_model(scorer: Any, wtable: Any) -> None:
+    """The started scorer must be the model the score table was made with."""
+    want = getattr(wtable, "model_digest", "")
+    if want and scorer.record().get("model_record_digest") != want:
+        raise _Unavailable("the score table was made with another model")
+
+
+def _live_table(args: argparse.Namespace, root: Path, config: Dict[str, Any], s3: Path) -> int:
+    from . import grammar as G
+    from . import pilot as P
+    from .live import RealClock
+    if args.parallel < 1 or args.parallel > config["verification"]["table_parallelism_max"]:
+        raise UsageError("--parallel must be between 1 and the config's table_parallelism_max")
+    V, lv, slimits, store = _live_lean(config, root, s3 / "pilot" / "lean")
+    problem = _live_guards(config)()
+    if problem:
+        raise _Unavailable(f"guard: {problem}")
+    menu = store.actions()
+    files, refused = P.enumerate_check_files(store, menu, G.grammar_from_config(config["grammar"]))
+    allow = {f.check_file_sha256: f.task_id for f in files}
+    clock = RealClock()
+
+    def session(role: str, k: int) -> Any:
+        return V.LeanSessionChecker(lv, slimits, role=role, work_dir=s3 / "pilot" / f"s{k}",
+                                    allowlist=allow, clock=clock.now_ns, instance=k)
+
+    table = P.build_verdict_table(files, persistent=(session("A", 1), session("A", 2)),
+                                  fresh=V.FreshTableChecker(lv, clock=clock.now_ns),
+                                  order_seed=int(config["schedule"]["seed"]),
+                                  parallel=args.parallel, out_dir=s3 / "pilot",
+                                  clock=clock.now_ns)
+    a, b = session("A", 3), session("B", 4)
+    a.start()
+    b.start()
+    try:
+        accepted = [f for f in files if table.lookup(f.check_file_sha256)["verdict"] == "accept"]
+        overlap = P.overlap_probe(a, b, accepted) if accepted else {"factor": "1/1"}
+    finally:
+        a.close()
+        b.close()
+    P._write_json(s3 / "pilot" / P.PILOT_FILES["overlap"], overlap)
+    g1 = P.gate_g1(table)
+    P._write_json(s3 / "pilot" / P.PILOT_FILES["g1"], g1.__dict__)
+    _out(f"MEASURED: {len(files)} check files, {len(refused)} plans refused by the lexical "
+         f"layer; G1 {'passed' if g1.passed else 'FAILED'} ({len(g1.problems)} problem(s))")
+    return EXIT_OK if g1.passed else EXIT_CHECK_FAILED
+
+
+def _live_wtable(args: argparse.Namespace, root: Path, config: Dict[str, Any], s3: Path) -> int:
+    from . import grammar as G
+    from . import pilot as P
+    from . import scorer as SC
+    from .live import RealClock
+    from .theorem import FixtureStore
+    store = FixtureStore(root / config["fixtures_root"])
+    points = P.decision_points(store, store.actions(), G.grammar_from_config(config["grammar"]))
+    scorer = _live_scorer(config, root, args, table=None, clock=RealClock().now_ns)
+    scorer.start()
+    rows = P.build_w_table(points, scorer, passes=2)
+    SC.write_w_table(s3 / "pilot" / f"wtable_{args.role}.json", rows,
+                     model_digest=scorer.record()["model_record_digest"])
+    g2 = P.gate_g2(rows)
+    P._write_json(s3 / "pilot" / P.PILOT_FILES["g2"].replace(".json", f"_{args.role}.json"),
+                  g2.__dict__)
+    _out(f"MEASURED: {len(points)} decision points, two passes; G2 "
+         f"{'passed' if g2.passed else 'FAILED'}")
+    return EXIT_OK if g2.passed else EXIT_CHECK_FAILED
+
+
+def _pilot_inputs(s3: Path, *, need_calibration: bool) -> Dict[str, Any]:
+    from . import pilot as P
+    from . import scorer as SC
+    pilot = s3 / "pilot"
+    out: Dict[str, Any] = {"table": P.read_verdict_table(pilot / P.PILOT_FILES["table"])}
+    out["wtables"] = {role: SC.read_w_table(pilot / f"wtable_{role}.json")
+                      for role in ("primary", "secondary")
+                      if (pilot / f"wtable_{role}.json").is_file()}
+    if "primary" not in out["wtables"]:
+        raise P.PilotError("the primary score table is missing")
+    if need_calibration:
+        out["calibration"] = P._read_json(pilot / P.PILOT_FILES["calibration"], "calibration")
+    ov = pilot / P.PILOT_FILES["overlap"]
+    out["overlap"] = P._read_json(ov, "overlap") if ov.is_file() else {"factor": "1/1"}
+    return out
+
+
+def _live_calibrate(args: argparse.Namespace, root: Path, config: Dict[str, Any],
+                    s3: Path) -> int:
+    from . import grammar as G
+    from . import live as L
+    from . import pilot as P
+    V, lv, slimits, store = _live_lean(config, root, s3 / "pilot" / "lean")
+    problem = _live_guards(config)()
+    if problem:
+        raise _Unavailable(f"guard: {problem}")
+    inputs = _pilot_inputs(s3, need_calibration=False)
+    table, menu = inputs["table"], store.actions()
+    g = G.grammar_from_config(config["grammar"])
+    wt = inputs["wtables"]["primary"]
+    w0 = P._median([r.latency_ns for r in P.table_rows(wt)])
+    a0 = P._median([v for r in table.rows() if r["split"] in ("train", "dev")
+                    for v in r["service_ns"]])
+    u0 = w0 + a0
+    arrivals = P.calibration_arrivals(store, config, u0)
+    files, _ = P.enumerate_check_files(store, menu, g)
+    pre_cal = {"unit_ns": u0, "w_p50_ns": w0, "a_p50_ns": a0}
+    est = P.estimate_table(table, files, pre_cal, menu, g)
+    budget = P.derive_budget(pre_cal, config, repo_root=root)
+    clock = L.RealClock()
+    scorer = _live_scorer(config, root, args, table=wt, clock=clock.now_ns)
+    scorer.start()
+    _same_model(scorer, wt)
+    k = [0]
+
+    def workers(spec: Any) -> Any:
+        k[0] += 2
+        mk = lambda role, n: V.LeanSessionChecker(           # noqa: E731
+            lv, slimits, role=role, work_dir=s3 / "pilot" / "cal" / f"w{n}",
+            allowlist=table.allowlist(), clock=clock.now_ns, instance=n)
+        return scorer, mk("A", k[0]), mk("B", k[0] + 1)
+
+    blocks = []
+    for n, (seq, arr) in enumerate(sorted(arrivals.items())):
+        spec = L.BlockSpec("A0", "calibration", seq, 0, n)
+        blocks.append(L.run_block(spec, root=s3, config=config, repo_root=root,
+                                  make_workers=workers, guards=_live_guards(config),
+                                  env_check=lv.environment_problem, budget=budget,
+                                  arrivals=arr, estimates=est, block_root=s3 / "pilot"))
+    bad = [b for b in blocks if b.status != "complete" or b.flags]
+    cal = P.calibrate(blocks, config=config)
+    P._write_json(s3 / "pilot" / P.PILOT_FILES["calibration"], cal)
+    P._write_json(s3 / "pilot" / P.PILOT_FILES["estimates"],
+                  P.estimate_table(table, files, cal, menu, g).to_dict())
+    _out(f"MEASURED: u = {cal['unit_ns']} ns from {len(blocks)} calibration blocks"
+         + (f"; {len(bad)} block(s) flagged or incomplete" if bad else ""))
+    return EXIT_CHECK_FAILED if bad else EXIT_OK
+
+
+def _live_predict(args: argparse.Namespace, root: Path, config: Dict[str, Any],
+                  s3: Path) -> int:
+    from . import pilot as P
+    try:
+        inputs = _pilot_inputs(s3, need_calibration=True)
+    except S.SchemaError as exc:
+        _err(f"tables or calibration missing or invalid: {exc}")
+        return EXIT_CHECK_FAILED
+    res = P.predict(config=config, table=inputs["table"], wtables=inputs["wtables"],
+                    calibration=inputs["calibration"], overlap=inputs["overlap"],
+                    out_dir=s3 / "pilot", repo_root=root, draws=args.draws)
+    _out(P.PREDICTED_BANNER)
+    _out(f"prediction {res['hash'][:16]}; schedule size {res['schedule_size']} blocks")
+    return EXIT_OK
+
+
+def _live_run(args: argparse.Namespace, root: Path, config: Dict[str, Any], s3: Path) -> int:
+    from . import live as L
+    arms = [a.strip() for a in args.arms.split(",") if a.strip()]
+    refused = [a for a in arms if a in LIVE_REFUSED_ARMS]
+    if refused:
+        _out(f"arm {refused[0]} is not run in stage {S.LIVE_STAGES[0]}")
+        return EXIT_NOT_IMPLEMENTED
+    unknown = [a for a in arms if a not in config["arms"]]
+    if unknown or not arms:
+        raise UsageError(f"unknown arm {unknown[0]!r}" if unknown else "--arms is empty")
+    if args.max_blocks is not None and args.max_blocks < 1:
+        raise UsageError("--max-blocks must be at least 1")
+    inputs = _pilot_inputs(s3, need_calibration=True)
+    V, lv, slimits, store = _live_lean(config, root, s3 / "lean")
+    guards = _live_guards(config)
+    problem = guards()
+    if problem:
+        raise _Unavailable(f"guard: {problem}")
+    clock = L.RealClock()
+    scorer = _live_scorer(config, root, args, table=inputs["wtables"]["primary"],
+                          clock=clock.now_ns)
+    scorer.start()
+    _same_model(scorer, inputs["wtables"]["primary"])
+    n = [0]
+
+    def workers(spec: Any) -> Any:
+        n[0] += 2
+        mk = lambda role, k: V.LeanSessionChecker(           # noqa: E731
+            lv, slimits, role=role, work_dir=s3 / "lean" / f"w{k}",
+            allowlist=inputs["table"].allowlist(), clock=clock.now_ns, instance=k)
+        return scorer, mk("A", n[0]), mk("B", n[0] + 1)
+
+    _out(S.MEASURED_LIVE_BANNER)
+    res = L.run_schedule(s3, config=config, repo_root=root, max_blocks=args.max_blocks,
+                         cont=args.cont, make_workers=workers, guards=guards, smoke=args.smoke,
+                         arms=arms, env_check=lv.environment_problem)
+    for r in res["ran"]:
+        _out(f"{r['block']}: {r['status']}" + (f" flags {r['flags']}" if r["flags"] else ""))
+    return EXIT_OK if res["ok"] else EXIT_CHECK_FAILED
+
+
+def cmd_live(args: argparse.Namespace) -> int:
+    from . import live as L
+    from . import manifest as M
+    from . import pilot as P
+    root = _repo_root(args)
+    if args.action == "audit":
+        block = _under(root, args.block_dir)
+        table_path = block.parent.parent / "pilot" / P.PILOT_FILES["table"]
+        if not (block / "block.json").is_file():
+            raise UsageError(f"{_rel(block, root)} is not a live block")
+        res = P.audit_block(block, P.read_verdict_table(table_path))
+        for prob in res.problems:
+            _out(f"problem: {prob}")
+        _out(f"audit {_rel(block, root)}: {'ok' if res.passed else 'FAILED'}")
+        return EXIT_OK if res.passed else EXIT_CHECK_FAILED
+    if args.action == "summarize":
+        from . import livemetrics as LM
+        try:
+            summary = LM.summarize_live(_under(root, args.stage3_root), _under(root, args.out),
+                                        repo_root=root)
+        except LM.SummaryRefused as exc:
+            _err(f"refused: {exc}")
+            return EXIT_CHECK_FAILED
+        _out(f"wrote {_rel(_under(root, args.out), root)} ({summary['blocks']} blocks)")
+        return EXIT_OK
+    cfg = _under(root, args.config)
+    if not cfg.is_file():
+        raise UsageError(f"no config at {_shown(cfg, root, cfg.name)}")
+    config = M.load_live_config(cfg)
+    s3 = L.stage3_root(_under(root, args.runs_root), config)
+    handler ={"table": _live_table, "wtable": _live_wtable, "calibrate": _live_calibrate,
+               "predict": _live_predict, "run": _live_run}[args.action]
+    try:
+        return handler(args, root, config, s3)
+    except (_Unavailable, L.LiveRefused) as exc:
+        _err(f"not available: {exc}")
+        return EXIT_NOT_IMPLEMENTED
 
 
 # ---------------------------------------------------------------- main

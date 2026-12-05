@@ -1,13 +1,16 @@
 """Tests for .github/scripts/lean_fixture_check.py, the helper of the Lean
 workflow: the library path of the toolchain record (derived from a Lake
 project, or given the way "lake env" prints it), the configuration errors,
---only, --write-toolchain, the report and prepare.
+--only, --write-toolchain, the report, prepare, and session (the persistent
+checker over the cases of check, compared with check's fresh processes).
 
 Everything here is synthetic: a Lake project and a toolchain directory built
 in a temporary directory, with made-up .olean files and a file in the place
 of the Lean executable that no test starts. Where check would launch Lean,
 LeanVerifier._run_lean is replaced by a stub that returns hand-written
-messages, and subprocess.Popen is patched to fail, so no process starts.
+messages; where session would start a persistent checker, the transport is
+the fake of tests/session_fakes.py, which plays hand-written replies; and
+subprocess.Popen is patched to fail, so no process starts.
 """
 
 import contextlib
@@ -21,12 +24,18 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from rsi import grammar as G
+from rsi import manifest as M
+from rsi import pilot as P
+from rsi import schema as S
 from rsi import theorem as T
 from rsi import verifier as V
+from tests import session_fakes as SF
 
 REPO = Path(__file__).resolve().parents[1]
 FIX = REPO / "fixtures"
 HELPER = REPO / ".github" / "scripts" / "lean_fixture_check.py"
+SESSION_EXAMPLE = REPO / "configs" / "lean_session.example.json"
 MATHLIB_REV = "a" * 40
 TRAP_TASK = "tr_frob_01"
 AX_OK = ("'RsiLean.Check.rsi_check_target' depends on axioms: "
@@ -55,15 +64,36 @@ def _lake_style(name):
     return os.sep.join([".", ".", ".lake/packages", name, ".lake", "build", "lib"])
 
 
+def _accept_line(text):
+    """The message line of an accepted proof: the '#print axioms' report, at
+    the line of that command in the check file ``text``."""
+    return json.dumps({"severity": "information", "data": AX_OK,
+                       "pos": {"line": V.print_axioms_line(text), "column": 0}})
+
+
 def _accepting_run(_self, check_file):
     """Stand-in for LeanVerifier._run_lean: the '#print axioms' report of an
     accepted proof, at the line of that command."""
     text = Path(check_file).read_text(encoding="utf-8")
-    msg = {"severity": "information", "data": AX_OK,
-           "pos": {"line": V.print_axioms_line(text), "column": 0}}
-    return V.LeanRunResult(returncode=0, stdout=json.dumps(msg).encode("utf-8"), stderr=b"",
-                           timed_out=False, output_truncated=False, memory_exceeded=False,
-                           wall_ns=7)
+    return V.LeanRunResult(returncode=0, stdout=(_accept_line(text) + "\n").encode("utf-8"),
+                           stderr=b"", timed_out=False, output_truncated=False,
+                           memory_exceeded=False, wall_ns=7)
+
+
+def _persistent_accept(request):
+    """A persistent checker's reply with the same message line."""
+    return SF.checked([_accept_line(request["text"])])
+
+
+def _persistent_extra_warning(request):
+    """An accept whose messages hold one more line than the fresh processes'."""
+    return SF.checked([SF.message("warning", 1, 0, "synthetic: unused variable"),
+                       _accept_line(request["text"])])
+
+
+def _persistent_reject(_request):
+    """A reject at the theorem's line."""
+    return SF.checked([SF.message("error", 7, 2, "synthetic: unsolved goals")], replay="rejected")
 
 
 def _aborting_run(_self, _check_file):
@@ -486,6 +516,251 @@ class CheckCommandTests(SyntheticProject):
         self.assertEqual(code, H.EXIT_CONFIG)
         self.assertIn("--lean", err)
         self.assertEqual(self.run_helper("no-such-command")[0], H.EXIT_CONFIG)
+        code, _out, err, _ = self.run_helper("session", "--report", str(self.root / "report"))
+        self.assertEqual(code, H.EXIT_CONFIG)
+        self.assertIn("--toolchain-record", err)
+
+    def test_report_holds_the_message_digest_of_every_lean_process(self):
+        code, out, _err, _ = self.check("--only", TRAP_TASK)
+        self.assertEqual(code, H.EXIT_OK, out)
+        reference, trap = self.report()["rows"]
+        text = next((self.root / "report" / reference["work_dir"]).rglob("Check.lean")) \
+            .read_text(encoding="utf-8")
+        self.assertEqual(reference["message_digests"], [S.sha256_text(_accept_line(text))] * 2)
+        self.assertEqual(trap["message_digests"], [])          # refused before any process
+        self.assertEqual(H.message_digest(b"\n a \r\n\nb\n"), S.sha256_text(" a \r\nb"))
+
+
+class SessionCommandTests(SyntheticProject):
+    """session after check, on the synthetic project, with a fake transport."""
+
+    def setUp(self):
+        super().setUp()
+        self.record = self.root / "outside" / "record.json"
+        code, out, err, _ = self.check("--write-toolchain", str(self.record))
+        self.assertEqual((code, err), (H.EXIT_OK, ""), out)
+        self.n_refs = sum(1 for r in self.report()["rows"] if r["case"] == "reference")
+
+    def session(self, fake, *, report="report", record=None, session_record=SESSION_EXAMPLE):
+        out, err = io.StringIO(), io.StringIO()
+        argv = ["session", "--report", str(self.root / report), "--toolchain-record",
+                str(record or self.record), "--session-record", str(session_record)]
+        with mock.patch.object(V, "_SessionProcess", fake), \
+                mock.patch.object(H, "_clock", SF.FakeClock()), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = H.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def scripts(self, first=None, **kw):
+        """One reply per check file and pass; ``first`` replaces the first."""
+        replies = [[("reply", _persistent_accept)] for _ in range(2 * self.n_refs)]
+        if first is not None:
+            replies[0] = first
+        return SF.FakeSession(replies, **kw)
+
+    def session_report(self):
+        return json.loads((self.root / "report" / "session_report.json").read_text(
+            encoding="utf-8"))
+
+    def test_both_passes_agree_with_the_fresh_processes(self):
+        fake = self.scripts()
+        code, out, err = self.session(fake)
+        self.assertEqual((code, err), (H.EXIT_OK, ""), out)
+        n = self.n_refs + 1
+        self.assertIn(f"{n}/{n} cases: both persistent passes agree with the fresh processes; "
+                      "0 restarts, 0 stray lines", out.strip().split("\n")[-1])
+        cfg = M.load_live_config(REPO / "configs" / "stage3.json")
+        store = T.FixtureStore(FIX)
+        files, _ = P.enumerate_check_files(store, store.actions(),
+                                           G.grammar_from_config(cfg["grammar"]))
+        self.assertIn(f"allowlist: {len(files)} check files", out)
+        # two new processes, each started with the fixed argv; the trap never reaches one
+        self.assertEqual(len(fake.transports), 2)
+        for t in fake.transports:
+            self.assertEqual(t.argv[1:], ("--run", V.SESSION_SCRIPT_NAME,
+                                          "maxHeartbeats=200000", "Mathlib", "RsiLean.Common"))
+            self.assertEqual(sorted(t.env), ["LEAN_PATH"] + (["SYSTEMROOT"] if os.name == "nt"
+                                                             else []))
+            self.assertEqual((t.cwd / V.SESSION_SCRIPT_NAME).read_text(encoding="utf-8"),
+                             V.SESSION_CHECKER_SOURCE)
+        self.assertEqual(len(fake.text_requests), 2 * self.n_refs)
+        self.assertEqual(sorted(t.cwd.name for t in fake.transports), ["session-p1", "session-p2"])
+        rep = self.session_report()
+        self.assertEqual((rep["differences"], rep["environment_after"], rep["label"]),
+                         (0, None, "lean_session"))
+        self.assertEqual(len(rep["rows"]), n)
+        self.assertTrue(all(r["agree"] for r in rep["rows"]))
+        trap = rep["rows"][-1]
+        self.assertEqual((trap["case"], trap["p1"]["verdict"], trap["p1"]["reason"],
+                          trap["p1"]["check_file_sha256"]),
+                         ("trap_native_decide", "reject", "forbidden_token", None))
+        self.assertEqual(rep["session_limits"], V.load_session_limits(SESSION_EXAMPLE).__dict__)
+        self.assertEqual(sorted(rep["passes"]), ["p1", "p2"])
+        self.assertEqual((rep["complete"], rep["failed_start"]), (True, None))
+        for tag in ("p1", "p2"):     # one readiness line per checker (fake clock)
+            self.assertRegex(out, rf"session: persistent pass {tag} is ready \(measured in this "
+                                  r"run: ready_ns \d+, import_ns 5, peak_bytes \d+\)")
+        self.assertNotIn("stderr", out)
+        self.assertNotEqual([r["task_id"] for r in rep["rows"]], [])
+        self.assert_no_local_path(out)
+        self.assert_no_local_path(json.dumps(rep))
+
+    def test_a_different_message_line_is_reported_and_fails(self):
+        code, out, _err = self.session(self.scripts([("reply", _persistent_extra_warning)]))
+        self.assertEqual(code, H.EXIT_UNEXPECTED, out)
+        row = next(r for r in self.session_report()["rows"] if not r["agree"])
+        self.assertEqual(row["differences"], ["p1 messages_digest",
+                                              "p1 messages_digest (fresh process 2)"])
+        self.assertEqual(row["p1"]["verdict"], "accept")
+        lines = out.split("\n")
+        k = next(i for i, ln in enumerate(lines) if ln.endswith("DIFFERS"))
+        self.assertTrue(lines[k].startswith(row["task_id"]), lines[k])
+        self.assertEqual(lines[k + 1], "    differs: p1 messages_digest, p1 messages_digest "
+                                       "(fresh process 2)")
+        self.assertEqual(lines[k + 2], "    persistent p1 messages:")
+        self.assertIn("synthetic: unused variable", lines[k + 3])
+        self.assertTrue(lines[-2].startswith(f"{self.n_refs}/{self.n_refs + 1} cases"), lines[-2])
+
+    def test_a_persistent_reject_of_an_accepted_reference_fails(self):
+        code, out, _err = self.session(self.scripts([("reply", _persistent_reject)]))
+        self.assertEqual(code, H.EXIT_UNEXPECTED, out)
+        row = next(r for r in self.session_report()["rows"] if not r["agree"])
+        self.assertIn("p1 verdict", row["differences"])
+        self.assertEqual(row["fresh"]["verdict"], "accept")
+
+    def test_a_restart_after_a_limit_fails(self):
+        fake = self.scripts([("hang",)], stderr=b"synthetic: cannot start a thread\n")
+        code, out, _err = self.session(fake)
+        self.assertEqual(code, H.EXIT_UNEXPECTED, out)
+        rep = self.session_report()
+        row = next(r for r in rep["rows"] if not r["agree"])
+        self.assertEqual((row["p1"]["verdict"], row["p1"]["reason"], row["p1"]["restarted"]),
+                         ("infra_error", "timeout", True))
+        self.assertEqual(rep["passes"]["p1"]["close"]["restarts"], 1)
+        self.assertIn("a persistent checker was restarted 1 time(s) after a limit", out)
+        # the stderr of both processes of the pass with the infra_error case
+        # is printed after that pass; none of the pass without one, and
+        # nothing of it enters the report
+        lines = out.split("\n")
+        for n in (1, 2):
+            k = lines.index(f"session: pass p1, checker process {n} of 2:")
+            self.assertEqual(lines[k + 1:k + 3], ["    stderr:",
+                                                  "        synthetic: cannot start a thread"])
+        self.assertNotIn("session: pass p2, checker process", out)
+        self.assertEqual(len(fake.transports), 3)
+        self.assertNotIn("cannot start a thread", json.dumps(rep))
+
+    def test_a_checker_that_does_not_start_fails(self):
+        fake = SF.FakeSession(ready=False, stderr=b"synthetic: cannot start a thread\n")
+        code, out, _err = self.session(fake)
+        self.assertEqual(code, H.EXIT_UNEXPECTED, out)
+        lines = out.strip().split("\n")
+        k = lines.index("session: persistent pass p1 did not start (toolchain_missing: the "
+                        "persistent checker did not become ready)")
+        self.assertEqual(lines[k + 1:k + 3], ["    stderr:",
+                                              "        synthetic: cannot start a thread"])
+        self.assertEqual(lines[-1], "session: incomplete, pass p1 did not start; "
+                                    "session_report.json holds the 0 pass(es) that ran")
+        self.assertNotIn("agree", out)                  # no row of a pass that did not run
+        self.assertEqual(fake.text_requests, [])
+        rep = self.session_report()                     # written with what exists
+        self.assertEqual((rep["complete"], rep["failed_start"], rep["passes"]),
+                         (False, {"pass": "p1", "reason_code": "toolchain_missing"}, {}))
+        self.assertTrue(all(r["p1"] is None and r["p2"] is None and not r["agree"]
+                            for r in rep["rows"]))
+        self.assertNotIn("cannot start a thread", json.dumps(rep))
+        self.assert_no_local_path(json.dumps(rep))
+
+    def test_a_second_pass_that_does_not_start_keeps_the_first(self):
+        fake = self.scripts(ready_limit=1)
+        code, out, _err = self.session(fake)
+        self.assertEqual(code, H.EXIT_UNEXPECTED, out)
+        self.assertIn("session: persistent pass p2 did not start (toolchain_missing: the "
+                      "persistent checker did not become ready)", out)
+        self.assertEqual(len(fake.text_requests), self.n_refs)
+        rep = self.session_report()
+        self.assertEqual((rep["complete"], rep["failed_start"], sorted(rep["passes"])),
+                         (False, {"pass": "p2", "reason_code": "toolchain_missing"}, ["p1"]))
+        self.assertEqual(len(rep["rows"]), self.n_refs + 1)
+        for row in rep["rows"]:
+            self.assertEqual((row["p2"], row["agree"], row["differences"]), (None, False, []))
+            self.assertEqual(row["p1"]["verdict"], row["fresh"]["verdict"])
+        # the rows of the pass that ran are printed, the other side as "not sent"
+        shown = [ln for ln in out.split("\n") if ln.endswith(" agree")]
+        self.assertEqual(len(shown), self.n_refs + 1)
+        self.assertTrue(all("not sent" in ln for ln in shown))
+        self.assertEqual(out.strip().split("\n")[-1],
+                         "session: incomplete, pass p2 did not start; session_report.json "
+                         "holds the 1 pass(es) that ran")
+
+    def test_configuration_errors_exit_2_and_send_nothing(self):
+        report = self.root / "report" / "lean_report.json"
+        saved = report.read_bytes()
+
+        def without_digests():
+            rep = json.loads(saved)
+            for row in rep["rows"]:
+                del row["message_digests"]
+            report.write_text(json.dumps(rep), encoding="utf-8")
+
+        def without_a_case():
+            rep = json.loads(saved)
+            rep["rows"] = rep["rows"][1:]
+            report.write_text(json.dumps(rep), encoding="utf-8")
+
+        other = self.root / "outside" / "other.json"
+        data = json.loads(self.record.read_text(encoding="utf-8"))
+        other.write_text(json.dumps(dict(data, max_heartbeats=4242)), encoding="utf-8")
+        bad_session = self.root / "outside" / "session.json"
+        bad_session.write_text(json.dumps(dict(json.loads(SESSION_EXAMPLE.read_text(
+            encoding="utf-8")), extra_key=1)), encoding="utf-8")
+        cases = [
+            (dict(report="no-report"), None, "session: cannot read lean_report.json in --report"),
+            ({}, without_digests, "session: a row of lean_report.json lacks ['message_digests']"),
+            ({}, without_a_case, "session: lean_report.json in --report does not hold the cases"),
+            (dict(record=other), None, "session: --toolchain-record is not the toolchain of the "
+                                       "report"),
+            (dict(record=self.root / "outside" / "absent.json"), None,
+             "session: cannot read --toolchain-record"),
+            (dict(session_record=bad_session), None, "session: --session-record is refused"),
+        ]
+        for kw, damage, want in cases:
+            with self.subTest(want):
+                if damage is not None:
+                    damage()
+                fake = self.scripts()
+                code, out, err = self.session(fake, **kw)
+                report.write_bytes(saved)
+                self.assertEqual((code, fake.transports), (H.EXIT_CONFIG, []), out + err)
+                self.assertTrue(err.startswith(want), err)
+                self.assert_no_local_path(out + err)
+
+    def test_files_on_disk_that_differ_from_the_record_exit_2(self):
+        _write(self.package_lib("mathlib") / "Mathlib" / "Extra.olean")
+        fake = self.scripts()
+        code, _out, err = self.session(fake)
+        self.assertEqual((code, fake.transports), (H.EXIT_CONFIG, []))
+        self.assertEqual(err, "session: the files on disk differ from the toolchain record "
+                              "(olean_digest)\n")
+
+    def test_missing_executable_exits_3(self):
+        self.exe.unlink()
+        fake = self.scripts()
+        code, _out, err = self.session(fake)
+        self.assertEqual((code, err, fake.transports),
+                         (H.EXIT_NO_LEAN, "session: the pinned Lean executable is not "
+                                          "available\n", []))
+
+    def test_only_keeps_the_cases_of_the_report(self):
+        code, out, _err, _ = self.check("--only", TRAP_TASK, "--write-toolchain",
+                                        str(self.record), report="report-only")
+        self.assertEqual(code, H.EXIT_OK, out)
+        fake = SF.FakeSession([[("reply", _persistent_accept)]] * 2)
+        code, out, err = self.session(fake, report="report-only")
+        self.assertEqual((code, err), (H.EXIT_OK, ""), out)
+        self.assertEqual(len(fake.text_requests), 2)
+        self.assertIn("2/2 cases: both persistent passes agree with the fresh processes "
+                      "(--only: 1 of ", out)
 
 
 class AccountThreadsTests(unittest.TestCase):

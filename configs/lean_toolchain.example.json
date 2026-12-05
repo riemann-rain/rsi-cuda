@@ -1,5 +1,5 @@
 {
-  "_note": "Stage pinned_lean only. Template of a local toolchain record: every key is required and a placeholder is refused. 'lean_fixture_check.py check --write-toolchain FILE' (.github/scripts) writes a filled-in record. Keep the record outside the tree, or in configs/<name>.local.json, which .gitignore ignores, and never commit local paths. The environment variable RSI_LEAN_TOOLCHAIN_FILE names the record for 'python -m rsi verify --verifier lean' and for the live Lean test.",
+  "_note": "Template of a local toolchain record (stages pinned_lean and fixed_library_online): every key is required and a placeholder is refused. 'lean_fixture_check.py check --write-toolchain FILE' (.github/scripts) writes a filled-in record. Keep the record outside the tree, or in configs/<name>.local.json, which .gitignore ignores, and never commit local paths. The environment variable RSI_LEAN_TOOLCHAIN_FILE names the record for 'python -m rsi verify --verifier lean', for 'python -m rsi live table', 'live calibrate' and 'live run' (which also need RSI_LEAN_SESSION_FILE), and for the Lean tests that start Lean.",
   "lean_executable": "<absolute path to the pinned lean executable: the toolchain's own lean, not the elan proxy>",
   "lean_sha256": "<sha256 of that executable>",
   "toolchain_name": "<contents of lean-toolchain, e.g. leanprover/lean4:vX.Y.Z>",

@@ -22,7 +22,8 @@ repository ("The Lean check") gives the pins and the commands for running
 the check by hand.
 
 The workflow builds `lean/RsiLean/Common.lean` in a pinned Lake project and
-then applies two checks to the reference proofs:
+then applies two checks to the reference proofs, and sends the cases of the
+first one to a third checker:
 
 - **Verifier check.** The helper `.github/scripts/lean_fixture_check.py`
   sends a task's reference path, rendered from the fixed action menu,
@@ -35,16 +36,23 @@ then applies two checks to the reference proofs:
 - **Direct compile.** Every `hidden/<task_id>/Solution.lean` is compiled as
   it stands with `lake env lean`, whatever the task. A file passes only when
   Lean prints nothing, so a warning fails the step as an error does.
+- **Persistent checker.** The helper's `session` step sends the cases of the
+  verifier check to `rsi.verifier.LeanSessionChecker`, the persistent
+  checker of stage `fixed_library_online`, in two passes; both must report
+  the verdicts and message digests of the verifier check's fresh processes.
+  It reaches the same tasks as the verifier check (`verifier_and_direct`)
+  and the trap, and no other file.
 
 In the workflow log, a failing verifier check is a line marked `UNEXPECTED`,
 followed by the case's diagnostic and by what Lean wrote; a failing direct
-compile is a line `FAIL  <task_id>`, followed by Lean's messages.
+compile is a line `FAIL  <task_id>`, followed by Lean's messages; a case on
+which the persistent checker differs is a line marked `DIFFERS`.
 
 Every catalog entry says in `lean_check` which checks apply to the task:
 
 | `lean_check` | tasks | checks |
 |---|---|---|
-| `verifier_and_direct` | 28: the 11 train and 4 dev tasks, `ho_det_01..02`, and the 11 diag tasks other than `diag_frob_units_01..02` | verifier check and direct compile |
+| `verifier_and_direct` | 28: the 11 train and 4 dev tasks, `ho_det_01..02`, and the 11 diag tasks other than `diag_frob_units_01..02` | verifier check, persistent checker and direct compile |
 | `direct_only` | 6: `ho_norm_01..02`, `ho_orbit_01..02` and `diag_frob_units_01..02` | direct compile only |
 
 Every Lean file starts with a line `-- lean_check: <word> (<note>)`. The

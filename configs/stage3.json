@@ -1,0 +1,115 @@
+{
+  "schema_version": "rsi-lean-live/0.1.0",
+  "stage": "fixed_library_online",
+  "fixtures_root": "fixtures",
+  "arrivals_path": "configs/arrivals/stage1_sequences.json",
+  "timeline_from": "configs/stage1.json",
+  "sequences": {"ids": ["seq_00", "seq_01", "seq_02", "seq_03"]},
+  "seed_sets": {
+    "fixed": {"router": 11, "bootstrap": 37},
+    "alt": {"router": 101, "bootstrap": 337},
+    "smoke": {"router": 1009, "bootstrap": 1013}
+  },
+  "schedule": {"seed": 20261204, "order": "latin_square/0.1.0", "replicates": 1},
+  "arms": ["A0", "A1", "A2"],
+  "grammar": {
+    "version": "menu-grammar/0.1.0",
+    "allowed": {
+      "open": ["close", "intro", "trap"],
+      "open_inv": ["step"],
+      "open_step": ["conclude", "close", "trap"]
+    },
+    "after": {"intro": "open_inv", "step": "open_step"},
+    "terminal": ["close", "conclude", "trap"],
+    "max_steps": 3
+  },
+  "model": {
+    "kind": "frozen_scorer",
+    "prompt_template": "menu-score/0.2.0",
+    "scoring_rule": "mean_token_logprob/0.1.0",
+    "candidate_mode": "single",
+    "layout": "on_demand",
+    "execution_from": "configs/physical.json",
+    "roles": ["primary", "secondary"],
+    "live_roles": ["primary"]
+  },
+  "verification": {
+    "attempt": {"label": "lean_session", "slots": 1},
+    "delivery": {"label": "lean_session_recheck", "slots": 1, "mode": "separate_persistent"},
+    "table": {"label": "lean_kernel", "recheck_label": "lean_recheck",
+              "allowlist": "check_file_sha256"},
+    "replay_required": true,
+    "env_check": "block_boundaries",
+    "failing_step_rule": "first_error_step/0.2.0",
+    "backstop": {"floor_ns": 60000000000, "units": "10/1"},
+    "cpu_cap": {"backstop_units": "4/1"},
+    "toolchain_env": "RSI_LEAN_TOOLCHAIN_FILE",
+    "session_env": "RSI_LEAN_SESSION_FILE",
+    "table_parallelism_max": 3
+  },
+  "calibration": {
+    "rule": "unit_rule/0.1.0",
+    "splits": ["train", "dev"],
+    "blocks": 3,
+    "spacing_units": "12/1",
+    "statistic": "median"
+  },
+  "budget_rule": {
+    "version": "budget_rule/0.2.0",
+    "deadline_units": "4/1",
+    "grid_units": ["2/1", "3/1", "4/1", "6/1", "8/1"],
+    "timeline": "stage1_scaled",
+    "max_attempts_per_task": 6,
+    "max_decisions_per_attempt": 4,
+    "cancel_after": null,
+    "max_queue": 1000,
+    "watermark_ns": 20000000,
+    "estimate_rule": "estimate_rule/0.1.0"
+  },
+  "routers": {
+    "bucket_features": ["has_iterate", "has_mod", "has_zmod", "has_int", "has_prod"],
+    "tie_break": ["w_rank", "prior_rank", "action_id"],
+    "budget_filter": "estimate_plus_queue_vs_grace/0.2.0",
+    "A1": {"evidence": "timely_accepts"},
+    "A2": {"epsilon": "1/10", "epsilon_eval": "0/1", "prior_alpha": 1, "prior_beta": 1,
+           "eval_feedback": "frozen", "reward_rule": "judged_reward/0.1.0",
+           "credit": "blamed_step"}
+  },
+  "prediction": {
+    "rule": "predict/0.1.0",
+    "draws": 200,
+    "seed": 20261205,
+    "session_factor": ["4/5", "3/2"],
+    "robust": "19/20",
+    "a2_variants": {"late": [null, 0, 1], "credit": ["blamed_step", "all_decisions"],
+                    "epsilon_eval": ["0/1", "1/10"]},
+    "controls": ["A0_static", "A0_prior", "A1_late_success"],
+    "drop_diag_at": ["4/1"],
+    "schedule_rule": "robust_difference/0.1.0"
+  },
+  "metrics": {
+    "n_boot": 2000,
+    "ci_level": "95/100",
+    "primary_split": "heldout",
+    "contrasts": [["A2", "A1"], ["A1", "A0"], ["A2", "A0"]],
+    "clusters": {
+      "rule": "clusters/0.1.0",
+      "merge": [
+        ["src_recurrence", "src_token_piles", "src_group_action", "src_lattice_walk"],
+        ["src_matrix_determinant", "src_quadratic_units"],
+        ["src_zmod_power"],
+        ["src_textbook_identity"]
+      ]
+    },
+    "spread_rule": "spread_rule/0.1.0",
+    "aa_floor": "aa_floor/0.2.0",
+    "fixed_history": "fixed_history/0.1.0"
+  },
+  "guards": {
+    "other_lean_processes": 0,
+    "host_headroom_bytes": 3758096384,
+    "checker_reserve_bytes": 2147483648,
+    "device_headroom_bytes": 1073741824
+  },
+  "lean": {"enabled": true}
+}

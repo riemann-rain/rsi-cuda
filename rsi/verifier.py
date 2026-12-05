@@ -22,9 +22,10 @@ Rules shared by both verifiers:
 * an accept requires a re-check of the final artifact by a fresh checker
   (SimVerifier: a new in-process instance; LeanVerifier: a separate process).
 
-The only subprocess this package may ever start is LeanVerifier._run_lean with
-the fixed argv built by ``lean_argv``. No shell, no network, no model output
-executed as code.
+The only subprocesses this package may ever start are LeanVerifier._run_lean with
+the fixed argv built by ``lean_argv`` and the persistent checkers of
+LeanSessionChecker with the fixed argv built by ``lean_session_argv``. No shell,
+no network, no model output executed as code.
 
 Evidence labels: the SimVerifier writes ``sim_check`` (re-check ``sim_recheck``,
 ``simulated=True``); the LeanVerifier writes ``lean_kernel`` (re-check
@@ -34,22 +35,28 @@ which belongs to the simulator's own claims.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
+import queue
 import re
+import secrets
 import signal
 import subprocess
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .events import IndexSnapshot
 from .manifest import COMMON_LEAN_PATH, tree_digest
+from .grammar import failing_step, line_map
+from .liveproto import CheckOutcome, CheckRequest
 from .schema import (REJECT_REASONS, SIMULATED_LABELS, Artifact, Candidate, Certificate,
                      SchemaError, Step, TaskView, sha256_bytes, sha256_hex, stable_id)
+from .schema import sha256_text
 from .theorem import (ActionMenu, FixtureError, FixtureStore, HiddenAccess, TaskSpec,
                       check_answer_reuse, resolve_binding, theorem_fingerprint)
 
@@ -873,8 +880,8 @@ def lean_available(toolchain: Optional[LeanToolchain]) -> bool:
 # with reason toolchain_missing, before any process starts.
 LEAN_PATH_PROBLEM = "lean_path_invalid"
 # Environment variable that names a toolchain record anywhere on disk. The
-# command line's verify (rsi.cli) and the live Lean test read it; this module
-# does not.
+# command line (rsi.cli: verify, and live table, calibrate and run) and the
+# tests that start Lean read it; this module does not.
 TOOLCHAIN_FILE_ENV = "RSI_LEAN_TOOLCHAIN_FILE"
 
 
@@ -1088,6 +1095,33 @@ def _message_line(msg: Mapping[str, Any]) -> Optional[int]:
     return None
 
 
+def check_file_imports(spec: TaskSpec) -> Tuple[str, ...]:
+    """The modules a check file imports: the fixture's imports, then
+    'RsiLean.Common' unless the fixture already lists it."""
+    imports = list(spec.imports)
+    if "RsiLean.Common" not in imports:
+        imports.append("RsiLean.Common")
+    return tuple(imports)
+
+
+def check_file_text(spec: TaskSpec, tactic_text: str) -> str:
+    """The text of Check.lean for a task and a tactic block (the bytes that
+    LeanVerifier.build_check_file returns): the imports of
+    check_file_imports, the namespace RsiLean.Check, the fixture's
+    decl_prefix, 'theorem rsi_check_target <statement> := by', the tactic
+    block indented by two spaces (blank lines stay empty), the end of the
+    namespace and PRINT_AXIOMS_COMMAND, with a final line feed."""
+    out = [f"import {imp}" for imp in check_file_imports(spec)]
+    out += ["", "namespace RsiLean.Check", ""]
+    if spec.decl_prefix.strip():
+        out += [spec.decl_prefix.strip(), ""]
+    out.append(f"theorem rsi_check_target {spec.statement_text} := by")
+    for line in tactic_text.split("\n"):
+        out.append("  " + line if line.strip() else "")
+    out += ["", "end RsiLean.Check", "", PRINT_AXIOMS_COMMAND, ""]
+    return "\n".join(out)
+
+
 def _axiom_list(data: str) -> Optional[Tuple[str, ...]]:
     """The axioms named by a '#print axioms' message text, or None if the text
     is not such a message."""
@@ -1168,19 +1202,25 @@ class LeanVerifier:
         """The reason code of precheck_detail (None: the text may be compiled)."""
         return self.precheck_detail(artifact, spec)[0]
 
-    def precheck_detail(self, artifact: Artifact, spec: TaskSpec
+    def precheck_detail(self, artifact: Artifact, spec: TaskSpec, *,
+                        expected_env: Optional[str] = None
                         ) -> Tuple[Optional[str], Dict[str, Any]]:
         """Checks before any file is written, in order: wrong_goal,
         env_mismatch, missing_proof; the lexical second layer
         (forbidden_token / not_allowlisted); the fixed-menu binding
         (_menu_binding: not_allowlisted for macro steps or actions outside the
         menu, artifact_inconsistent unless the text is the menu rendering with
-        target-derived bindings). Returns (reason, diagnostic)."""
+        target-derived bindings). Returns (reason, diagnostic).
+
+        ``expected_env`` is the fingerprint the artifact must carry; None means
+        this verifier's own env_fingerprint() (a persistent checker passes its
+        session fingerprint)."""
         if artifact.task_id != spec.task.task_id or \
                 artifact.theorem_fingerprint != _target_fingerprint(spec) or \
                 artifact.theorem_fingerprint != spec.task.theorem_fingerprint:
             return "wrong_goal", {}
-        if artifact.env_fingerprint != self.env_fingerprint():
+        if artifact.env_fingerprint != (self.env_fingerprint() if expected_env is None
+                                        else expected_env):
             return "env_mismatch", {}
         if not artifact.steps or not artifact.tactic_text.strip():
             return "missing_proof", {}
@@ -1195,18 +1235,7 @@ class LeanVerifier:
         decl_prefix) + 'theorem rsi_check_target <statement> := by' + indented
         tactic_text + '#print axioms rsi_check_target'. The candidate supplies
         only the tactic block, and precheck admits only fixed-menu text."""
-        imports = list(spec.imports)
-        if "RsiLean.Common" not in imports:
-            imports.append("RsiLean.Common")
-        out = [f"import {imp}" for imp in imports]
-        out += ["", "namespace RsiLean.Check", ""]
-        if spec.decl_prefix.strip():
-            out += [spec.decl_prefix.strip(), ""]
-        out.append(f"theorem rsi_check_target {spec.statement_text} := by")
-        for line in tactic_text.split("\n"):
-            out.append("  " + line if line.strip() else "")
-        out += ["", "end RsiLean.Check", "", PRINT_AXIOMS_COMMAND, ""]
-        return "\n".join(out)
+        return check_file_text(spec, tactic_text)
 
     def parse_messages(self, result: LeanRunResult, *, axioms_line: Optional[int] = None
                        ) -> Tuple[bool, Tuple[str, ...], Dict[str, Any]]:
@@ -1317,9 +1346,14 @@ class LeanVerifier:
             kwargs["preexec_fn"] = _limit
             kwargs["start_new_session"] = True
         t0 = time.monotonic_ns()
-        proc = subprocess.Popen(argv, shell=False, cwd=str(check_file.parent), env=env,
-                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, close_fds=True, **kwargs)
+        try:
+            proc = subprocess.Popen(argv, shell=False, cwd=str(check_file.parent), env=env,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, close_fds=True, **kwargs)
+        except subprocess.SubprocessError:      # the hook that sets the limits failed
+            if job is not None:
+                k32.CloseHandle(job)
+            raise LaunchRefused("memory_limit", "process limits could not be applied") from None
         bufs = {"out": bytearray(), "err": bytearray()}
         state = {"total": 0, "truncated": False}
         lock = threading.Lock()
@@ -1523,6 +1557,1225 @@ class LeanVerifier:
         return self._certificate(artifact, task_id, "accept", None, diag, checked_ns, service)
 
 
+# ---------------------------------------------------------------- persistent session checkers
+# Stage fixed_library_online. Checker A (every submitted plan that passes the
+# lexical layer) and checker B (the final accepted plans only) are two
+# long-lived Lean processes that run SESSION_CHECKER_SOURCE. Each imports the
+# fixture import set once, then elaborates one check file per request in a
+# fresh command state, replays the new constants through the kernel and
+# returns the messages exactly as ``lean --json`` prints them, so the verdict
+# comes from LeanVerifier._judge.
+# Only check files whose SHA-256 is on the allowlist (the enumerated plans of
+# the fixed menu) are ever sent.
+SESSION_VERIFIER_VERSION = "lean-session/0.1.0"
+# 0.2: the per-process token is the first stdin line (never in argv), the
+# file, module and target names are fixed in the script, and the script caps
+# the size of its own replies.
+SESSION_PROTOCOL = "rsi-checker/0.2"
+SESSION_FILE_ENV = "RSI_LEAN_SESSION_FILE"
+SESSION_SCRIPT_NAME = "RsiChecker.lean"
+SESSION_TRUST_LEVEL = 1024
+SESSION_ROLES: Tuple[str, ...] = ("A", "B", "sentinel")
+SESSION_KEYS: Tuple[str, ...] = ("request_timeout_ns", "request_cpu_ns", "response_bytes",
+                                 "memory_bytes", "address_space_bytes", "start_timeout_ns")
+SESSION_ACTIVE_PROCESS_LIMIT = 1
+# seconds a persistent checker's transport waits, after the end of stdout,
+# for the process to end and for the stderr reader to finish
+SESSION_END_WAIT_S = 5
+LEAN_IMAGE_NAMES: Tuple[str, ...] = ("lean", "lean.exe")
+SESSION_CHECKER_SOURCE = r"""/-
+Persistent checker of rsi-lean, protocol rsi-checker/0.2.
+
+Started as
+
+    lean --run RsiChecker.lean maxHeartbeats=<n> <module> [<module> ...]
+
+with LEAN_PATH set exactly as for a fresh-process check. The first stdin line
+is {"token": <string>, "response_bytes": <n>}: the per-process token that
+every reply carries, and the largest reply in bytes. The process then imports
+`Init` and the given modules once, in that order (the `Import` array that
+`Lean.Elab.headerToImports` builds for the header of a check file), prints a
+"ready" line and answers one JSON request per stdin line with one JSON line on
+stdout.
+
+Request:  {"id": any, "text": check-file text}
+Control:  {"id": any, "op": "ping"} | {"id": any, "op": "exit"}
+
+The file name `Check.lean`, the main module `Check`, the target
+`RsiLean.Check.rsi_check_target` and the kernel replay are fixed here. The
+header of `text` is parsed as the fresh-process frontend parses it; its
+imports must equal the preloaded ones (header "matched") or be absent (header
+"none"), otherwise nothing is elaborated. Every request is elaborated by
+`Lean.Elab.IO.processCommands` in a new `Command.State` built from the
+imported environment and the base options, so nothing a request declares or
+sets is seen by the next one. Every constant the request added is then
+replayed into the imported environment through the kernel
+(`Lean.Environment.replay`), and the axioms of the target are collected
+(`Lean.CollectAxioms`) in the elaborated and in the replayed environment.
+
+Every message is returned as the exact line that `lean --json` prints for it
+(`Message.toJson`, compressed). A reply longer than the cap is replaced by a
+short reply with status "too_large".
+-/
+import Lean
+
+open Lean Elab
+
+namespace RsiChecker
+
+def proto : String := "rsi-checker/0.2"
+def checkFileName : String := "Check.lean"
+def checkMainModule : Name := `Check
+def checkTarget : Name := `RsiLean.Check.rsi_check_target
+
+structure Base where
+  env     : Environment
+  imports : Array Import
+  opts    : Options
+  token   : String
+  cap     : Nat
+
+def strToName (s : String) : Name :=
+  (s.splitOn ".").foldl (fun n p => Name.mkStr n p) Name.anonymous
+
+def importsEq (a b : Array Import) : Bool :=
+  a.size == b.size &&
+    (a.zip b).all fun (x, y) => x.module == y.module && x.runtimeOnly == y.runtimeOnly
+
+def importNames (a : Array Import) : Json :=
+  toJson (a.map fun i => i.module.toString)
+
+/-- Constants added after the import (stage 2 of the constant map). -/
+def newConstants (env : Environment) : Std.HashMap Name ConstantInfo :=
+  env.constants.foldStage2 (fun m n ci => m.insert n ci) {}
+
+def stage2Count (env : Environment) : Nat :=
+  env.constants.foldStage2 (fun k _ _ => k + 1) 0
+
+def sortedNames (ns : Array Name) : Array String :=
+  (ns.map toString).qsort (· < ·)
+
+def axiomsOf (env : Environment) (c : Name) : Array String :=
+  let (_, s) := ((CollectAxioms.collect c).run env).run {}
+  sortedNames s.axioms
+
+def kindOf : ConstantInfo → String
+  | .axiomInfo _  => "axiom"
+  | .defnInfo _   => "def"
+  | .thmInfo _    => "theorem"
+  | .opaqueInfo _ => "opaque"
+  | .quotInfo _   => "quot"
+  | .inductInfo _ => "inductive"
+  | .ctorInfo _   => "ctor"
+  | .recInfo _    => "rec"
+
+def reply (b : Base) (id : Json) (status : String) (fields : List (String × Json)) : Json :=
+  Json.mkObj ([("proto", toJson proto), ("token", toJson b.token), ("id", id),
+               ("status", toJson status)] ++ fields)
+
+def check (b : Base) (id : Json) (text : String) (seq : Nat) : IO Json := do
+  let t0 ← IO.monoNanosNow
+  let inputCtx := Parser.mkInputContext text checkFileName
+  let (header, parserState, hmsgs) ← Parser.parseHeader inputCtx
+  let reqImports := headerToImports header
+  let mode :=
+    if importsEq reqImports b.imports then "matched"
+    else if importsEq reqImports #[{ module := `Init }] then "none"
+    else "mismatch"
+  if hmsgs.hasErrors || mode == "mismatch" then
+    let reason := if hmsgs.hasErrors then "header_parse_error" else "import_mismatch"
+    return reply b id "refused" [("reason", toJson reason),
+      ("requested_imports", importNames reqImports), ("seq", toJson seq)]
+  let env := b.env.setMainModule checkMainModule
+  let cmdState := Command.mkState env {} b.opts
+  let t1 ← IO.monoNanosNow
+  let s ← Lean.Elab.IO.processCommands inputCtx parserState cmdState
+  let t2 ← IO.monoNanosNow
+  let env' := s.commandState.env
+  let mut lines : Array Json := #[]
+  let mut nErr := 0
+  let mut nWarn := 0
+  let mut nInfo := 0
+  let mut nKernel := 0
+  let mut sorryWarn := false
+  for m in s.commandState.messages.toList do
+    let sm ← m.serialize
+    lines := lines.push (toJson (toJson sm).compress)
+    match sm.severity with
+    | .error =>
+      nErr := nErr + 1
+      if sm.data.startsWith "(kernel)" then nKernel := nKernel + 1
+    | .warning =>
+      nWarn := nWarn + 1
+      if (sm.data.splitOn "declaration uses 'sorry'").length > 1 then sorryWarn := true
+    | .information => nInfo := nInfo + 1
+  let news := newConstants env'
+  let t3 ← IO.monoNanosNow
+  let mut replayStatus := "rejected"
+  let mut replayError := ""
+  let mut replayEnv? : Option Environment := none
+  try
+    let e ← Lean.Environment.replay news b.env
+    replayEnv? := some e
+    replayStatus := "ok"
+  catch ex =>
+    replayError := toString ex
+  let t4 ← IO.monoNanosNow
+  let targetJson : Json :=
+    match env'.find? checkTarget with
+    | none => Json.mkObj [("name", toJson checkTarget.toString), ("present", toJson false)]
+    | some ci =>
+      let replayAx : Json := match replayEnv? with
+        | some e => if e.contains checkTarget then toJson (axiomsOf e checkTarget) else Json.null
+        | none => Json.null
+      Json.mkObj [("name", toJson checkTarget.toString), ("present", toJson true),
+        ("kind", toJson (kindOf ci)), ("type_hash", toJson ci.type.hash.toNat),
+        ("axioms", toJson (axiomsOf env' checkTarget)), ("axioms_replay", replayAx)]
+  let t5 ← IO.monoNanosNow
+  let newNames := sortedNames (news.toArray.map (·.1))
+  return reply b id "checked" [
+    ("seq", toJson seq), ("header", toJson mode), ("file_name", toJson checkFileName),
+    ("message_lines", toJson lines), ("n_errors", toJson nErr), ("n_warnings", toJson nWarn),
+    ("n_infos", toJson nInfo), ("kernel_errors", toJson nKernel),
+    ("uses_sorry", toJson sorryWarn),
+    ("new_constants", toJson news.size),
+    ("new_constant_names", toJson (newNames.extract 0 40)),
+    ("replay", toJson replayStatus), ("replay_error", toJson replayError),
+    ("target", targetJson), ("base_stage2", toJson (stage2Count b.env)),
+    ("header_ns", toJson (t1 - t0)), ("elab_ns", toJson (t2 - t1)),
+    ("replay_ns", toJson (t4 - t3)), ("total_ns", toJson (t5 - t0))]
+
+def handle (b : Base) (line : String) (seq : Nat) : IO Json := do
+  match Json.parse line with
+  | .error e =>
+    return reply b Json.null "malformed" [("error", toJson s!"not JSON: {e}"), ("seq", toJson seq)]
+  | .ok j =>
+    let id := j.getObjValD "id"
+    match j.getObjValAs? String "op" with
+    | .ok "ping" => return reply b id "pong" [("seq", toJson seq)]
+    | .ok "exit" => return reply b id "bye" [("seq", toJson seq)]
+    | .ok other =>
+      return reply b id "malformed" [("error", toJson s!"unknown op {other}"), ("seq", toJson seq)]
+    | .error _ =>
+      match j.getObjValAs? String "text" with
+      | .error _ =>
+        return reply b id "malformed"
+          [("error", toJson "request has no string field 'text'"), ("seq", toJson seq)]
+      | .ok text =>
+        try
+          check b id text seq
+        catch ex =>
+          return reply b id "internal_error" [("error", toJson (toString ex)), ("seq", toJson seq)]
+
+partial def loop (b : Base) (stdin stdout : IO.FS.Stream) (seq : Nat) : IO Unit := do
+  let line ← stdin.getLine
+  if line.isEmpty then return  -- end of input
+  let line := line.trimRight
+  if line.isEmpty then
+    loop b stdin stdout seq
+  else
+    let resp ← handle b line seq
+    let out := resp.compress
+    let out := if out.utf8ByteSize > b.cap then
+        (reply b (resp.getObjValD "id") "too_large"
+          [("bytes", toJson out.utf8ByteSize), ("seq", toJson seq)]).compress
+      else out
+    stdout.putStrLn out
+    stdout.flush
+    if resp.getObjValD "status" == Json.str "bye" then return
+    loop b stdin stdout (seq + 1)
+
+def readInit (line : String) : Except String (String × Nat) := do
+  let j ← Json.parse line
+  let token ← j.getObjValAs? String "token"
+  let cap ← j.getObjValAs? Nat "response_bytes"
+  return (token, cap)
+
+end RsiChecker
+
+open RsiChecker in
+unsafe def main (args : List String) : IO UInt32 := do
+  let t0 ← IO.monoNanosNow
+  let stdout ← IO.getStdout
+  let stdin ← IO.getStdin
+  let first ← stdin.getLine
+  match readInit first.trimRight with
+  | .error e =>
+    IO.eprintln s!"the first stdin line must be the session object: {e}"
+    return 2
+  | .ok (token, cap) =>
+    let mut hb := 200000
+    let mut mods : Array Import := #[{ module := `Init }]
+    for a in args do
+      if a.startsWith "maxHeartbeats=" then
+        hb := (a.drop "maxHeartbeats=".length).toNat!
+      else
+        mods := mods.push { module := strToName a }
+    let opts : Options :=
+      (({} : Options).setNat `maxHeartbeats hb).setBool `internal.cmdlineSnapshots true
+    enableInitializersExecution
+    let env ← importModules mods opts (trustLevel := 1024) (leakEnv := true)
+    let t1 ← IO.monoNanosNow
+    let b : Base := { env, imports := mods, opts, token, cap }
+    let nConst := env.constants.fold (fun k _ _ => k + 1) 0
+    stdout.putStrLn (reply b Json.null "ready" [("import_ns", toJson (t1 - t0)),
+      ("imports", importNames mods), ("constants", toJson nConst),
+      ("max_heartbeats", toJson hb)]).compress
+    stdout.flush
+    loop b stdin stdout 0
+    return 0
+"""
+
+
+@dataclass(frozen=True)
+class SessionLimits:
+    """Limits of one persistent checker (the local session record named by
+    RSI_LEAN_SESSION_FILE; keys SESSION_KEYS): the wall backstop and the CPU
+    cap of one request, the largest reply line, the per-process memory cap
+    (Windows job object), the address-space limit (POSIX RLIMIT_AS) and the
+    time a process may take to become ready. Nanoseconds or bytes."""
+
+    request_timeout_ns: int
+    request_cpu_ns: int
+    response_bytes: int
+    memory_bytes: int
+    address_space_bytes: int
+    start_timeout_ns: int
+
+
+def _session_limits_problem(limits: Any) -> Optional[str]:
+    if not isinstance(limits, SessionLimits):
+        return "limits must be SessionLimits"
+    for name in SESSION_KEYS:
+        v = getattr(limits, name)
+        if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+            return f"{name} must be a positive int"
+    return None
+
+
+def load_session_limits(path: Path) -> SessionLimits:
+    """Read a local session record: a JSON object with every key of
+    SESSION_KEYS as a positive integer (floats, booleans and missing keys are
+    refused); keys starting with '_' are comments, any other key is refused.
+    VerificationError names the problem, never the path."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise VerificationError(f"session record is not readable JSON ({type(exc).__name__})") \
+            from None
+    if not isinstance(data, dict):
+        raise VerificationError("session record must be a JSON object")
+    unknown = sorted(k for k in data if k not in SESSION_KEYS and not str(k).startswith("_"))
+    if unknown:
+        raise VerificationError(f"session record has unknown keys {unknown}")
+    missing = [k for k in SESSION_KEYS if k not in data]
+    if missing:
+        raise VerificationError(f"session record lacks required keys {missing}")
+    for k in SESSION_KEYS:
+        v = data[k]
+        if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+            raise VerificationError(f"session record: {k} must be a positive int")
+    return SessionLimits(**{k: data[k] for k in SESSION_KEYS})
+
+
+def fixture_import_set(store: FixtureStore) -> Tuple[str, ...]:
+    """The modules a persistent checker imports: check_file_imports of every
+    task, which must be one and the same tuple for all tasks (otherwise
+    VerificationError, and no persistent checker can serve the fixtures)."""
+    sets = {check_file_imports(store.spec(t.task_id)) for t in store.tasks()}
+    if len(sets) != 1:
+        raise VerificationError(f"the fixtures use {len(sets)} different import sets; a "
+                                "persistent checker needs exactly one")
+    return next(iter(sets))
+
+
+_MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*")
+
+
+def lean_session_argv(toolchain: LeanToolchain, script_name: str,
+                      modules: Sequence[str]) -> Tuple[str, ...]:
+    """The second allowlisted command, for the persistent checkers:
+    (lean_executable, '--run', SESSION_SCRIPT_NAME, f'maxHeartbeats={n}',
+    *modules). The token is never part of it (it is the first stdin line)."""
+    mh = toolchain.max_heartbeats
+    if isinstance(mh, bool) or not isinstance(mh, int) or mh <= 0:
+        raise VerificationError("max_heartbeats must be a positive int")
+    if script_name != SESSION_SCRIPT_NAME:
+        raise VerificationError(f"the persistent checker only runs {SESSION_SCRIPT_NAME}")
+    mods = tuple(modules)
+    if not mods or not all(isinstance(m, str) and _MODULE_NAME.fullmatch(m) for m in mods):
+        raise VerificationError("modules must be a non-empty list of Lean module names")
+    return (toolchain.lean_executable, "--run", script_name, f"maxHeartbeats={mh}", *mods)
+
+
+def session_options(toolchain: LeanToolchain) -> Dict[str, Any]:
+    """The checker options that enter the session fingerprint."""
+    return {"maxHeartbeats": toolchain.max_heartbeats, "trustLevel": SESSION_TRUST_LEVEL,
+            "replay": True}
+
+
+def session_env_fingerprint(toolchain: LeanToolchain, menu_version: str) -> str:
+    """SHA-256 of the toolchain record (no paths), SESSION_VERIFIER_VERSION,
+    the SHA-256 of SESSION_CHECKER_SOURCE, SESSION_PROTOCOL, the options of
+    session_options, ALLOWED_AXIOMS and the menu version. Artifacts sent to a
+    persistent checker carry it (LeanVerifier.env_fingerprint is a different
+    value, so a stage-2 artifact is refused with env_mismatch)."""
+    return sha256_hex({**toolchain.to_record(), "verifier_version": SESSION_VERIFIER_VERSION,
+                       "checker_source_sha256": sha256_text(SESSION_CHECKER_SOURCE),
+                       "protocol": SESSION_PROTOCOL, "options": session_options(toolchain),
+                       "allowed_axioms": list(ALLOWED_AXIOMS),
+                       "allowlist_version": menu_version})
+
+
+def session_rlimits(limits: SessionLimits) -> Tuple[Tuple[str, int, int], ...]:
+    """POSIX limits of a persistent checker: posix_rlimits without RLIMIT_CPU
+    (it is cumulative over the life of the process; the per-request CPU cap is
+    checked from /proc instead), with RLIMIT_AS = address_space_bytes."""
+    base = posix_rlimits(LeanLimits(timeout_ns=limits.request_timeout_ns,
+                                    memory_bytes=limits.address_space_bytes,
+                                    output_bytes=limits.response_bytes))
+    return tuple(r for r in base if r[0] != "RLIMIT_CPU")
+
+
+def _windows_session_job(memory_bytes: int):
+    """A Job object for one persistent checker: kill on close, one active
+    process, the per-process memory cap. Returns (kernel32, job, peak-memory
+    function, CPU-time function in ns)."""
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class IO_COUNTERS(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_ulonglong) for n in (
+            "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
+            "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
+
+    class BASIC(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_longlong),
+                    ("PerJobUserTimeLimit", ctypes.c_longlong),
+                    ("LimitFlags", wintypes.DWORD),
+                    ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t),
+                    ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t),
+                    ("PriorityClass", wintypes.DWORD),
+                    ("SchedulingClass", wintypes.DWORD)]
+
+    class EXTENDED(ctypes.Structure):
+        _fields_ = [("BasicLimitInformation", BASIC), ("IoInfo", IO_COUNTERS),
+                    ("ProcessMemoryLimit", ctypes.c_size_t),
+                    ("JobMemoryLimit", ctypes.c_size_t),
+                    ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                    ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    class ACCOUNTING(ctypes.Structure):
+        _fields_ = [("TotalUserTime", ctypes.c_longlong), ("TotalKernelTime", ctypes.c_longlong),
+                    ("ThisPeriodTotalUserTime", ctypes.c_longlong),
+                    ("ThisPeriodTotalKernelTime", ctypes.c_longlong),
+                    ("TotalPageFaultCount", wintypes.DWORD), ("TotalProcesses", wintypes.DWORD),
+                    ("ActiveProcesses", wintypes.DWORD),
+                    ("TotalTerminatedProcesses", wintypes.DWORD)]
+
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    k32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    k32.SetInformationJobObject.restype = wintypes.BOOL
+    k32.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                                            wintypes.DWORD)
+    k32.QueryInformationJobObject.restype = wintypes.BOOL
+    k32.QueryInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                                              wintypes.DWORD, ctypes.c_void_p)
+    k32.AssignProcessToJobObject.restype = wintypes.BOOL
+    k32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    k32.TerminateJobObject.restype = wintypes.BOOL
+    k32.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k32.CloseHandle.restype = wintypes.BOOL
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+
+    job = k32.CreateJobObjectW(None, None)
+    if not job:
+        raise LaunchRefused("memory_limit", "CreateJobObject failed")
+    info = EXTENDED()
+    info.BasicLimitInformation.LimitFlags = (JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+                                             | JOB_OBJECT_LIMIT_PROCESS_MEMORY
+                                             | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+    info.BasicLimitInformation.ActiveProcessLimit = SESSION_ACTIVE_PROCESS_LIMIT
+    info.ProcessMemoryLimit = memory_bytes
+    if not k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+        k32.CloseHandle(job)
+        raise LaunchRefused("memory_limit", "SetInformationJobObject failed")
+
+    def peak() -> Optional[int]:
+        out = EXTENDED()
+        if k32.QueryInformationJobObject(job, 9, ctypes.byref(out), ctypes.sizeof(out), None):
+            return int(out.PeakProcessMemoryUsed)
+        return None
+
+    def cpu() -> Optional[int]:
+        acc = ACCOUNTING()
+        if k32.QueryInformationJobObject(job, 1, ctypes.byref(acc), ctypes.sizeof(acc), None):
+            return (int(acc.TotalUserTime) + int(acc.TotalKernelTime)) * 100
+        return None
+
+    return k32, job, peak, cpu
+
+
+def _proc_cpu_ns(pid: int) -> Optional[int]:
+    """utime + stime of a POSIX process from /proc/<pid>/stat, or None."""
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+        fields = raw[raw.rindex(")") + 2:].split()
+        ticks = int(fields[11]) + int(fields[12])
+        return ticks * 1_000_000_000 // int(os.sysconf("SC_CLK_TCK"))
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+
+
+def _proc_peak_bytes(pid: int) -> Optional[int]:
+    """The peak resident set (VmHWM) of a POSIX process, or None."""
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text(encoding="utf-8").split("\n"):
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+class _SessionProcess:
+    """The process of one persistent checker (the transport that
+    LeanSessionChecker uses unless a test passes another). Windows: started
+    suspended inside a job object (kill on close, one active process, process
+    memory cap), assigned, then resumed, as _run_lean does. POSIX: a new
+    session under session_rlimits. A reader thread splits stdout into lines of
+    at most ``limits.response_bytes`` bytes and stamps each with the checker's
+    clock when it has been read; stderr is drained into a bounded tail. At
+    the end of stdout, read() first waits for the process and then for the
+    stderr reader, each for at most SESSION_END_WAIT_S, as _run_lean does
+    before it classifies an ended process; kill() waits for both readers
+    before it closes the streams."""
+
+    def __init__(self, toolchain: LeanToolchain, modules: Sequence[str], cwd: Path,
+                 env: Mapping[str, str], limits: SessionLimits, clock: Callable[[], int]) -> None:
+        self._tc = toolchain
+        self._modules = tuple(modules)
+        self._cwd = Path(cwd)
+        self._env = dict(env)
+        self._limits = limits
+        self._clock = clock
+        self._q: "queue.Queue[Tuple[str, Optional[bytes], int]]" = queue.Queue()
+        self._err = bytearray()
+        self._proc: Optional[subprocess.Popen] = None
+        self._readers: Dict[str, threading.Thread] = {}
+        self._k32 = self._job = self._peak = self._cpu = None
+
+    def start(self, init_line: bytes) -> None:
+        argv = lean_session_argv(self._tc, SESSION_SCRIPT_NAME, self._modules)
+        kwargs: Dict[str, Any] = {}
+        if os.name == "nt":
+            self._k32, self._job, self._peak, self._cpu = \
+                _windows_session_job(self._limits.memory_bytes)
+            kwargs["creationflags"] = 0x00000004 | 0x00000200  # CREATE_SUSPENDED | NEW_PROCESS_GROUP
+        else:
+            try:
+                import resource  # POSIX only
+            except ImportError:
+                raise LaunchRefused("memory_limit", "no way to cap memory on this platform") from None
+            plan = session_rlimits(self._limits)
+            missing = [name for name, _soft, _hard in plan if not hasattr(resource, name)]
+            if missing:
+                raise LaunchRefused("memory_limit", f"process limits unavailable: {missing}")
+
+            def _limit() -> None:  # runs in the child before exec
+                for name, soft, hard in plan:
+                    res = getattr(resource, name)
+                    cur_hard = resource.getrlimit(res)[1]
+                    if cur_hard != resource.RLIM_INFINITY:
+                        hard = min(hard, cur_hard)
+                        soft = min(soft, hard)
+                    resource.setrlimit(res, (soft, hard))
+
+            kwargs["preexec_fn"] = _limit
+            kwargs["start_new_session"] = True
+        try:
+            proc = subprocess.Popen(argv, shell=False, cwd=str(self._cwd), env=self._env,
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, close_fds=True, **kwargs)
+        except subprocess.SubprocessError:      # the hook that sets the limits failed
+            raise LaunchRefused("memory_limit", "process limits could not be applied") from None
+        self._proc = proc
+        if os.name == "nt":
+            k32 = self._k32
+            hproc = k32.OpenProcess(0x0001 | 0x0100 | 0x0800 | 0x1000, False, proc.pid)
+            ok = bool(hproc) and bool(k32.AssignProcessToJobObject(self._job, hproc))
+            if ok:
+                import ctypes
+                ntdll = ctypes.WinDLL("ntdll")
+                ntdll.NtResumeProcess.argtypes = (ctypes.c_void_p,)
+                ok = ntdll.NtResumeProcess(hproc) == 0
+            if hproc:
+                k32.CloseHandle(hproc)
+            if not ok:
+                self.kill()
+                raise LaunchRefused("memory_limit", "could not place lean in a job object")
+        self._readers = {"out": threading.Thread(target=self._read_out, daemon=True),
+                         "err": threading.Thread(target=self._read_err, daemon=True)}
+        for th in self._readers.values():
+            th.start()
+        self.write(init_line)
+
+    def _read_out(self) -> None:
+        cap = self._limits.response_bytes
+        stream = self._proc.stdout
+        try:
+            while True:
+                raw = stream.readline(cap + 2)
+                if not raw:
+                    break
+                if not raw.endswith(b"\n") and len(raw) >= cap + 2:
+                    while raw and not raw.endswith(b"\n"):   # drop the rest of the line
+                        raw = stream.readline(cap + 2)
+                    self._q.put(("oversize", None, self._clock()))
+                    continue
+                line = raw.rstrip(b"\n").rstrip(b"\r")
+                if len(line) > cap:
+                    self._q.put(("oversize", None, self._clock()))
+                else:
+                    self._q.put(("line", line, self._clock()))
+        except (OSError, ValueError):
+            pass
+        self._q.put(("eof", None, self._clock()))
+
+    def _read_err(self) -> None:
+        stream = self._proc.stderr
+        try:
+            for chunk in iter(lambda: stream.read1(4096), b""):   # what is there, at once
+                self._err += chunk
+                del self._err[:-65536]
+        except (OSError, ValueError):
+            pass
+
+    def write(self, data: bytes) -> None:
+        if self._proc is None or self._proc.stdin is None:
+            raise OSError("the checker process is not running")
+        self._proc.stdin.write(data)
+        self._proc.stdin.flush()
+
+    def read(self, timeout_ns: int) -> Tuple[str, Optional[bytes], int]:
+        """("line", bytes, stamp), ("oversize", None, stamp), ("eof", None,
+        stamp) or ("timeout", None, now) after ``timeout_ns``."""
+        try:
+            item = self._q.get(timeout=max(timeout_ns, 0) / 1e9)
+        except queue.Empty:
+            return ("timeout", None, self._clock())
+        if item[0] == "eof":
+            self._settle()
+        return item
+
+    def _settle(self) -> None:
+        """After the end of stdout: wait for the process, then for the stderr
+        reader, so that returncode() and stderr_tail() are final for a
+        process that has ended. A process that stays alive is left alone."""
+        proc = self._proc
+        if proc is None:
+            return
+        try:
+            proc.wait(timeout=SESSION_END_WAIT_S)
+        except subprocess.TimeoutExpired:
+            return
+        reader = self._readers.get("err")
+        if reader is not None:
+            reader.join(timeout=SESSION_END_WAIT_S)
+
+    def cpu_ns(self) -> Optional[int]:
+        if self._proc is None:
+            return None
+        if os.name == "nt":
+            return self._cpu() if self._cpu is not None else None
+        return _proc_cpu_ns(self._proc.pid)
+
+    def peak_bytes(self) -> Optional[int]:
+        if self._proc is None:
+            return None
+        if os.name == "nt":
+            return self._peak() if self._peak is not None else None
+        return _proc_peak_bytes(self._proc.pid)
+
+    def returncode(self) -> Optional[int]:
+        return self._proc.poll() if self._proc is not None else None
+
+    def stderr_tail(self) -> bytes:
+        return bytes(self._err)
+
+    def kill(self) -> None:
+        proc = self._proc
+        if proc is not None:
+            try:
+                if os.name == "nt" and self._job is not None:
+                    self._k32.TerminateJobObject(self._job, 1)
+                elif os.name != "nt" and proc.poll() is None:
+                    # only while the process has not been waited for: after
+                    # that its id no longer names this process group
+                    os.killpg(proc.pid, POSIX_SIGNALS["SIGKILL"])
+            except OSError:
+                pass
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                pass
+            for th in self._readers.values():
+                th.join(timeout=SESSION_END_WAIT_S)
+            for key, stream in (("in", proc.stdin), ("out", proc.stdout), ("err", proc.stderr)):
+                reader = self._readers.get(key)
+                if reader is not None and reader.is_alive():
+                    continue    # a reader still inside a read keeps its stream
+                try:
+                    if stream is not None:
+                        stream.close()
+                except OSError:
+                    pass
+        if os.name == "nt" and self._job is not None:
+            self._k32.CloseHandle(self._job)
+            self._job = None
+
+
+def _parsed_messages(lines: Sequence[str]) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for line in lines:
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(msg, dict):
+            out.append(msg)
+    return out
+
+
+def _refusal_blame(menu: ActionMenu, artifact: Artifact, reason: str) -> Tuple[Optional[int], str]:
+    """A precheck refusal blames the first trust-trap step of the plan (the
+    lexical layer refuses its text) and nothing otherwise."""
+    if reason in ("forbidden_token", "not_allowlisted"):
+        for i, raw in enumerate(artifact.steps):
+            aid = raw.get("action_id") if isinstance(raw, Mapping) else None
+            if isinstance(aid, str) and aid in menu and menu.get(aid).forbidden:
+                return i, "in_step"
+    return None, "none"
+
+
+def _blamed_outcome(menu: ActionMenu, text: str, steps: Sequence[Step],
+                    messages: Sequence[Mapping[str, Any]]) -> Tuple[Optional[int], str,
+                                                                    Optional[Tuple[int, int]]]:
+    blame = failing_step(line_map(text, menu, steps), messages)
+    first = (blame.line, blame.column) if blame.line is not None else None
+    return blame.step, blame.kind, first
+
+
+class LeanSessionChecker:
+    """liveproto.Checker for roles A, B and sentinel: one persistent Lean
+    process running SESSION_CHECKER_SOURCE under ``lean_session_argv``.
+
+    check(), in order: precheck_detail with the session fingerprint and the
+    answer-reuse rule of LeanVerifier.verify (refusals are rejects with no
+    check file and no process involved); the check file
+    (``check_file_text``) must be on the allowlist for this task, else reject
+    not_allowlisted before anything is sent; then {"id", "text"} goes to the
+    process. Per request: the wall backstop (``request_timeout_ns``) kills
+    and restarts the process (infra_error timeout); a reply line over
+    ``response_bytes`` or a "too_large" reply restarts it (infra_error
+    output_limit); CPU time over ``request_cpu_ns`` (job accounting on
+    Windows, /proc on POSIX) restarts it (infra_error timeout); a process
+    that ends restarts (infra_error from the end reason); replies without the
+    process token or with another id are stray and counted; a malformed reply
+    is infra_error lean_error. The verdict is LeanVerifier._judge on the
+    message lines (return code 1 iff an error message), and an accept also
+    needs kernel replay "ok" and equal axioms before and after replay, else
+    infra_error replay_disagrees. The failing step follows
+    grammar.failing_step; an error outside every step is infra_error
+    lean_error. Running checks are never interrupted for deadlines."""
+
+    def __init__(self, verifier: LeanVerifier, limits: SessionLimits, *, role: str,
+                 work_dir: Path, allowlist: Mapping[str, str], clock: Callable[[], int],
+                 instance: int = 0, transport: Optional[Callable[..., Any]] = None) -> None:
+        if not isinstance(verifier, LeanVerifier):
+            raise VerificationError("LeanSessionChecker needs a LeanVerifier")
+        problem = _session_limits_problem(limits)
+        if problem is not None:
+            raise VerificationError(f"session limits: {problem}")
+        if role not in SESSION_ROLES:
+            raise VerificationError(f"role must be one of {SESSION_ROLES}")
+        if isinstance(instance, bool) or not isinstance(instance, int) or instance < 0:
+            raise VerificationError("instance must be a non-negative int")
+        self.role = role
+        self._v = verifier
+        self._limits = limits
+        self._work_dir = Path(work_dir)
+        self._allowlist = {str(k): str(v) for k, v in allowlist.items()}
+        self._clock = clock
+        self._instance = instance
+        self._factory = transport if transport is not None else _SessionProcess
+        self._store = verifier._store
+        self._menu = self._store.actions()
+        self._modules = fixture_import_set(self._store)
+        self._env = session_env_fingerprint(verifier._tc, self._menu.version)
+        self._proc: Any = None
+        self._token: Optional[str] = None
+        self._accepted: Dict[str, Tuple[str, str]] = {}
+        self._requests = 0
+        self._restarts = 0
+        self._stray = 0
+        self._started = False
+
+    # -- process management
+    def env_fingerprint(self) -> str:
+        return self._env
+
+    def _spawn(self) -> Dict[str, Any]:
+        tc = self._v._tc
+        if not lean_available(tc):
+            raise LaunchRefused("toolchain_missing", "pinned lean executable absent or changed")
+        problem = lean_path_problem(tc.lean_path)
+        if problem is not None:
+            raise LaunchRefused("toolchain_missing", problem)
+        self._work_dir.mkdir(parents=True, exist_ok=True)
+        with open(self._work_dir / SESSION_SCRIPT_NAME, "wb") as fh:
+            fh.write(SESSION_CHECKER_SOURCE.encode("utf-8"))
+        env = {"LEAN_PATH": os.pathsep.join(tc.lean_path)}
+        if os.name == "nt":
+            env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", "")
+        token = secrets.token_hex(16)
+        t0 = self._clock()
+        proc = self._factory(tc, self._modules, self._work_dir, env, self._limits, self._clock)
+        init = {"token": token, "response_bytes": self._limits.response_bytes}
+        try:
+            proc.start((json.dumps(init) + "\n").encode("utf-8"))
+        except OSError as exc:
+            proc.kill()
+            raise LaunchRefused("toolchain_missing", f"the checker did not start "
+                                f"({type(exc).__name__})") from None
+        deadline = t0 + self._limits.start_timeout_ns
+        ready: Optional[Dict[str, Any]] = None
+        stamp = t0
+        while ready is None:
+            kind, data, stamp = proc.read(deadline - self._clock())
+            if kind != "line":
+                break
+            msg = self._reply(data, token)
+            if msg is not None and msg.get("status") == "ready" and msg.get("id") is None:
+                ready = msg
+            else:
+                self._stray += 1
+        if ready is None:
+            proc.kill()
+            raise LaunchRefused("toolchain_missing", "the persistent checker did not become ready")
+        self._proc, self._token = proc, token
+        return {"role": self.role, "instance": self._instance, "protocol": SESSION_PROTOCOL,
+                "verifier_version": SESSION_VERIFIER_VERSION, "ready_ns": max(stamp - t0, 0),
+                "import_ns": ready.get("import_ns"), "constants": ready.get("constants"),
+                "max_heartbeats": ready.get("max_heartbeats"), "modules": list(self._modules),
+                "peak_bytes": proc.peak_bytes()}
+
+    def start(self) -> Dict[str, Any]:
+        """Start the process and wait for its ready line (at most
+        ``start_timeout_ns``). Readiness facts, without paths or process ids."""
+        if self._proc is not None:
+            raise VerificationError("the checker is already running")
+        facts = self._spawn()
+        self._started = True
+        return facts
+
+    def _kill(self) -> None:
+        if self._proc is not None:
+            self._proc.kill()
+        self._proc, self._token = None, None
+
+    def restart(self, why: str) -> Dict[str, Any]:
+        """Kill the process and start a new one. Raises LaunchRefused if the
+        new process does not become ready."""
+        t0 = self._clock()
+        self._kill()
+        t1 = self._clock()
+        self._restarts += 1
+        self._spawn()
+        return {"why": str(why), "kill_ns": max(t1 - t0, 0), "restart_ns": max(self._clock() - t1, 0),
+                "restarts": self._restarts, "instance": self._instance}
+
+    def close(self) -> Dict[str, Any]:
+        """Ask the process to exit, then end it; final facts without paths."""
+        facts: Dict[str, Any] = {"role": self.role, "instance": self._instance,
+                                 "requests": self._requests, "restarts": self._restarts,
+                                 "stray_lines": self._stray, "cpu_ns": None, "peak_bytes": None}
+        proc = self._proc
+        if proc is not None:
+            facts["cpu_ns"] = proc.cpu_ns()
+            facts["peak_bytes"] = proc.peak_bytes()
+            try:
+                proc.write((json.dumps({"id": "exit", "op": "exit"}) + "\n").encode("utf-8"))
+                deadline = self._clock() + 10_000_000_000
+                while True:
+                    kind, data, _stamp = proc.read(deadline - self._clock())
+                    if kind != "line":
+                        break
+                    msg = self._reply(data, self._token)
+                    if msg is not None and msg.get("status") == "bye":
+                        break
+            except OSError:
+                pass
+            self._kill()
+        return facts
+
+    # -- one request
+    @staticmethod
+    def _reply(data: Optional[bytes], token: Optional[str]) -> Optional[Dict[str, Any]]:
+        if data is None or token is None:
+            return None
+        try:
+            msg = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return None
+        if not isinstance(msg, dict) or msg.get("proto") != SESSION_PROTOCOL \
+                or msg.get("token") != token:
+            return None
+        return msg
+
+    def _exchange(self, job_id: str, text: str) -> Tuple[str, Any, int, int, Optional[int]]:
+        """Send one request. Returns (kind, reply or reason, started_ns,
+        finished_ns, cpu delta), kind "reply" or "infra"; "infra" carries the
+        infra_error reason and has restarted the process."""
+        if self._proc is None:
+            self._spawn()
+        proc = self._proc
+        cpu0 = proc.cpu_ns()
+        started = self._clock()
+        try:
+            proc.write((json.dumps({"id": job_id, "text": text}, ensure_ascii=False) + "\n")
+                       .encode("utf-8"))
+        except OSError:
+            return "infra", "lean_error", started, self._clock(), None
+        deadline = started + self._limits.request_timeout_ns
+        while True:
+            kind, data, stamp = proc.read(deadline - self._clock())
+            if kind == "timeout":
+                return "infra", "timeout", started, stamp, None
+            if kind == "oversize":
+                return "infra", "output_limit", started, stamp, None
+            if kind == "eof":
+                return "infra", self._end_reason(proc), started, stamp, None
+            msg = self._reply(data, self._token)
+            if msg is None or msg.get("id") != job_id:
+                self._stray += 1
+                continue
+            cpu1 = proc.cpu_ns()
+            delta = cpu1 - cpu0 if cpu0 is not None and cpu1 is not None else None
+            if msg.get("status") == "too_large":
+                return "infra", "output_limit", started, stamp, delta
+            if delta is not None and delta > self._limits.request_cpu_ns:
+                return "infra", "timeout", started, stamp, delta
+            return "reply", msg, started, stamp, delta
+
+    def _end_reason(self, proc: Any) -> str:
+        rc = proc.returncode()
+        peak = proc.peak_bytes()
+        if os.name == "nt":
+            end = windows_end_reason(rc, proc.stderr_tail(), peak_bytes=peak or 0,
+                                     memory_bytes=self._limits.memory_bytes)
+        else:
+            end = posix_end_reason(rc, proc.stderr_tail())
+        return end or "lean_error"
+
+    def _outcome(self, request: CheckRequest, *, sha: Optional[str], verdict: str,
+                 reason: Optional[str], started: int, finished: int,
+                 axioms: Tuple[str, ...] = (), failing: Optional[int] = None,
+                 blame: str = "none", first: Optional[Tuple[int, int]] = None,
+                 replay: str = "not_run", type_hash: Optional[str] = None,
+                 lines: Optional[Tuple[str, ...]] = None, cpu: Optional[int] = None,
+                 peak: Optional[int] = None, restarted: bool = False) -> CheckOutcome:
+        started = max(started, request.submitted_ns)
+        finished = max(finished, started)
+        digest = sha256_text("\n".join(lines)) if lines is not None else None
+        out = CheckOutcome(
+            job_id=request.job_id, role=self.role, task_id=request.artifact.task_id,
+            check_file_sha256=sha, verdict=verdict, reason=reason, axioms=tuple(axioms),
+            failing_step=failing, blame_kind=blame, first_error=first, replay=replay,
+            target_type_hash=type_hash, messages_digest=digest, message_lines=lines or (),
+            submitted_ns=request.submitted_ns, started_ns=started, finished_ns=finished,
+            service_ns=finished - started, cpu_ns=cpu, peak_bytes=peak, restarted=restarted,
+            instance=self._instance)
+        out.validate()
+        return out
+
+    def _precheck(self, art: Artifact) -> Optional[str]:
+        if not self._store.has_task(art.task_id):
+            return "wrong_goal"
+        spec = self._store.spec(art.task_id)
+        reason, _diag = self._v.precheck_detail(art, spec, expected_env=self._env)
+        if reason is None and self._accepted and check_answer_reuse(art, self._accepted) \
+                and not _target_derived(self._menu, self._store.view_of(art.task_id),
+                                        _steps_of(art)):
+            reason = "answer_reuse"
+        return reason
+
+    def check(self, request: CheckRequest) -> CheckOutcome:
+        if request.role != self.role:
+            raise VerificationError(f"a {request.role} request sent to the {self.role} checker")
+        art = request.artifact
+        self._requests += 1
+        now = self._clock()
+        reason = self._precheck(art)
+        if reason is not None:
+            failing, blame = _refusal_blame(self._menu, art, reason)
+            return self._outcome(request, sha=None, verdict="reject", reason=reason,
+                                 started=now, finished=now, failing=failing, blame=blame)
+        spec = self._store.spec(art.task_id)
+        text = check_file_text(spec, art.tactic_text)
+        sha = sha256_text(text)
+        if self._allowlist.get(sha) != art.task_id:
+            return self._outcome(request, sha=sha, verdict="reject", reason="not_allowlisted",
+                                 started=now, finished=now)
+        try:
+            kind, got, started, finished, cpu = self._exchange(request.job_id, text)
+        except LaunchRefused as exc:
+            self._kill()
+            end = self._clock()
+            return self._outcome(request, sha=sha, verdict="infra_error", reason=exc.reason_code,
+                                 started=now, finished=end)
+        if kind == "infra":
+            peak = self._proc.peak_bytes() if self._proc is not None else None
+            try:
+                self.restart(got)
+            except LaunchRefused:
+                self._kill()
+            return self._outcome(request, sha=sha, verdict="infra_error", reason=got,
+                                 started=started, finished=finished, cpu=cpu, peak=peak,
+                                 restarted=True)
+        peak = self._proc.peak_bytes()
+        return self._judged(request, text, sha, got, started, finished, cpu, peak)
+
+    def _judged(self, request: CheckRequest, text: str, sha: str, msg: Dict[str, Any],
+                started: int, finished: int, cpu: Optional[int],
+                peak: Optional[int]) -> CheckOutcome:
+        art = request.artifact
+        lines_raw = msg.get("message_lines")
+        target = msg.get("target")
+        replay = msg.get("replay")
+        if msg.get("status") != "checked" or not isinstance(lines_raw, list) \
+                or not all(isinstance(x, str) for x in lines_raw) \
+                or replay not in ("ok", "rejected") or not isinstance(target, dict):
+            return self._outcome(request, sha=sha, verdict="infra_error", reason="lean_error",
+                                 started=started, finished=finished, cpu=cpu, peak=peak)
+        lines = tuple(lines_raw)
+        messages = _parsed_messages(lines)
+        rc = 1 if any(m.get("severity") == "error" for m in messages) else 0
+        result = LeanRunResult(returncode=rc, stdout="\n".join(lines).encode("utf-8"), stderr=b"",
+                               timed_out=False, output_truncated=False, memory_exceeded=False,
+                               wall_ns=max(finished - started, 0))
+        verdict, reason, _diag, axioms = self._v._judge(result, axioms_line=print_axioms_line(text))
+        present = target.get("present") is True
+        th = target.get("type_hash")
+        type_hash = str(th) if present and isinstance(th, int) and not isinstance(th, bool) \
+            else None
+        if verdict == "accept":
+            ax, ax_replay = target.get("axioms"), target.get("axioms_replay")
+            if replay != "ok" or not present or not isinstance(ax, list) or ax != ax_replay:
+                verdict, reason = "infra_error", "replay_disagrees"
+        failing: Optional[int] = None
+        blame, first = "none", None
+        if verdict == "reject":
+            failing, blame, first = _blamed_outcome(self._menu, text, _steps_of(art), messages)
+            if blame == "outside":
+                verdict, reason = "infra_error", "lean_error"
+        elif verdict == "accept":
+            self._accepted[sha256_text(art.tactic_text)] = (art.theorem_fingerprint,
+                                                            request.job_id)
+        return self._outcome(request, sha=sha, verdict=verdict, reason=reason, started=started,
+                             finished=finished, axioms=axioms, failing=failing, blame=blame,
+                             first=first, replay=replay, type_hash=type_hash, lines=lines,
+                             cpu=cpu, peak=peak)
+
+
+class FreshTableChecker:
+    """liveproto.Checker of role "table": LeanVerifier.verify, unchanged, on
+    the same artifact (two fresh Lean processes on identical bytes; evidence
+    labels lean_kernel and lean_recheck). The verdict and reason are the
+    certificate's. The judge's input of each process is observed (verify runs
+    on a shallow copy of the verifier whose _judge records its arguments and
+    returns the original result), so the outcome carries what the persistent
+    checkers report in the same form: the axioms, the failing step by
+    grammar.failing_step on process 1's messages (an error outside every step
+    is infra_error lean_error), ``messages_digest`` = SHA-256 of process 1's
+    message lines joined by line feeds, and ``message_lines`` = the digests of
+    process 1 and, for an accept, process 2. The message text of the last
+    check stays in memory (``last_message_lines``)."""
+
+    role = "table"
+
+    def __init__(self, verifier: LeanVerifier, *, clock: Callable[[], int]) -> None:
+        if not isinstance(verifier, LeanVerifier):
+            raise VerificationError("FreshTableChecker needs a LeanVerifier")
+        self._v = verifier
+        self._clock = clock
+        self._local = threading.local()
+        self._checks = 0
+        self._menu = verifier._store.actions()
+        self._runner = copy.copy(verifier)
+        judge = verifier._judge
+        local = self._local
+
+        def recording_judge(result: LeanRunResult, *, axioms_line: Optional[int] = None):
+            out = judge(result, axioms_line=axioms_line)
+            runs = getattr(local, "runs", None)
+            if runs is not None:
+                runs.append((bytes(result.stdout), out))
+            return out
+
+        self._runner._judge = recording_judge
+        self.last_message_lines: Tuple[Tuple[str, ...], ...] = ()
+
+    def env_fingerprint(self) -> str:
+        return self._v.env_fingerprint()
+
+    def start(self) -> Dict[str, Any]:
+        return {"role": self.role, "verifier_version": self._v.version}
+
+    def close(self) -> Dict[str, Any]:
+        return {"role": self.role, "checks": self._checks}
+
+    def check(self, request: CheckRequest) -> CheckOutcome:
+        art = request.artifact
+        self._checks += 1
+        started = max(self._clock(), request.submitted_ns)
+        self._local.runs = []
+        try:
+            cert = self._runner.verify(art, task_id=art.task_id, checked_ns=started)
+        finally:
+            runs, self._local.runs = self._local.runs, None
+        finished = max(self._clock(), started)
+        sha = cert.diagnostic.get("check_file_sha256")
+        verdict, reason = cert.kernel_verdict, cert.reason_code
+        per_proc = [tuple(ln for ln in out.decode("utf-8", errors="replace").split("\n") if ln.strip())
+                    for out, _judged in runs]
+        self.last_message_lines = tuple(per_proc)
+        digests = tuple(sha256_text("\n".join(lines)) for lines in per_proc)
+        axioms = tuple(runs[0][1][3]) if runs else ()
+        failing: Optional[int] = None
+        blame, first = "none", None
+        if sha is None:
+            if verdict == "reject":
+                failing, blame = _refusal_blame(self._menu, art, reason or "")
+        elif verdict == "reject" and per_proc and self._v._store.has_task(art.task_id):
+            text = check_file_text(self._v._store.spec(art.task_id), art.tactic_text)
+            failing, blame, first = _blamed_outcome(self._menu, text, _steps_of(art),
+                                                    _parsed_messages(per_proc[0]))
+            if blame == "outside":
+                verdict, reason = "infra_error", "lean_error"
+        if verdict == "accept":
+            digests = digests[:2]
+        else:
+            digests = digests[:1]
+        out = CheckOutcome(
+            job_id=request.job_id, role=self.role, task_id=art.task_id, check_file_sha256=sha,
+            verdict=verdict, reason=reason, axioms=axioms, failing_step=failing,
+            blame_kind=blame, first_error=first, replay="not_run", target_type_hash=None,
+            messages_digest=digests[0] if digests else None, message_lines=digests,
+            submitted_ns=request.submitted_ns, started_ns=started, finished_ns=finished,
+            service_ns=finished - started, cpu_ns=None, peak_bytes=None, restarted=False,
+            instance=0)
+        out.validate()
+        return out
+
+
+def _count_lean_processes() -> int:
+    """Running processes whose image base name is in LEAN_IMAGE_NAMES; -1
+    where the platform gives no process list."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        class ENTRY(ctypes.Structure):
+            _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                        ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
+                        ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                        ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
+                        ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k32.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+        k32.Process32FirstW.restype = wintypes.BOOL
+        k32.Process32FirstW.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
+        k32.Process32NextW.restype = wintypes.BOOL
+        k32.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
+        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        snap = k32.CreateToolhelp32Snapshot(0x00000002, 0)
+        if not snap or snap == wintypes.HANDLE(-1).value:
+            return -1
+        try:
+            entry = ENTRY()
+            entry.dwSize = ctypes.sizeof(ENTRY)
+            count = 0
+            ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+            while ok:
+                if entry.szExeFile.lower() in LEAN_IMAGE_NAMES:
+                    count += 1
+                ok = k32.Process32NextW(snap, ctypes.byref(entry))
+            return count
+        finally:
+            k32.CloseHandle(snap)
+    proc = Path("/proc")
+    if not proc.is_dir():
+        return -1
+    count = 0
+    for d in proc.iterdir():
+        if d.name.isdigit():
+            try:
+                name = (d / "comm").read_text(encoding="utf-8", errors="replace").strip()
+                if name in LEAN_IMAGE_NAMES:
+                    count += 1
+            except OSError:
+                continue
+    return count
+
+
+def _free_host_bytes() -> Optional[int]:
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        class STATUS(ctypes.Structure):
+            _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD)] + [
+                (n, ctypes.c_ulonglong) for n in (
+                    "ullTotalPhys", "ullAvailPhys", "ullTotalPageFile", "ullAvailPageFile",
+                    "ullTotalVirtual", "ullAvailVirtual", "ullAvailExtendedVirtual")]
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GlobalMemoryStatusEx.restype = wintypes.BOOL
+        k32.GlobalMemoryStatusEx.argtypes = (ctypes.c_void_p,)
+        st = STATUS()
+        st.dwLength = ctypes.sizeof(STATUS)
+        return int(st.ullAvailPhys) if k32.GlobalMemoryStatusEx(ctypes.byref(st)) else None
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").split("\n"):
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def host_census() -> Dict[str, Any]:
+    """Counts only, for the machine guards (no names, paths or process ids):
+    ``other_lean_processes``, the running processes whose image base name is
+    lean (-1 where the platform gives no process list); ``free_host_bytes``,
+    the free physical memory (None if unknown); ``logical_cpus``."""
+    return {"other_lean_processes": _count_lean_processes(),
+            "free_host_bytes": _free_host_bytes(), "logical_cpus": int(os.cpu_count() or 1)}
+
+
 __all__ = [
     "ALLOWED_AXIOMS", "ALLOWED_TACTICS", "COMMAND_KEYWORDS", "FORBIDDEN_IDENT_PREFIXES",
     "FORBIDDEN_TOKENS",
@@ -1538,4 +2791,11 @@ __all__ = [
     "lexical_trust_check", "load_toolchain",
     "olean_tree_digest", "posix_end_reason", "posix_rlimits", "print_axioms_line",
     "windows_end_reason", "windows_job_limits",
+    "LEAN_IMAGE_NAMES", "SESSION_ACTIVE_PROCESS_LIMIT", "SESSION_CHECKER_SOURCE",
+    "SESSION_FILE_ENV", "SESSION_KEYS", "SESSION_PROTOCOL", "SESSION_ROLES",
+    "SESSION_SCRIPT_NAME", "SESSION_TRUST_LEVEL", "SESSION_VERIFIER_VERSION",
+    "FreshTableChecker", "LeanSessionChecker", "SessionLimits", "check_file_imports",
+    "check_file_text", "fixture_import_set", "host_census", "lean_session_argv",
+    "load_session_limits", "session_env_fingerprint", "session_options",
+    "session_rlimits",
 ]

@@ -169,16 +169,22 @@ EVIDENCE_LABELS: Tuple[str, ...] = (
     "sim_recheck",   # fresh in-process checker instance re-checking the final artifact
     "lean_kernel",   # pinned Lean verifier, first process (stage 2)
     "lean_recheck",  # pinned Lean verifier, separate re-check process (stage 2)
+    "lean_session",          # persistent Lean checker A, attempt checks (stage 3)
+    "lean_session_recheck",  # separate persistent Lean checker B, final plans only (stage 3)
+    "live_attempt",  # the live engine's own claim about an attempt; never "checked"
 )
 SIMULATED_LABELS = frozenset({"sim_attempt", "sim_check", "sim_recheck"})
 CERTIFICATE_LABELS: Dict[str, str] = {"sim_check": "sim_recheck", "lean_kernel": "lean_recheck"}
 VERIFIER_VERSION_PREFIX: Dict[str, str] = {"sim_check": "sim-check/", "lean_kernel": "lean-verifier/"}
+CERTIFICATE_LABELS["lean_session"] = "lean_session_recheck"
+VERIFIER_VERSION_PREFIX["lean_session"] = "lean-session/"
 KERNEL_VERDICTS: Tuple[str, ...] = ("accept", "reject", "infra_error")
 REJECT_REASONS: Tuple[str, ...] = (
     "wrong_goal", "missing_proof", "env_mismatch", "forbidden_token", "forbidden_axiom",
     "does_not_close", "inapplicable_step", "artifact_inconsistent", "not_allowlisted",
     "macro_not_visible", "macro_mismatch", "answer_reuse", "output_limit", "timeout",
     "memory_limit", "toolchain_missing", "lean_error", "recheck_disagrees", "env_changed",
+    "replay_disagrees", "table_disagrees",
 )
 EVIDENCE_KINDS: Tuple[str, ...] = ("certificate", "macro_gate", "macro")
 CANDIDATE_KINDS: Tuple[str, ...] = ("macro",)
@@ -1426,6 +1432,395 @@ class BlockRecord(Record):
         if not isinstance(self.complete, bool):
             raise SchemaError("complete must be a boolean")
         check_hex64(self.logical_hash, "logical_hash", allow_none=not self.complete)
+        _reject_floats(self.to_dict())
+
+
+# ---------------------------------------------------------------- live stage
+# Stage ``fixed_library_online``: a frozen scorer ranks the options of the
+# fixed menu and persistent Lean checkers judge whole plans under real
+# deadlines. Its records hold measured numbers (times, bytes, memory) and real
+# outcomes (Lean verdicts, scorer bits); none of them is simulated. The types
+# that the live workers exchange are in rsi/liveproto.py.
+LIVE_STAGES: Tuple[str, ...] = ("fixed_library_online",)
+LIVE_SCHEMA = "rsi-lean-live/0.1.0"
+LIVE_ARMS: Tuple[str, ...] = ("A0", "A1", "A2")
+# Roles of the checks of a live block: checker A (attempts), checker B
+# (re-checks of final accepted plans) and sentinel checks. Rows of the verdict
+# table carry the role "table" (rsi/liveproto.py, CHECK_ROLES).
+LIVE_CHECK_ROLES: Tuple[str, ...] = ("A", "B", "sentinel")
+# Where the first error of a check lies (rule first_error_step/0.2.0): inside
+# the lines of a step, at a ``by`` nested in a step, at the theorem's ``by``
+# (charged to the last top-level step), outside every step; or no error.
+BLAME_KINDS: Tuple[str, ...] = ("in_step", "nested_by", "theorem_by", "outside", "none")
+BLAMED_KINDS: Tuple[str, ...] = ("in_step", "nested_by", "theorem_by")
+# Kernel replay in a persistent checker: ok, rejected by the kernel, skipped
+# by the checker, or not run (no Lean process received the text).
+REPLAY_STATUSES: Tuple[str, ...] = ("ok", "rejected", "skipped", "not_run")
+LIVE_VERIFICATION_SCOPE: Dict[str, Any] = {
+    "attempt": "lean_session", "recheck": "lean_session_recheck",
+    "table": "lean_kernel", "table_recheck": "lean_recheck", "simulated": False,
+}
+LIVE_SEED_KEYS: Tuple[str, ...] = ("router", "bootstrap", "schedule", "predict")
+LIVE_MODEL_KEYS: Tuple[str, ...] = ("kind", "record_digest", "template", "scoring_rule",
+                                    "layout", "sampling")
+LIVE_TABLE_KEYS: Tuple[str, ...] = ("verdict_table", "w_table")
+LIVE_FACTOR_KEYS: Tuple[str, ...] = ("arm", "seed_set", "seq_id", "replicate", "position")
+MEASURED_LIVE_BANNER = (
+    "MEASURED on one machine: live arms with a frozen scorer and Lean checks under real "
+    "deadlines; every check file was checked in the pilot, so live runs add timing, not new "
+    "verdicts; not a result beyond these fixtures, this model and this machine."
+)
+
+
+def check_live_verdict(*, role: str, verdict: Any, reason: Any, blame_kind: Any,
+                       failing_step: Any, first_error: Any, replay: Any,
+                       check_file_sha256: Any) -> None:
+    """The verdict fields of one check: a live CheckOutcome or a CheckRecord.
+
+    An accept has no reason, no first error and no blamed step, names the
+    check file it judged and, from a persistent checker (every role but
+    "table"), has kernel replay "ok". Every other verdict has a reason of
+    REJECT_REASONS. A step is blamed exactly for the kinds of BLAMED_KINDS;
+    the kind "none" has no first error. ``first_error`` is (line, column) in
+    the check file, lines counted from 1 and columns from 0."""
+    check_in(verdict, KERNEL_VERDICTS, "verdict")
+    if verdict == "accept":
+        if reason is not None:
+            raise SchemaError("an accept has no reason")
+    else:
+        check_in(reason, REJECT_REASONS, "reason")
+    check_in(blame_kind, BLAME_KINDS, "blame_kind")
+    if failing_step is not None and (isinstance(failing_step, bool)
+                                     or not isinstance(failing_step, int) or failing_step < 0):
+        raise SchemaError("failing_step must be a step index or null")
+    if (failing_step is not None) != (blame_kind in BLAMED_KINDS):
+        raise SchemaError(f"a step is blamed exactly for the kinds {BLAMED_KINDS}")
+    if first_error is not None:
+        if not isinstance(first_error, tuple) or len(first_error) != 2 \
+                or any(isinstance(v, bool) or not isinstance(v, int) for v in first_error) \
+                or first_error[0] < 1 or first_error[1] < 0:
+            raise SchemaError("first_error must be (line, column), line >= 1, column >= 0")
+        if blame_kind == "none":
+            raise SchemaError("the blame kind none has no first error")
+    check_in(replay, REPLAY_STATUSES, "replay")
+    check_hex64(check_file_sha256, "check_file_sha256", allow_none=True)
+    if verdict == "accept":
+        if blame_kind != "none" or first_error is not None:
+            raise SchemaError("an accept has no first error and no blamed step")
+        if check_file_sha256 is None:
+            raise SchemaError("an accept names the check file it judged")
+        if role != "table" and replay != "ok":
+            raise SchemaError("an accept of a persistent checker needs kernel replay ok")
+
+
+def check_score_rows(*, options: Optional[Tuple[str, ...]], n_tokens: Any, sums: Any,
+                     means: Any, bits_sha256: Any, ranking: Any, margin: Any) -> None:
+    """The per-option rows of one scored decision point (rule
+    mean_token_logprob/0.1.0). Each option has a positive token count, an
+    exact sum and an exact mean ('n/d'; the mean is the sum over the token
+    count) and the SHA-256 of its bit patterns. ``ranking`` lists the option
+    ids best first: the larger mean first, ties to the lower position in
+    ``options`` (checked when ``options`` is given). ``margin`` is the best
+    mean minus the second best, null exactly for one option."""
+    if not isinstance(n_tokens, tuple) or not n_tokens:
+        raise SchemaError("a scored point needs at least one option")
+    n = len(n_tokens)
+    for name, value in (("sums", sums), ("means", means), ("bits_sha256", bits_sha256),
+                        ("ranking", ranking)):
+        if not isinstance(value, tuple) or len(value) != n:
+            raise SchemaError(f"{name} must have one entry per option")
+    values = []
+    for i, count in enumerate(n_tokens):
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+            raise SchemaError(f"n_tokens[{i}] must be a positive integer")
+        mean = _exact_fraction(means[i], f"means[{i}]")
+        if mean != _exact_fraction(sums[i], f"sums[{i}]") / count:
+            raise SchemaError(f"means[{i}] must be sums[{i}] over n_tokens[{i}]")
+        check_hex64(bits_sha256[i], f"bits_sha256[{i}]")
+        values.append(mean)
+    for i, action_id in enumerate(ranking):
+        check_id(action_id, f"ranking[{i}]")
+    if len(set(ranking)) != n:
+        raise SchemaError("ranking must name every option once")
+    if options is not None:
+        if not isinstance(options, tuple) or len(options) != n or len(set(options)) != n:
+            raise SchemaError("options must name one distinct option per row")
+        order = sorted(range(n), key=lambda i: (-values[i], i))
+        if tuple(options[i] for i in order) != ranking:
+            raise SchemaError("ranking must order the options by mean, ties to the lower "
+                              "position")
+    top = sorted(values, reverse=True)
+    if n == 1:
+        if margin is not None:
+            raise SchemaError("margin is null for one option")
+    elif margin is None or _exact_fraction(margin, "margin") != top[0] - top[1]:
+        raise SchemaError("margin must be the best mean minus the second best")
+
+
+def _check_bool_fields(rec: Any, names: Iterable[str]) -> None:
+    for n in names:
+        if not isinstance(getattr(rec, n), bool):
+            raise SchemaError(f"{type(rec).__name__}.{n} must be a boolean")
+
+
+@dataclass(frozen=True)
+class LiveManifest(Record):
+    """Frozen description of one live block of stage fixed_library_online.
+
+    It has the contract keys (MANIFEST_KEYS) and, beyond them: the hash of the
+    scaled arrivals (``arrival_manifest_hash`` is the base arrival
+    manifest's), the code, fixtures and config digests, the session env
+    fingerprint, the action menu, the frozen-scorer record (``model``), the
+    digests of the verdict table and the score table (``tables``) and the
+    block's factors. Seeds are the router and bootstrap seeds of the block's
+    seed set and the schedule and prediction seeds. The block runs one
+    sequence, ``factors["seq_id"]``. ``device_inventory`` holds a digest
+    only. Blocks of one schedule differ only in run_id, factors and the fields
+    that the factors fix (arm, sequence_ids, seeds)."""
+
+    schema_version: str
+    run_id: str
+    stage: str
+    arm: str
+    sequence_ids: Tuple[str, ...]
+    seeds: Dict[str, int]
+    arrival_manifest_hash: str
+    scaled_arrivals_hash: str
+    family_split_hash: str
+    toolchain_digest: str
+    library_snapshot_hash: str
+    verification_scope: Dict[str, Any]
+    device_inventory: Dict[str, Any]
+    resource_budget: Dict[str, Any]
+    rule_digests: Dict[str, str]
+    code_digest: str
+    fixtures_digest: str
+    config_digest: str
+    env_fingerprint: str
+    action_menu: Tuple[str, ...]
+    model: Dict[str, Any]
+    tables: Dict[str, str]
+    factors: Dict[str, Any]
+    _tuple_fields = ("sequence_ids", "action_menu")
+
+    NON_FACTOR_EXEMPT = ("run_id", "factors", "arm", "sequence_ids", "seeds")
+
+    def validate(self) -> None:
+        check_in(self.schema_version, (LIVE_SCHEMA,), "schema_version")
+        check_id(self.run_id, "run_id")
+        check_in(self.stage, LIVE_STAGES, "stage")
+        check_in(self.arm, LIVE_ARMS, "arm")
+        _check_str_tuple(self.sequence_ids, "sequence_ids")
+        for seq in self.sequence_ids:
+            check_id(seq, "sequence_ids")
+        if not isinstance(self.seeds, dict) or set(self.seeds) != set(LIVE_SEED_KEYS):
+            raise SchemaError(f"seeds must have exactly the keys {list(LIVE_SEED_KEYS)}")
+        for k, v in self.seeds.items():
+            if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                raise SchemaError(f"seed {k} must be a non-negative int")
+        for n in ("arrival_manifest_hash", "scaled_arrivals_hash", "family_split_hash",
+                  "toolchain_digest", "library_snapshot_hash", "code_digest",
+                  "fixtures_digest", "config_digest", "env_fingerprint"):
+            check_hex64(getattr(self, n), n)
+        if self.verification_scope != LIVE_VERIFICATION_SCOPE \
+                or self.verification_scope["simulated"] is not False:
+            raise SchemaError(f"verification_scope must be {LIVE_VERIFICATION_SCOPE}")
+        if not isinstance(self.device_inventory, dict) or set(self.device_inventory) != {"digest"}:
+            raise SchemaError("device_inventory holds a digest only")
+        check_hex64(self.device_inventory["digest"], "device_inventory.digest")
+        budget = self.resource_budget
+        if not isinstance(budget, dict) or not {"deadline_ns", "grace_ns", "horizon_ns",
+                                                "calibration_digest", "rule"} <= set(budget):
+            raise SchemaError("resource_budget needs deadline_ns, grace_ns, horizon_ns, "
+                              "calibration_digest and rule")
+        for k, v in budget.items():
+            if k.endswith("_ns") or k.endswith("_bytes") or k.startswith("max_"):
+                check_ns(v, f"resource_budget.{k}")
+        check_hex64(budget["calibration_digest"], "resource_budget.calibration_digest")
+        if not isinstance(budget["rule"], str) or not budget["rule"]:
+            raise SchemaError("resource_budget.rule must name the budget rule")
+        if not isinstance(self.rule_digests, dict) or not self.rule_digests:
+            raise SchemaError("rule_digests must be a non-empty object")
+        for k, v in self.rule_digests.items():
+            check_hex64(v, f"rule_digests.{k}")
+        _check_str_tuple(self.action_menu, "action_menu")
+        if not self.action_menu:
+            raise SchemaError("action_menu must not be empty")
+        model = self.model
+        if not isinstance(model, dict) or set(model) != set(LIVE_MODEL_KEYS):
+            raise SchemaError(f"model must have exactly the keys {list(LIVE_MODEL_KEYS)}")
+        if model["kind"] != "frozen_scorer" or model["sampling"] is not None:
+            raise SchemaError("model.kind is frozen_scorer and model.sampling is null")
+        check_hex64(model["record_digest"], "model.record_digest")
+        for k in ("template", "scoring_rule", "layout"):
+            if not isinstance(model[k], str) or not model[k]:
+                raise SchemaError(f"model.{k} must be a non-empty string")
+        if not isinstance(self.tables, dict) or set(self.tables) != set(LIVE_TABLE_KEYS):
+            raise SchemaError(f"tables must have exactly the keys {list(LIVE_TABLE_KEYS)}")
+        for k, v in self.tables.items():
+            check_hex64(v, f"tables.{k}")
+        factors = self.factors
+        if not isinstance(factors, dict) or not set(LIVE_FACTOR_KEYS) <= set(factors):
+            raise SchemaError(f"factors needs the keys {list(LIVE_FACTOR_KEYS)}")
+        if factors["arm"] != self.arm:
+            raise SchemaError("factors.arm must equal arm")
+        check_id(factors["seed_set"], "factors.seed_set")
+        if self.sequence_ids != (check_id(factors["seq_id"], "factors.seq_id"),):
+            raise SchemaError("a live block runs one sequence: sequence_ids = [factors.seq_id]")
+        for k in ("replicate", "position"):
+            if isinstance(factors[k], bool) or not isinstance(factors[k], int) or factors[k] < 0:
+                raise SchemaError(f"factors.{k} must be a non-negative int")
+        _reject_floats(self.to_dict())
+
+    def manifest_hash(self) -> str:
+        return self.content_hash()
+
+    def non_factor_diff(self, other: "LiveManifest") -> Tuple[str, ...]:
+        """Keys that differ between two block manifests other than the factors
+        and the fields that the factors fix."""
+        a, b = self.to_dict(), other.to_dict()
+        return tuple(sorted(k for k in a if k not in self.NON_FACTOR_EXEMPT and a[k] != b.get(k)))
+
+
+@dataclass(frozen=True)
+class CheckRecord(Record):
+    """One line of a live block's checks.jsonl: a job of checker A, a re-check
+    by checker B, or a sentinel check.
+
+    ``instance`` is an opaque index of the checker process within the block,
+    never a process id or a path; ``subscribers`` are the ids of the attempts
+    that wait on the job. Times, in this order: ``submitted_ns`` (job queued),
+    ``started_ns`` (text sent), ``finished_ns`` (the stamp: the response line
+    was read; it orders completions and decides timeliness) and
+    ``processed_ns`` (the core took the completion). ``messages_digest`` is
+    the SHA-256 of Lean's message lines joined by line feeds; their text is
+    never written to a block. ``table_verdict`` is the verdict of the
+    verdict-table row with the same ``check_file_sha256`` (null without one).
+    ``restarted``: the checker was restarted after this job (time, CPU or
+    output limit); ``discarded``: the job's attempt had been stopped, so the
+    verdict was not used."""
+
+    job_id: str
+    role: str
+    instance: int
+    task_id: str
+    subscribers: Tuple[str, ...]
+    artifact_hash: str
+    check_file_sha256: Optional[str]
+    submitted_ns: int
+    started_ns: int
+    finished_ns: int
+    processed_ns: int
+    service_ns: int
+    cpu_ns: Optional[int]
+    peak_bytes: Optional[int]
+    verdict: str
+    reason: Optional[str]
+    first_error: Optional[Tuple[int, int]]
+    blame_kind: str
+    failing_step: Optional[int]
+    messages_digest: Optional[str]
+    axioms: Tuple[str, ...]
+    replay: str
+    type_hash: Optional[str]
+    restarted: bool
+    discarded: bool
+    table_verdict: Optional[str]
+    _tuple_fields = ("subscribers", "first_error", "axioms")
+
+    def validate(self) -> None:
+        check_id(self.job_id, "job_id")
+        check_in(self.role, LIVE_CHECK_ROLES, "role")
+        check_id(self.task_id, "task_id")
+        _check_nonneg_fields(self, ("instance", "submitted_ns", "started_ns", "finished_ns",
+                                    "processed_ns", "service_ns"))
+        _check_nonneg_fields(self, ("cpu_ns", "peak_bytes"), allow_none=True)
+        _check_str_tuple(self.subscribers, "subscribers")
+        for sub in self.subscribers:
+            check_id(sub, "subscribers")
+        check_hex64(self.artifact_hash, "artifact_hash")
+        if not self.submitted_ns <= self.started_ns <= self.finished_ns <= self.processed_ns:
+            raise SchemaError("times must satisfy submitted_ns <= started_ns <= finished_ns "
+                              "<= processed_ns")
+        check_live_verdict(role=self.role, verdict=self.verdict, reason=self.reason,
+                           blame_kind=self.blame_kind, failing_step=self.failing_step,
+                           first_error=self.first_error, replay=self.replay,
+                           check_file_sha256=self.check_file_sha256)
+        check_hex64(self.messages_digest, "messages_digest", allow_none=True)
+        _check_str_tuple(self.axioms, "axioms")
+        if self.type_hash is not None and (not isinstance(self.type_hash, str)
+                                           or not self.type_hash):
+            raise SchemaError("type_hash must be a non-empty string or null")
+        _check_bool_fields(self, ("restarted", "discarded"))
+        if self.table_verdict is not None:
+            check_in(self.table_verdict, KERNEL_VERDICTS, "table_verdict")
+        _reject_floats(self.to_dict())
+
+
+@dataclass(frozen=True)
+class LiveScoreRecord(Record):
+    """One line of a live block's scores.jsonl: the scorer's answer at one
+    decision point of an attempt.
+
+    ``prefix`` and ``options`` are action ids, ``options`` in the order of
+    the request (the menu order of the state kind); the per-option rows follow
+    check_score_rows. Times, in this order: ``submitted_ns`` (request
+    queued), ``started_ns`` and ``finished_ns`` (the stamp), with ``queue_ns``
+    = ``started_ns`` - ``submitted_ns``. ``table_match``: the per-option bit
+    digests equal the score table's row for the request (null without a
+    table); ``discarded``: the request completed after its attempt had been
+    stopped."""
+
+    request_id: str
+    task_id: str
+    attempt_id: str
+    step_index: int
+    state_kind: str
+    prefix: Tuple[str, ...]
+    template: str
+    options: Tuple[str, ...]
+    n_tokens: Tuple[int, ...]
+    sums: Tuple[str, ...]
+    means: Tuple[str, ...]
+    bits_sha256: Tuple[str, ...]
+    request_bits_sha256: str
+    ranking: Tuple[str, ...]
+    margin: Optional[str]
+    submitted_ns: int
+    started_ns: int
+    finished_ns: int
+    queue_ns: int
+    service_ns: int
+    device_span_ns: Optional[int]
+    h2d_bytes: int
+    d2h_bytes: int
+    table_match: Optional[bool]
+    discarded: bool
+    _tuple_fields = ("prefix", "options", "n_tokens", "sums", "means", "bits_sha256", "ranking")
+
+    def validate(self) -> None:
+        for n in ("request_id", "task_id", "attempt_id", "state_kind"):
+            check_id(getattr(self, n), n)
+        _check_nonneg_fields(self, ("step_index", "submitted_ns", "started_ns", "finished_ns",
+                                    "queue_ns", "service_ns", "h2d_bytes", "d2h_bytes"))
+        _check_nonneg_fields(self, ("device_span_ns",), allow_none=True)
+        for name in ("prefix", "options"):
+            _check_str_tuple(getattr(self, name), name)
+            for action_id in getattr(self, name):
+                check_id(action_id, name)
+        if not isinstance(self.template, str) or not self.template:
+            raise SchemaError("template must name the prompt template")
+        check_score_rows(options=self.options, n_tokens=self.n_tokens, sums=self.sums,
+                         means=self.means, bits_sha256=self.bits_sha256, ranking=self.ranking,
+                         margin=self.margin)
+        check_hex64(self.request_bits_sha256, "request_bits_sha256")
+        if not self.submitted_ns <= self.started_ns <= self.finished_ns:
+            raise SchemaError("times must satisfy submitted_ns <= started_ns <= finished_ns")
+        if self.queue_ns != self.started_ns - self.submitted_ns:
+            raise SchemaError("queue_ns must be started_ns minus submitted_ns")
+        if self.table_match is not None and not isinstance(self.table_match, bool):
+            raise SchemaError("table_match must be a boolean or null")
+        _check_bool_fields(self, ("discarded",))
         _reject_floats(self.to_dict())
 
 

@@ -14,9 +14,14 @@
 #   - an unchanged-checkout check.
 # No step installs the optional libraries of the torch backend, so the tests
 # that need them are skipped.
-# Everything it runs is offline and simulated (stage fixture_fake_clock, and
-# the toy backend of stage physical_factorial): no step installs or starts
-# Lean, and the unit test that needs a pinned Lean toolchain is skipped.
+# Everything it runs is offline and simulated (stage fixture_fake_clock, the
+# toy backend of stage physical_factorial, and the tests of stage
+# fixed_library_online, which use fakes): no step installs or starts Lean or
+# runs the live command, and the unit tests that need a pinned Lean
+# toolchain, a session record or a device are skipped. On Linux and on
+# Windows, 4 of the unit tests start the Python interpreter itself as a
+# stand-in for a persistent checker process, under that checker's process
+# limits; on macOS they are skipped.
 #
 # Each action is pinned to the full commit SHA of its release tag, which is
 # given in a trailing comment.
